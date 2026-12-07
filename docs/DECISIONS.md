@@ -56,7 +56,8 @@ Each of these is an assumption you can reverse.
 20. *Chaos cards.* Comms Down is enforced (`ship test` is disabled for 5 minutes) and Double Time is enforced. Driver Swap and Radio Silence are physical rules: the server announces them on every screen and the moderators police them.
 21. *Role reveal.* Roles never appear in a team's state payload. A role page needs hold-to-reveal after the MC opens the reveal, and every reveal is an audit entry. Moderators and judges can see roles; they are not players.
 22. *Late roster changes.* Until round 1 starts, a team added after the roles are sealed joins the smallest zone as Crew and nobody else moves (the printed list stays right); a removed team closes the Impostor ally ring around it. Re-adding an existing team code corrects its details and never touches its zone or role. Teams are capped at 99 (codes T01 to T99).
-23. *Penalty ladder.* Warning, 20-point penalty, disqualification: a judge applies it with a reason; nothing happens automatically. Submissions that add suspicious imports (`os`, `subprocess`, `atexit`, `exec`, `eval` and the like) are flagged for the judges, not penalised.
+23. *Artwork.* The playbook warns that the game's own art and audio belong to its publisher and says to use original crew icons. The interface therefore uses the genre's design language (colours, hull panels, hazard stripes, avatars per team) with original artwork only: no character sprite, logo, font or sound from the game. `portal/src/crew.jsx` is the one place to change if you hold a licence for something else.
+24. *Penalty ladder.* Warning, 20-point penalty, disqualification: a judge applies it with a reason; nothing happens automatically. Submissions that add suspicious imports (`os`, `subprocess`, `atexit`, `exec`, `eval` and the like) are flagged for the judges, not penalised.
 
 ## 3. Scoring reference (publish this)
 

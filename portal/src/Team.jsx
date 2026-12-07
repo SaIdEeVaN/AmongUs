@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, mmss, noteServerTime, roundTime, session, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Login, Mono, Ring, Tabs, Timeline, inputClass, useHold, useToast } from './ui.jsx'
+import { Crew } from './crew.jsx'
 
 const PHASE = {
   live: ['Live: hands on keyboards', 'mint'], clue: ['Clue reveal', 'cyan'], discussion: ['Discussion', 'amber'],
@@ -54,13 +55,13 @@ function Portal() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Chip tone={tone}>{label}</Chip>
-          <Chip><Mono className="text-cyan">{state.team.id}</Mono> · {state.team.name}</Chip>
+          <Chip className="!pl-1.5"><Crew id={state.team.id} size={28} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono> · {state.team.name}</Chip>
           <button className="min-h-11 text-xs text-muted underline" onClick={() => { session.clear('team'); window.location.reload() }}>Sign out</button>
         </div>
       </header>
-      {ev.notice && <div role="status" className="rounded-xl border border-amber bg-gold px-4 py-3 text-sm font-semibold text-amber">{ev.notice}</div>}
+      {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}
       {state.reactor.map((r) => <ReactorBanner key={r.zone} r={r} rt={rt} mine={r.zone === state.team.zone} />)}
-      {state.huddle && <div className="rounded-xl border border-amber bg-gold px-4 py-3 text-sm text-amber">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
+      {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'mission' && <Mission state={state} rt={rt} />}
       {tab === 'role' && <RoleTab state={state} toast={toast} />}
@@ -74,14 +75,18 @@ function Portal() {
 
 function ReactorBanner({ r, rt, mine }) {
   return (
-    <section aria-label="Reactor alert" className="alarm flex flex-wrap items-center gap-4 rounded-2xl border border-coral bg-alarm px-5 py-4">
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FF6B7A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4M12 17.5v.01" /></svg>
-      <div className="min-w-60 flex-1">
-        <div className="font-display text-lg font-bold text-[#FFB3BB]">Reactor Meltdown in zone {r.zone}{mine ? ' (yours)' : ''}</div>
-        <div className="text-sm text-[#F2C9CE]">{mine ? <>One new hidden test must pass. Run <Mono>ship reactor</Mono> when you think it is fixed. First three fixers earn +10.</> : 'Another zone is fighting a meltdown. Stay on your own code.'}</div>
-      </div>
-      <Mono className="text-4xl font-bold text-coral">{mmss(r.ends_rt - rt)}</Mono>
-    </section>
+    <>
+      {mine && <div className="red-flash" aria-hidden="true" />}
+      <section aria-label="Reactor alert" className="hull hull-alarm alarm relative flex flex-wrap items-center gap-4 overflow-hidden px-5 pb-4 pt-7">
+        <div className="hazard-red absolute inset-x-0 top-0 h-2.5" />
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="#ffd23f" stroke="#04050c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4M12 17.2v.01" stroke="#04050c" strokeWidth="2.2" /></svg>
+        <div className="min-w-48 flex-1">
+          <div className="outlined text-xl">Reactor meltdown, zone {r.zone}{mine ? ' (yours)' : ''}</div>
+          <div className="text-sm font-bold text-[#f6d0d4]">{mine ? <>One new hidden test must pass. Run <Mono>ship reactor</Mono> when you think it is fixed. First three fixers earn +10.</> : 'Another zone is fighting a meltdown. Stay on your own code.'}</div>
+        </div>
+        <div className="screen px-4 py-1"><Mono className="text-4xl font-bold text-[#ff6b6b]">{mmss(r.ends_rt - rt)}</Mono></div>
+      </section>
+    </>
   )
 }
 

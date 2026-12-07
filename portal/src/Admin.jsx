@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, authedUrl, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Mono, inputClass, useToast } from './ui.jsx'
 import { StaffGate } from './Staff.jsx'
+import { Crew } from './crew.jsx'
 
 export default function Admin() {
   return <StaffGate title="Admin and MC console" subtitle="Admin runs the event, the MC drives the stage, judges rule on disputes." roles={['admin', 'mc', 'judge']}>{(who, out) => <Console who={who} out={out} />}</StaffGate>
@@ -129,7 +130,7 @@ function Setup({ data, act, reload }) {
         <div className="max-h-96 overflow-auto"><table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th><th className="p-2"></th></tr></thead>
           <tbody>{data.teams.filter((t) => !filter || `${t.id} ${t.name}`.toLowerCase().includes(filter.toLowerCase())).map((t) => (
-            <tr key={t.id} className="border-t border-line"><td className="p-2"><Mono className="font-bold text-cyan">{t.id}</Mono></td><td className="p-2">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
+            <tr key={t.id} className="border-t border-line"><td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={28} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="p-2">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
               <td className={`p-2 font-semibold ${t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? t.role : '-'}</td><td className="p-2"><Mono>{t.pin}</Mono></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
               <td className="p-2">{t.doctor ? (t.doctor.ok ? <span className="text-mint">ready</span> : <span className="text-coral" title={t.doctor.checks.filter((c) => !c.ok && !c.warn).map((c) => c.name).join(', ')}>FAIL</span>) : <span className="text-muted">not run</span>}</td>
               <td className="p-2 text-right">{data.event.round === 0 && <button type="button" className="min-h-9 rounded-lg px-2 text-xs text-muted hover:text-coral" onClick={() => { if (window.confirm(`Remove ${t.id} ${t.name}?` + (t.role === 'impostor' || t.role === 'detective' ? ` It is ${t.role === 'impostor' ? 'an Impostor' : 'a Detective'}: its zone will be a seat short.` : ''))) act('/api/admin/teams/remove', (r) => `${r.removed} removed` + (r.warnings.length ? '. ' + r.warnings.join(' ') : ''), { id: t.id }) }}>remove</button>}</td></tr>))}</tbody>

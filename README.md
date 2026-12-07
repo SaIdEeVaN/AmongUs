@@ -62,6 +62,20 @@ for the team count (blank means "use the recommendation"):
 * **Measured** (one 4-core sandbox, everything on one machine). A whole 70-team event through the real pipeline at 12x speed (`python -m amongus demo --teams 70 --scale 12`: 1,396 patches applied with `git apply --3way` on 70 working copies, 1,017 `ship test` sessions, 350 hidden-suite scorings) finished with zero errors, and each round's 70 simultaneous uploads were scored within about 30 s of the hard stop. With 77 browser-like interfaces refetching constantly on a 70-team server at 60x speed, `/api/state` answered in 4 ms at the median and 17 ms at p95 (it was 168 ms and 362 ms before the refetch jitter).
 * **Load check.** `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` opens 70 team portals, the projector and the staff consoles the way browsers do (WebSocket, refetch on nudge, 4 s polling) and prints latency percentiles; it exits non-zero over budget. `python -m sim.bots --teams 70` runs the real git, `ship` and sandbox pipeline.
 
+## Look and feel
+
+The interface is drawn as a ship's console, in the spirit of flat-vector spaceship party games and not as a generic dashboard:
+hull-metal panels with thick outlines and rivets, push-down buttons, a hazard-stripe alarm language (yellow for warnings, red for
+sabotage, with a red screen vignette on a Reactor Meltdown), a starfield, scanline readout screens, task-bar progress, and a
+team avatar for every team in one of twelve suit colours (T01 red, T02 blue, and so on, so neighbours always differ).
+
+* **Tokens and classes** live in `portal/src/index.css` (`hull`, `paper`, `screen`, `hazard`, `outlined`, `btn-*`, `chip`, `field`,
+  `taskbar`). Fonts (Fredoka, Nunito, JetBrains Mono) are bundled, so it works offline on the LAN.
+* **Artwork is original.** `portal/src/crew.jsx` draws a helmet-and-shoulders badge with a visor and an antenna. It is deliberately
+  not the game's character sprite, logo or fonts, which belong to their publisher (the playbook's own risk table says to use original
+  crew icons and retitle posters if needed). If you hold a licence for other artwork, replace the body of `<Crew>` and keep its props.
+* The role wall, the replay and the podium on the projector, the vote board and the role reveal on the phones all use the same kit.
+
 ## How a round works
 
 | Time | What happens |
