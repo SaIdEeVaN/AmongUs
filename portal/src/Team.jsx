@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api, mmss, noteServerTime, roundTime, session, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Login, Mono, Ring, Tabs, Timeline, inputClass, useHold, useToast } from './ui.jsx'
 import { Crew } from './crew.jsx'
+import EmergencyMeeting from './Meeting.jsx'
+import { HoldToReveal, RoleCard } from './RoleReveal.jsx'
 
 const PHASE = {
   live: ['Live: hands on keyboards', 'mint'], clue: ['Clue reveal', 'cyan'], discussion: ['Discussion', 'amber'],
@@ -17,7 +19,7 @@ export default function Team() {
   if (!who) {
     return (
       <Login title="Among Us Live" subtitle="Enter the code and PIN printed on your team card." error={error}
-        hint="sign in as T05 with PIN 1005, or any team T01 to T60 (PIN 1001 to 1060). The projector is at /projector."
+        hint="sign in as T05 with PIN 1005, or any team T01 to T70 (PIN 1001 to 1070). The projector is at /projector."
         fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
         onSubmit={async (v) => {
           try {
@@ -151,40 +153,21 @@ function RoleTab({ state, toast }) {
   const bump = () => { touched.current = Date.now() }
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12" onPointerDown={bump} onKeyDown={bump}>
-      <Card className="items-center self-start text-center lg:col-span-5" aria-label="Role reveal">
-        <p className="m-0 text-sm text-muted">Hold to reveal. It hides itself after a few idle seconds, so nobody can read it over your shoulder.</p>
+      <section className="flex w-full flex-col items-center gap-4 self-start lg:col-span-5" aria-label="Role reveal">
         {!info ? (
-          <button {...hold.handlers} aria-label="Hold to reveal your role" disabled={!state.event.reveal_open}
-            className="relative my-2 h-44 w-44 rounded-full border-0 bg-panel2 text-ink select-none touch-none">
-            <svg width="176" height="176" viewBox="0 0 176 176" className="absolute inset-0" aria-hidden="true">
-              <circle cx="88" cy="88" r="80" fill="none" stroke="#26345A" strokeWidth="8" />
-              <circle cx="88" cy="88" r="80" fill="none" stroke="#FF6B7A" strokeWidth="8" strokeLinecap="round" strokeDasharray="503" strokeDashoffset={503 * (1 - hold.progress)} transform="rotate(-90 88 88)" />
-            </svg>
-            <span className="relative font-display text-xl font-bold">{state.event.reveal_open ? 'Keep holding' : 'Not open yet'}</span>
-          </button>
+          <div className="hull flex w-full flex-col items-center gap-4 px-5 pb-6 pt-8">
+            <p className="m-0 text-center text-sm font-bold text-muted">Hold to reveal. It hides itself after a few idle seconds, so nobody can read it over your shoulder.</p>
+            <HoldToReveal open={state.event.reveal_open} progress={hold.progress} handlers={hold.handlers} />
+            <p className="m-0 text-center text-xs font-bold text-muted">Every reveal is written to the audit log. Never say your role aloud.</p>
+          </div>
         ) : <RoleCard info={info} onHide={() => setInfo(null)} />}
-        <p className="m-0 text-xs text-muted">Every reveal is written to the audit log. Never say your role aloud.</p>
-      </Card>
+      </section>
       <div className="flex flex-col gap-5 lg:col-span-7">
         {info?.role === 'impostor' && <Sabotage state={state} toast={toast} />}
         {info?.role === 'detective' && <Detective toast={toast} />}
         {info?.role === 'crewmate' && <Card title="Crewmate"><p className="m-0 text-sm text-muted">Fix the bugs, read every diff the server sends you, and watch the clue. Ship Scan, the Hint Token and your Revert Token are on the Tools tab.</p></Card>}
         {!info && <Card title="Locked"><p className="m-0 text-sm text-muted">Everything role-specific stays hidden until you reveal. This page looks the same for every team.</p></Card>}
       </div>
-    </div>
-  )
-}
-
-function RoleCard({ info, onHide }) {
-  const tones = { impostor: ['border-coral bg-alarm', 'text-coral', 'IMPOSTOR'], detective: ['border-violet bg-panel2', 'text-violet', 'DETECTIVE'], crewmate: ['border-mint bg-go', 'text-mint', 'CREWMATE'] }
-  const [box, text, name] = tones[info.role] || tones.crewmate
-  return (
-    <div className={`flex w-full flex-col gap-2 rounded-2xl border p-5 ${box}`}>
-      <div className="text-xs font-semibold uppercase tracking-widest text-muted">You are</div>
-      <div className={`font-display text-4xl font-bold ${text}`}>{name}</div>
-      {info.ally && <div className="text-sm">Your one ally: <Mono className="font-bold">{info.ally.id}</Mono> {info.ally.name}. You do not know the third Impostor.</div>}
-      {info.role === 'detective' && <div className="text-sm text-muted">You may ask the server one yes/no question a round. Share the answer, or lie.</div>}
-      <Btn tone="outline" onClick={onHide}>Hide now</Btn>
     </div>
   )
 }
@@ -317,50 +300,14 @@ function ToolsTab({ state, toast }) {
 
 // ----------------------------------------------------------------------------------------------- meeting
 function MeetingTab({ state, rt, toast }) {
-  const v = state.voting
-  const [pick, setPick] = useState(undefined)
-  const [mod, setMod] = useState('')
-  const [win, setWin] = useState('')
-  useEffect(() => { if (v.mine) { setPick(v.mine.target ?? 'skip'); setMod(v.mine.module || ''); setWin(String(v.mine.window || '')) } }, [v.mine?.target, v.mine?.module, v.mine?.window])
-  const submit = async () => {
-    try { await api('/api/vote', { method: 'POST', body: { target: pick === 'skip' ? null : pick, module: mod || null, window: win ? Number(win) : null } }); toast('Vote locked in. You can change it until 29:00.') } catch (e) { toast(e.message, 'err') }
+  const submit = async (body) => {
+    try { await api('/api/vote', { method: 'POST', body }); toast('Vote locked in. You can change it until 29:00.') } catch (e) { toast(e.message, 'err') }
   }
-  const ev = state.event
   return (
     <div className="flex flex-col gap-5">
-      {state.clue ? (
-        <Card tone="cyan" aria-label="Clue">
-          <div className="flex flex-wrap justify-between gap-2"><span className="text-xs font-semibold uppercase tracking-widest text-cyan">Clue for zone {state.team.zone}, round {state.clue.round}</span><span className="text-xs text-muted">Approved by your moderator · source event on file</span></div>
-          <p className="m-0 font-display text-2xl font-medium leading-snug sm:text-3xl">{state.clue.text}</p>
-          {state.clue.notes.length > 0 && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{state.clue.notes.map((n, i) => (
-            <div key={i} className={`rounded-xl border p-3 text-sm ${n.kind === 'smear' ? 'border-amber bg-gold' : 'border-line bg-ground'}`}>
-              <div className={`mb-1 text-xs font-semibold uppercase tracking-widest ${n.kind === 'smear' ? 'text-amber' : 'text-violet'}`}>{n.kind === 'smear' ? 'Unverified tip' : 'Ghost whisper, screened'}</div>{n.text}</div>))}</div>}
-        </Card>
-      ) : <Card title="Clue"><p className="m-0 text-sm text-muted">{ev.status === 'running' ? `The clue appears on every team screen at 22:00 (${mmss(Math.max(0, ev.hard_stop - rt))} from now). Your moderator approves it first.` : 'No clue yet.'}</p></Card>}
+      <EmergencyMeeting zone={state.team.zone} round={state.clue?.round ?? state.event.round} teamId={state.team.id} clue={state.clue} clueAt="22:00"
+        voting={state.voting} ghost={state.team.ghost} locksAt="29:00" onSubmit={submit} />
       {state.team.ghost && <Whisper toast={toast} />}
-      <Card title="Cast your vote" aside={<span className="text-xs text-muted">Opens 27:30 · locks 29:00 · most votes wins if it holds at least a third</span>}>
-        {state.team.ghost ? <p className="m-0 text-sm text-muted">Ejected teams cannot vote. You can still fix bugs for half points and post one whisper a round.</p> : !v.open ? (
-          <p className="m-0 text-sm text-muted">{v.mine ? `Your vote is in: ${v.mine.target || 'Skip'}.` : 'The vote form is not open right now.'}</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {v.candidates.map((c) => (
-                <button key={c.id} aria-pressed={pick === c.id} onClick={() => setPick(c.id)}
-                  className={`min-h-16 rounded-xl border px-3.5 py-2.5 text-left text-sm ${pick === c.id ? 'border-2 border-cyan bg-[#0E3140]' : 'border-line bg-panel2'}`}>
-                  <Mono className={`block text-base font-bold ${pick === c.id ? 'text-cyan' : ''}`}>{c.id}</Mono>{c.name}
-                </button>))}
-              <button aria-pressed={pick === 'skip'} onClick={() => setPick('skip')} className={`min-h-16 rounded-xl border border-dashed px-3.5 py-2.5 text-left text-sm ${pick === 'skip' ? 'border-2 border-cyan bg-[#0E3140]' : 'border-[#3A4A75] bg-panel'}`}>
-                <span className="block text-base font-bold">Skip</span>counts as a vote, cannot eject</button>
-            </div>
-            <div className="flex flex-wrap items-end gap-4">
-              <Field label="Module you suspect"><select className={inputClass} value={mod} onChange={(e) => setMod(e.target.value)}><option value="">Not sure</option>{v.modules.map((m) => <option key={m}>{m}</option>)}</select></Field>
-              <Field label="Drop window"><select className={inputClass} value={win} onChange={(e) => setWin(e.target.value)}><option value="">Not sure</option>{v.windows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></Field>
-              <Btn disabled={pick === undefined} onClick={submit}>Lock my vote{pick && pick !== 'skip' ? `: ${pick}` : pick === 'skip' ? ': Skip' : ''}</Btn>
-            </div>
-            <div className="border-t border-line pt-3 text-sm text-muted">A correct suspect earns +20, plus +5 when your module and window match. You can change your vote until 29:00.</div>
-          </>
-        )}
-      </Card>
       {state.resolution && <Resolution r={state.resolution} />}
       {state.history.length > 0 && <Card title="Earlier clues">{state.history.map((h) => <div key={h.round} className="text-sm"><span className="text-muted">Round {h.round}:</span> {h.text}</div>)}</Card>}
     </div>

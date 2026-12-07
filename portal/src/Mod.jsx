@@ -46,7 +46,7 @@ function Console({ who, out }) {
               <tr key={t.id} className="border-t border-line">
                 <td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={30} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="p-2">{t.name}</td>
                 <td className={`p-2 font-semibold ${t.status === 'ejected' ? 'text-muted' : ROLE_TONE[t.role]}`}>{t.status === 'ejected' ? `ghost (${t.role})` : t.role}{t.ally ? <span className="font-normal text-muted"> → {t.ally}</span> : null}</td>
-                <td className="p-2"><Mono className="text-muted">{t.seat || '-'}</Mono></td>
+                <td className="whitespace-nowrap p-2"><Mono className="text-muted">{t.seat || '-'}</Mono></td>
                 <td className="p-2"><Mono>{t.tests ? `${t.tests.passed}/${t.tests.failed}` : '-'}</Mono></td>
                 <td className="p-2"><Mono>{t.total}</Mono></td>
                 <td className="p-2">{t.last_submission?.late ? <span className="text-coral">late</span> : t.doctor_ok ? <span className="text-mint">ready</span> : <span className="text-muted">?</span>}</td>
