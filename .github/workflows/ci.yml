@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: server tests (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      # Rules, the whole game through the HTTP API with a fake clock, the real ship client against a real
+      # server, and a full lite event through the finale. Docker tests skip here (see the sandbox job).
+      - run: python -m pytest
+
+  sandbox:
+    name: docker sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .
+      # Runs the hidden tests inside the real container: parity with the local runner and a hostile
+      # submission (network, fork bomb, writes, zip bomb) that must stay contained.
+      - run: python -m pytest server/tests/test_sandbox.py -rs
+
+  pack:
+    name: content pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      # Rebuild into a scratch folder (zips are not byte-stable, so the committed pack is not diffed).
+      # Building proves every bug and sabotage is a real mutation that its detector catches.
+      - run: python -m challenge.build --out "$RUNNER_TEMP/pack"
+      # Every patch applies to the clean release, flips its detector, reverts byte for byte, and applies
+      # to 10 randomly edited copies per round.
+      - run: python -m challenge.verify --pack "$RUNNER_TEMP/pack" --copies 10
+      # The committed pack is what the hosted demo serves: check it too.
+      - run: python -m challenge.verify --pack pack --quick
+
+  portal:
+    name: portal build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - run: npm ci
+        working-directory: portal
+      - run: npx vite build --outDir "$RUNNER_TEMP/dist" --emptyOutDir
+        working-directory: portal
+      - name: Is the committed build current?
+        run: |
+          if ! diff -q "$RUNNER_TEMP/dist/index.html" portal/dist/index.html >/dev/null; then
+            echo "::warning title=portal/dist is stale::Sources changed without rebuilding. Run 'npm run build' in portal/ and commit portal/dist (offline laptops and the hosted demo serve it)."
+          fi

@@ -83,6 +83,21 @@ def test_award_falls_back_to_the_crew_when_too_few_impostors_remain():
     assert [p["team"] for p in paid] == ["I1", "C1", "C2"]
 
 
+def test_exact_ties_on_every_tie_break_are_flagged_for_the_judges():
+    level = dict(hidden_passed_r5=20, hints=1, final_at=5)
+    field = [team("A", "crewmate", 100, **level), team("B", "crewmate", 100, **level),
+             team("C", "crewmate", 90), team("D", "crewmate", 80)]
+    paid = prizes.award(field, 0.1)
+    assert [(p["team"], p["tie"]) for p in paid] == [("A", True), ("B", True), ("C", False)]
+    # a tie for the last paid place counts even though the other team wins nothing
+    field = [team("A", "crewmate", 100), team("B", "crewmate", 90), team("C", "crewmate", 80), team("D", "crewmate", 80)]
+    paid = prizes.award(field, 0.1)
+    assert [(p["team"], p["tie"]) for p in paid] == [("A", False), ("B", False), ("C", True)]
+    # the tie-breaks themselves break a tie on total: no flag
+    field = [team("A", "crewmate", 100, hidden_passed_r5=22), team("B", "crewmate", 100, hidden_passed_r5=21)]
+    assert [p["tie"] for p in prizes.award(field, 0.1)][:2] == [False, False]
+
+
 def test_crew_tie_break_uses_round_five_tests_then_fewer_hints_then_earlier_final():
     a = team("A", "crewmate", 100, hidden_passed_r5=20, hints=2, final_at=5)
     b = team("B", "crewmate", 100, hidden_passed_r5=22, hints=3, final_at=9)

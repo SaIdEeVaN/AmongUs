@@ -132,7 +132,7 @@ function Setup({ data, act, reload }) {
       )}
       <Card title="Prize preview" className="lg:col-span-6">
         <div className="text-sm text-muted">Impostors still active: <Mono className="text-ink">{data.results.impostors_active} of {data.results.impostors_total}</Mono> (S = {Math.round(data.results.survival_share * 100)}%) · {data.results.final ? 'final standings' : 'live preview'}</div>
-        {data.results.prizes.map((p) => <div key={p.place} className="flex justify-between border-b border-line py-1 text-sm"><span>{p.place}. {{ 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }[p.slot] || p.slot}</span><span><Mono className="font-bold text-cyan">{p.team || '-'}</Mono> · ₹{p.amount}</span></div>)}
+        {data.results.prizes.map((p) => <div key={p.place} className="flex justify-between border-b border-line py-1 text-sm"><span>{p.place}. {{ 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }[p.slot] || p.slot}</span><span><Mono className="font-bold text-cyan">{p.team || '-'}</Mono>{p.tie && <span className="ml-2 rounded bg-coral/20 px-1.5 py-0.5 text-xs font-bold text-coral" title="Level on every tie-break. The judges decide.">tie: judges decide</span>} · ₹{p.amount}</span></div>)}
         <div className="text-xs text-muted">Zone winners: {Object.entries(data.results.zone_winners).map(([z, t]) => `Z${z} ${t}`).join(' · ') || '-'} · Best Detective: {data.results.best_detective || '-'}. Judges verify the top five from the audit log before announcing.</div>
       </Card>
     </div>

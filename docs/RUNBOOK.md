@@ -1,0 +1,125 @@
+# Event runbook
+
+Everything you need on the day, mapped to what the prototype actually does. Times after 00:00 follow the
+playbook; the venue is booked for 3h 30m so 03:10 to 03:30 is slack.
+
+## 1. Lock these before registration opens
+
+The prototype's default for each is in brackets; change it in `server/amongus/config.py` if you decide otherwise.
+
+- [ ] Headcount and zone split (56 teams gives zones of 12, 11, 11, 11, 11; the server splits any count evenly, skill-balanced).
+- [ ] Roles per zone: 3 Impostors, 1 Detective (drawn from the advanced tier), the rest Crewmates (`IMPOSTORS_PER_ZONE`).
+- [ ] Impostors know exactly one ally (a ring: A knows B, B knows C, C knows A).
+- [ ] Vote rule with Skip: most votes wins if it holds at least a third of valid votes; a tie means nobody is ejected.
+- [ ] Prize rule: S = share of Impostor teams still active after round 5, across all zones; bands at 60% and 20%.
+- [ ] Scoring weights and tie-breaks: publish `docs/DECISIONS.md` section 3 with the registration page.
+- [ ] Five moderators named, none of them playing. Two judges, one MC, two registration, three float.
+- [ ] Laptops counted and tested: 60 needed plus 6 spare.
+
+## 2. Timeline
+
+| When | Do | How |
+| --- | --- | --- |
+| T-21 to T-18 | Lock rules, publish scoring, confirm venue and moderators | this document |
+| T-18 to T-10 | Build your **private** content pack | `python -m challenge.build --out ../private-pack`; edit `challenge/catalogue/`, then `python -m challenge.verify --pack ../private-pack` |
+| T-8 to T-5 | Laptop image: Python 3.12, git, pytest, VS Code with only the Python extension, `ship.py`, offline wheels | `python ship.py doctor` on every laptop |
+| T-5 to T-4 | Mock round 1: one zone, 12 volunteer teams | pass if every patch applies, clock drift is under 1 s, the tally matches a paper count and 12 submissions score in under 3 minutes |
+| T-3 to T-2 | Mock round 2: full dress, kill the server and fail over in under 3 minutes | section 6; freeze code at T-2 |
+| T-1 | Lab setup: smoke-test every laptop, seat map, paper ballots, sealed role list | section 3 |
+| T+0 to T+1 | Export scores, votes and the audit log; publish; certificates; feedback form; archive the releases as workshop material | `/admin` exports |
+
+## 3. Pre-flight (event morning)
+
+On the server laptop:
+
+```bash
+docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .          # once
+export AMONGUS_PACK=/path/to/private-pack AMONGUS_RUNNER=docker AMONGUS_STANDBY_DIR=/mnt/standby
+python -m amongus seed --csv teams.csv                                  # or paste teams in /admin
+python -m amongus serve                                                 # prints the staff passwords and URLs
+```
+
+Then in `/admin`:
+
+- [ ] **Runner** reads `docker` (an amber `local (not isolated)` means the sandbox image is missing).
+- [ ] **Assign zones and roles**; the seed is logged and a sealed list is saved as `data/roles_sealed_<seed>.json`. Print it, seal it, give a second copy to a judge.
+- [ ] **Print team cards and ballots** (PINs are on the cards; spare cards for walk-ins).
+- [ ] **Laptops ready** shows 66 of 66 (every laptop ran `ship doctor`; failures list which check).
+- [ ] 60-client load: `python -m sim.bots --url http://SERVER:8000 --teams 60` against a copy (it must finish with zero errors).
+- [ ] **Save snapshot** named `event`. After the dry round, **Restore** it and the database is back to a clean event.
+- [ ] Server, standby and router on separate power; UPS for server and router if you have one.
+
+## 4. Event-day run sheet
+
+| Time | What happens | Who | Button or command |
+| --- | --- | --- | --- |
+| T-3h00 | Server up, standby synced, projector and network tested, moderators arrive | Head GM, tech | open `/admin`, `/projector` |
+| T-2h00 | All laptops pass `ship doctor`; seating map posted | tech | `Laptops ready` 66 / 66 |
+| T-1h00 | Five-minute dry round with staff teams, then restore the snapshot and seal the role list | Head GM | `Restore` |
+| T-0h30 | Doors open; registration checks teams and hands out cards | registration | cards from `/admin` |
+| T-0h10 | Teams seated by zone, phones away, MC warm-up | MC, moderators | |
+| 00:00 to 00:15 | Welcome, rules, portal demo. **Role reveal at 00:08** (hold to reveal) | MC | `Open the role reveal` |
+| 00:15 to 00:45 | Round 1 System Boot. No chaos card. Minor patches only | moderators | `Start round 1` |
+| 00:45 to 01:15 | Round 2 Hidden Sabotage. Chaos card: Comms Down | moderators | `Start round 2`, `Announce chaos card` |
+| 01:15 to 01:45 | Round 3 Suspicion Rising. Chaos card: Driver Swap. Reactor Meltdown unlocks | moderators | `Start round 3`, `Announce chaos card` |
+| 01:45 to 01:55 | Break. Check the scoring queue is empty, verify the standby copy, clear stuck laptops | tech | `/admin` Server card |
+| 01:55 to 02:25 | Round 4 Critical Breakdown. Chaos card: Radio Silence | moderators | `Start round 4` |
+| 02:25 to 02:55 | Round 5 Final Showdown. Chaos card: Double Time. Last Stand active | moderators | `Start round 5` |
+| 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` |
+| 03:10 to 03:30 | Slack, photos, feedback form | all | |
+
+The next round button is disabled while the scoring queue is busy; wait for it to clear.
+
+## 5. Who does what inside a round
+
+**MC.** At the start of rounds 2 to 5 press *Announce chaos card* and read it. Announce time calls from the
+projector. After round 5 start the reveal wall. Use *Announcement* for anything that must show on every screen.
+
+**Moderators (one per zone, not playing).** Read `/mod`.
+- 20:00 the clue draft appears: *Approve* or *Reroll wording* (it auto-approves at 22:00). Read it aloud at 22:00.
+- A **wildcard** appears already vetted (whitelisted files, under 15 changed lines, no `os`/`subprocess`/`socket`, tests still run, with a detectable effect). Approve it for the next drop or reject it.
+- **Patch conflicts**: a laptop that cannot apply a patch is listed; a volunteer applies the saved patch by hand (`.ship/conflicts/`). The sabotage still counts.
+- 29:00 the tally is shown. Confirm the ejection (it auto-confirms at 30:00). The ejected team's role is revealed on every zone screen.
+- Screen ghost whispers (publish anonymously or reject). Log disputes. Never say a role aloud.
+
+**Admin (head game master).** `/admin`: start rounds, pause the clock for a technical fault, add or fix teams, adjust scores with a reason.
+
+**Judges.** Score adjustments (strategy up to 10 per game), override a flaky hidden test with a logged reason, accept a late upload, rule on disputes from the audit log in the first minutes of the next round. The ruling is final. Review every submission under *flagged for judges* before prizes, and rule on any prize marked *tie: judges decide* in the Prize preview before the reveal wall starts.
+
+## 6. Risks and rehearsed fallbacks
+
+| Risk | Prevention | Fallback |
+| --- | --- | --- |
+| Network drops | Wired LAN, wired server; `ship` queues and retries uploads | Paper ballots, USB release zips, MC keeps time by voice |
+| Server crash | Run under systemd (Linux) or NSSM (Windows) for auto-restart; backup every 60 s to the standby | On the standby: `AMONGUS_DATA=/mnt/standby python -m amongus serve` (it resumes from `event-latest.sqlite` copied to `event.sqlite`); rehearsed in under 3 minutes |
+| Patch will not apply | Verified on 10 edited copies per round (`challenge.verify`) | A volunteer applies it by hand; the sabotage still counts |
+| Flaky hidden test | Each submission runs three times and the median counts | Judges override that test with a logged reason |
+| Role leak | Hold-to-reveal, roles never in a team's state payload, moderators not playing, sealed backup list | Judges void role-based points for the affected team |
+| Cheating (AI, phones, help) | Locked VS Code profile (`ship doctor` checks it), no internet, phones pocketed, patrols, `ship` events in the audit log, flagged submissions | Published ladder: warning, 20-point penalty, disqualification |
+| Uneven skill | Skill-balanced zones, tiered bugs, Hint Tokens | Moderator gives a free hint at minute 10 of round 1 |
+| Time overrun | Hard stops, auto-submit, 3h 30m booking | Trim the clue reveal to 2 minutes in rounds 4 and 5 (use *Pause clock* only for a technical fault) |
+| Game artwork and audio | The interface uses original crew icons; no game assets are included | Retitle posters with a subtitle |
+
+**Failover in detail.** The server writes a consistent copy of the database every 60 seconds to `data/backups/` and,
+if `AMONGUS_STANDBY_DIR` is set, to the standby. To fail over: stop the server, copy
+`event-latest.sqlite` to `event.sqlite` in the standby's data folder (alongside `secrets.json`), start the server on the
+standby, and move the static IP. Team tokens survive (they are in the database). `ship watch` retries on its own.
+
+## 7. Penalty ladder and disputes
+
+Warning, then a 20-point penalty (judges: *Score adjustment*, kind *Penalty*), then disqualification. A team tells
+its moderator; the moderator logs it in `/mod`; the judges rule from the audit log in the first minutes of the next
+round. The ruling is final.
+
+## 8. Pre-flight checklist (print this)
+
+- [ ] All 66 laptops pass `ship doctor`; spares are labelled
+- [ ] Server, standby and router on separate power
+- [ ] Every patch re-verified against the frozen releases (`python -m challenge.verify`)
+- [ ] 60-client load script passes
+- [ ] Standby failover rehearsed in under 3 minutes
+- [ ] Role list sealed with the head game master; a second sealed copy with a judge
+- [ ] Paper ballots, spare team cards and printed timers ready
+- [ ] Moderators briefed: no role talk, clue approval, conflicts, ejection confirm
+- [ ] MC script with chaos cards and reveal order
+- [ ] Prize cash and certificates ready

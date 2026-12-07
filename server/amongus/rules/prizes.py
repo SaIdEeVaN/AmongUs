@@ -33,8 +33,20 @@ def impostor_sort_key(team):
     return (-team["total"], -team.get("rounds_survived", 0), -team.get("survival_share_total", 0.0), team["id"])
 
 
+def level_with_neighbour(kind, pool, index):
+    """True when the team at pool[index] is level with the team ranked just above or below it on every
+    tie-break (the team id is only there to make the order deterministic, so it is left out).
+    The playbook says the judges decide anything still tied."""
+    key = crew_sort_key if kind == "crew" else impostor_sort_key
+    mine = key(pool[index])[:-1]
+    return any(0 <= other < len(pool) and key(pool[other])[:-1] == mine for other in (index - 1, index + 1))
+
+
 def award(teams, share):
-    """teams: dicts with id, role, status, total (+ tie-break fields). Returns the three prizes."""
+    """teams: dicts with id, role, status, total (+ tie-break fields). Returns the three prizes.
+
+    Each prize carries `tie`: True when the winner is level with a neighbour on every tie-break and
+    the judges must rule before it is announced."""
     crew = sorted((t for t in teams if t["role"] in ("crewmate", "detective")), key=crew_sort_key)
     impostors = sorted((t for t in teams if t["role"] == "impostor" and t["status"] == "active"), key=impostor_sort_key)
     pools = {"impostor": impostors, "crew": crew}
@@ -49,5 +61,6 @@ def award(teams, share):
         if team is not None:
             cursor[kind] += 1
         prizes.append({"place": place + 1, "amount": config.PRIZES[place], "slot": slot,
-                       "team": team["id"] if team else None, "kind": kind})
+                       "team": team["id"] if team else None, "kind": kind,
+                       "tie": team is not None and level_with_neighbour(kind, pool, index)})
     return prizes

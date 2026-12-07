@@ -3,7 +3,7 @@
 
 PY ?= .venv/bin/python
 
-.PHONY: setup pack verify test ui run demo clean
+.PHONY: setup pack verify test ui run demo demo-lite sandbox-image clean
 
 setup:            ## create venv, install server + dev deps, install UI deps
 	python3 -m venv .venv
@@ -26,8 +26,14 @@ ui:               ## build the React portal into portal/dist (committed for offl
 run:              ## start the game server on 0.0.0.0:8000
 	$(PY) -m amongus serve
 
-demo:             ## 60 bot teams, 10x time scale, everything on one machine
+demo:             ## bot teams through the REAL pipeline (git patches, pytest sandbox), everything on one machine
 	$(PY) -m amongus demo
+
+demo-lite:        ## 60 bot teams in-process, no code runs, loops forever (light enough for a laptop or a free host)
+	$(PY) -m amongus demo --lite --teams 60 --scale 20 --loop
+
+sandbox-image:    ## build the scoring sandbox image, once, for AMONGUS_RUNNER=docker
+	docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .
 
 clean:
 	rm -rf data pack/_work challenge/_work .pytest_cache
