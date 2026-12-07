@@ -1,0 +1,35 @@
+# --- Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+.mypy_cache/
+.ruff_cache/
+
+# --- Node
+node_modules/
+portal/.vite/
+
+# --- Event data: NEVER commit. PINs, role lists, signing keys, databases, submissions.
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+secrets.json
+roles_sealed*.json
+roles_sealed*.csv
+team_cards*.html
+.env
+.env.*
+
+# --- Generated scratch (the content pack under pack/ IS committed; see README)
+pack/_work/
+challenge/_work/
+
+# --- OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

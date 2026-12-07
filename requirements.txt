@@ -1,0 +1,5 @@
+# Runtime dependencies of the game server (used by the Dockerfile and the
+# offline wheel folder: `pip download -r requirements.txt -d wheels/`).
+fastapi>=0.115
+uvicorn>=0.30
+websockets>=12

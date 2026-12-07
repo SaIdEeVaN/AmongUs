@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amongus-live"
+version = "0.1.0"
+description = "Among Us Live Event: LAN game server, ship CLI and the Orbit Mart challenge pack"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "websockets>=12",
+]
+
+[project.optional-dependencies]
+# pytest + pytest-timeout + pyflakes are also what the sandbox image needs.
+dev = [
+  "pytest>=8",
+  "pytest-timeout",
+  "pyflakes",
+  "httpx",
+]
+
+[project.scripts]
+amongus = "amongus.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["server"]
+
+[tool.pytest.ini_options]
+# Only the tooling and server tests run from the repo root. The challenge test
+# pools (challenge/pool) are run by challenge.build / challenge.verify against
+# the generated trees, never directly.
+testpaths = ["server/tests", "challenge/tests"]
+addopts = "-q"
+timeout = 120
