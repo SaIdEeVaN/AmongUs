@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index 9d66aee623349ff1fc1b251ea5fca2f5ce0fab1b..0a7f1e6d80e3c3d62e80bcae9bd4e0ecf537320d 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -22,10 +22,6 @@ def reset():
      _next_order_id[0] = 1000
  

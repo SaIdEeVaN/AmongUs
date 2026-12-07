@@ -1,7 +1,7 @@
-diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
 index b6f41cdc4d7c0ab78e29a63922f169c32b944978..a24084adf3ee835db6d6d0a225de4f023c54a240 100644
---- b/orbitmart/shipping.py
-+++ a/orbitmart/shipping.py
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
 @@ -28,7 +28,7 @@ def base_cost(weight_g):
          if weight_g <= limit:
              return cost

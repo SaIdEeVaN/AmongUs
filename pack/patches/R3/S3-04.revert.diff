@@ -1,7 +1,7 @@
-diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
 index e626be9ff4f773cb563242ec8dca4b94840e6dc5..a5fee4ecd6b813e439b891ec02e2d623c4470ef5 100644
---- b/orbitmart/accounts.py
-+++ a/orbitmart/accounts.py
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
 @@ -126,7 +126,7 @@ def to_utc(moment):
      """Aware datetime in any offset -> the same instant in UTC. Naive values are rejected."""
      if moment.tzinfo is None:

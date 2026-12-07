@@ -1,7 +1,7 @@
-diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
 index abbb83387e1415c810420d41515ea447061e62b1..620ff75f75264c215c554ddff838c50cbf9e7ea7 100644
---- b/orbitmart/accounts.py
-+++ a/orbitmart/accounts.py
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
 @@ -117,7 +117,7 @@ def points_to_next_tier(points):
  
  def session_expires_at(issued_at):

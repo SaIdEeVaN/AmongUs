@@ -1,7 +1,7 @@
-diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
 index d71dbcc5eca411f3bc2b7452e5f3c140a13cb243..620ff75f75264c215c554ddff838c50cbf9e7ea7 100644
---- b/orbitmart/accounts.py
-+++ a/orbitmart/accounts.py
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
 @@ -75,9 +75,9 @@ def login(email, password):
  
  

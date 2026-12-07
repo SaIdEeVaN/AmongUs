@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index 18cd20179359b7f408ee856964c9ad60eb1b5235..45d7296bfd11ef78499b4db2b29ebe7ea7816daf 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -5,7 +5,7 @@ from . import accounts, inventory, shipping
  
  TAX_RATES = {"US": Decimal("0.07"), "EU": Decimal("0.20"), "IN": Decimal("0.18")}

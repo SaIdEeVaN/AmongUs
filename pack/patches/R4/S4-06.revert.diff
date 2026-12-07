@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index e2d5a1edf5d929c8dc251905a6fc05dd0c0e25bf..45d7296bfd11ef78499b4db2b29ebe7ea7816daf 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -158,7 +158,7 @@ def split_payment(total, parts):
      """Split cents into `parts` shares; the first shares absorb the remainder."""
      if parts < 1:

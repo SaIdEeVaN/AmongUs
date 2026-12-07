@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index ad9cee2a1421266fe11c4a1c75b256441f8cc3a5..174870ec8e822b5f79ac8fc67270230099726f02 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -163,7 +163,7 @@ def split_payment(total, parts):
      if parts < 1:
          raise ValueError("need at least one part")

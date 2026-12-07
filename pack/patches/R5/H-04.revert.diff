@@ -1,7 +1,7 @@
-diff --git b/orbitmart/reports.py a/orbitmart/reports.py
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
 index 1c452309e28af013144e9f7f8ed77ec593099a1a..d5a66919696dcb927a3d417053fa25f3e01cb047 100644
---- b/orbitmart/reports.py
-+++ a/orbitmart/reports.py
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
 @@ -110,7 +110,6 @@ def growth_percent(previous, current):
  
  

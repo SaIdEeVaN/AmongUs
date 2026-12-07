@@ -1,7 +1,7 @@
-diff --git b/orbitmart/inventory.py a/orbitmart/inventory.py
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
 index 481456df52af379e7f2fee5761372cf7e70fe290..4dfe6eedd63c041b224bd8f1bd3d92e853ac3c3a 100644
---- b/orbitmart/inventory.py
-+++ a/orbitmart/inventory.py
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
 @@ -84,6 +84,7 @@ def add_stock(sku, quantity):
      if not isinstance(quantity, int) or quantity <= 0:
          raise ValueError("quantity must be a positive integer")

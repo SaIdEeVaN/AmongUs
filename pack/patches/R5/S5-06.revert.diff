@@ -1,7 +1,7 @@
-diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
 index 6bab61b7eb02fd8379c23ce265133a1aee7d97fc..620ff75f75264c215c554ddff838c50cbf9e7ea7 100644
---- b/orbitmart/accounts.py
-+++ a/orbitmart/accounts.py
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
 @@ -44,6 +44,8 @@ def register(email, password, name):
          raise ValueError("invalid email")
      if not valid_password(password):

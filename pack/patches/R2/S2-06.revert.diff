@@ -1,7 +1,7 @@
-diff --git b/orbitmart/reports.py a/orbitmart/reports.py
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
 index ffe793df6d1545414c50df6595c73c95cf8cbc1d..32d60dd6a0c8c903161e93fd19c5023c956a098c 100644
---- b/orbitmart/reports.py
-+++ a/orbitmart/reports.py
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
 @@ -84,7 +84,7 @@ def refund_rate(orders):
      if not orders:
          return 0.0

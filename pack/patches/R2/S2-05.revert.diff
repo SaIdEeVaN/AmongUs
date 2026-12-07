@@ -1,7 +1,7 @@
-diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
 index 4d92566217c81d5ea547c294defeb2f1c5f888d3..effb62b5f23c01cdee141d6104222552db28ac62 100644
---- b/orbitmart/accounts.py
-+++ a/orbitmart/accounts.py
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
 @@ -89,6 +89,8 @@ def tier_for_points(points):
  
  def add_points(email, points):

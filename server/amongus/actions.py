@@ -495,7 +495,7 @@ class ActionsMixin:
                 continue
             diff = event["diff"] if event["diff"] else self.pack.patch_bytes(number, event["patch_id"]).decode("utf-8")
             out.append({"id": event["id"], "patch": event["patch_id"], "window": event["window"], "sha256": event["sha256"],
-                        "signature": event["signature"], "diff": diff, "kind": event["kind"]})
+                        "signature": event["signature"], "diff": diff, "kind": event["kind"], "zone": event["zone"], "round": number})
         return out
 
     def ship_applied(self, team_id, event_id, status, detail=""):

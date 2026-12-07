@@ -1,7 +1,7 @@
-diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
 index 9690372a47019249abc552abe451d30ca1f52345..80c4d1e294ae9464d373d808d4574e5b3cc71eb7 100644
---- b/orbitmart/shipping.py
-+++ a/orbitmart/shipping.py
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
 @@ -68,7 +68,7 @@ def add_business_days(start, days):
  def ship_date(placed_at):
      """placed_at is an aware UTC datetime. Weekday orders before the cutoff hour ship that day."""

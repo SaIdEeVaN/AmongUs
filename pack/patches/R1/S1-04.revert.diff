@@ -1,7 +1,7 @@
-diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
 index 6ed8c7e281431d9dd7da97be34ff25b11428ede5..48c9862a44b7114c597d4926b7f6ae62d41724bc 100644
---- b/orbitmart/shipping.py
-+++ a/orbitmart/shipping.py
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
 @@ -33,7 +33,7 @@ def base_cost(weight_g):
  
  

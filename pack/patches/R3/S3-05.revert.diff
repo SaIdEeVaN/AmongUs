@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index a2a31043e821b9ffe799ce113719160bfd469a3c..174870ec8e822b5f79ac8fc67270230099726f02 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -10,7 +10,7 @@ COUPONS = {
  }
  MAX_COUPON_PERCENT = 50

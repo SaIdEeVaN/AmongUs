@@ -1,7 +1,7 @@
-diff --git b/orbitmart/reports.py a/orbitmart/reports.py
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
 index 67a63f2b71dffc03d383eccae1c49c81ad083110..e0c6291113de6f7481c33ce6853e38bc6f860daa 100644
---- b/orbitmart/reports.py
-+++ a/orbitmart/reports.py
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
 @@ -104,7 +104,7 @@ def customer_ranking(orders, count=3):
  def growth_percent(previous, current):
      """Change from previous to current as a percent, one decimal; None when previous is 0."""

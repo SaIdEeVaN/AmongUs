@@ -1,7 +1,7 @@
-diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
 index 5499d7688519f0fe64f5b9cc5c6021446f9b8361..174870ec8e822b5f79ac8fc67270230099726f02 100644
---- b/orbitmart/billing.py
-+++ a/orbitmart/billing.py
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
 @@ -81,7 +81,7 @@ def invoice(email, cart, region, code=None):
      sub = subtotal(lines)
      net = discounted_subtotal(email, sub, code)

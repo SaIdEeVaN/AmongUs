@@ -1,7 +1,7 @@
-diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
 index 61a26a0957b503334d61263f7939f98b7c87f497..a24084adf3ee835db6d6d0a225de4f023c54a240 100644
---- b/orbitmart/shipping.py
-+++ a/orbitmart/shipping.py
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
 @@ -11,7 +11,7 @@ WEIGHT_BANDS = [(500, 499), (1000, 799), (2000, 1199), (5000, 1999)]
  OVERWEIGHT_CENTS_PER_KG = 400
  REGION_MULTIPLIER = {"US": Decimal("1.0"), "EU": Decimal("1.5"), "IN": Decimal("1.2")}

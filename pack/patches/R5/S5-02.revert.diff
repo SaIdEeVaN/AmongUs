@@ -1,7 +1,7 @@
-diff --git b/orbitmart/reports.py a/orbitmart/reports.py
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
 index 32863408a54d50bca8aa262f5aae3b7c3ef1586f..d5a66919696dcb927a3d417053fa25f3e01cb047 100644
---- b/orbitmart/reports.py
-+++ a/orbitmart/reports.py
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
 @@ -39,7 +39,7 @@ def units_sold(orders):
  def top_products(orders, count=3):
      """Best sellers first; ties broken by SKU."""

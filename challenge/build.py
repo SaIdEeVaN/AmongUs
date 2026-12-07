@@ -122,8 +122,11 @@ def git_diff_pair(base_files, target_files):
         git(["add", "-A"], repo)
         git(["-c", "user.name=build", "-c", "user.email=build@example.invalid", "commit", "-q", "-m", "base"], repo)
         write_tree(repo, changed)
-        forward = git(["diff", "--full-index", "--no-color", "--no-ext-diff"], repo)
-        revert = git(["diff", "--full-index", "--no-color", "--no-ext-diff", "-R"], repo)
+        git(["add", "-A"], repo)
+        git(["-c", "user.name=build", "-c", "user.email=build@example.invalid", "commit", "-q", "-m", "changed"], repo)
+        # both directions as ordinary a/ b/ diffs between the two commits (git diff -R would swap the prefixes)
+        forward = git(["diff", "--full-index", "--no-color", "--no-ext-diff", "HEAD~1", "HEAD"], repo)
+        revert = git(["diff", "--full-index", "--no-color", "--no-ext-diff", "HEAD", "HEAD~1"], repo)
     return forward, revert
 
 

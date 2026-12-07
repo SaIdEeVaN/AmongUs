@@ -1,7 +1,7 @@
-diff --git b/orbitmart/inventory.py a/orbitmart/inventory.py
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
 index c7a4a70f59075ef0cc3b16eb6e1c0b7f85838191..4dfe6eedd63c041b224bd8f1bd3d92e853ac3c3a 100644
---- b/orbitmart/inventory.py
-+++ a/orbitmart/inventory.py
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
 @@ -65,7 +65,6 @@ def reserved(sku):
  
  

@@ -1,7 +1,7 @@
-diff --git b/orbitmart/inventory.py a/orbitmart/inventory.py
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
 index 9b20789099fb4e28fe79dea381f6dc5d14d01d93..fc90dee5c831acf65429f83993c623a55e6a9bba 100644
---- b/orbitmart/inventory.py
-+++ a/orbitmart/inventory.py
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
 @@ -39,7 +39,7 @@ reset()
  
  

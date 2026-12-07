@@ -55,22 +55,21 @@ def snapshot(repo):
     return {name: (Path(repo) / name).read_bytes() for name in EDITABLE}
 
 
-def safe_apply(repo, patch):
-    """Apply a signed patch the way `ship watch` does. Returns (ok, detail).
+def _load_ship():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ship_cli", Path(__file__).resolve().parents[1] / "ship" / "ship.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
-    `git apply --3way` refuses files with unstaged edits, so stage the working tree first.
-    If the merge leaves conflicts, put the team's files back exactly as they were.
-    """
-    repo = Path(repo)
-    before = snapshot(repo)
-    run_git(["add", "-u"], repo)
-    applied = run_git(["apply", "--3way", "--whitespace=nowarn", "-"], repo, stdin=patch)
-    if applied.returncode != 0:
-        for name, data in before.items():
-            (repo / name).write_bytes(data)
-        run_git(["reset", "-q"], repo)
-        return False, applied.stderr.decode("utf-8", "replace").strip()
-    return True, ""
+
+SHIP = _load_ship()
+
+
+def safe_apply(repo, patch):
+    """Apply a patch with the very function `ship watch` uses. Returns (ok, detail)."""
+    status, detail = SHIP.apply_patch(Path(repo), patch.decode("utf-8"), EDITABLE)
+    return status == "applied", ("%s: %s" % (status, detail) if status != "applied" else "")
 
 
 def hunk_ranges(patch_text):
