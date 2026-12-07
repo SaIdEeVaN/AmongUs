@@ -191,7 +191,7 @@ class Ship:
         return data
 
     def login(self, server, team, pin):
-        self.config = {"server": server.rstrip("/")}
+        self.config = {"server": server.rstrip("/"), **({"root": self.config["root"]} if self.config.get("root") else {})}
         status, data = self.call("POST", "/api/login", {"code": team, "pin": pin})
         if status != 200:
             raise ShipError(data.get("error", "login failed"))

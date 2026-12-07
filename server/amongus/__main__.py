@@ -1,0 +1,151 @@
+"""python -m amongus serve | seed | demo | credentials | export"""
+import argparse
+import os
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def lan_address():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("10.255.255.255", 1))
+            return probe.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def build_app(args, demo=False):
+    from .main import create_app
+    return create_app(data_dir=args.data, pack_dir=args.pack, demo=demo)
+
+
+def banner(app, port, demo=False):
+    secrets = app.state.secrets["staff"]
+    host = lan_address()
+    print("\n  Among Us Live Event server")
+    print("  ---------------------------------------------")
+    print("  Teams      http://%s:%d/" % (host, port))
+    print("  Projector  http://%s:%d/projector" % (host, port))
+    print("  Moderator  http://%s:%d/mod      (mod1..mod5)" % (host, port))
+    print("  Admin/MC   http://%s:%d/admin    (admin, mc, judge1, judge2)" % (host, port))
+    print("  Staff passwords are in %s" % (Path(app.state.game.data_dir) / "secrets.json"))
+    if demo:
+        print("  DEMO: every staff password is 'demo'; team T01 has PIN 1001, T02 1002, ...")
+    else:
+        print("  admin password: %s" % secrets["admin"])
+    print()
+
+
+def serve(args):
+    import uvicorn
+    app = build_app(args)
+    banner(app, args.port)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+def seed(args):
+    from .demo import import_csv, seed_demo
+    app = build_app(args)
+    game = app.state.game
+    if args.csv:
+        made = import_csv(game, args.csv)
+        info = game.assign_roles(seed=args.seed)
+        print("imported %d teams; roles assigned (seed %s). Print the cards from /admin." % (len(made), info["seed"]))
+    else:
+        info = seed_demo(game, args.teams, args.seed or "demo")
+        print("seeded %d demo teams, %d zones" % (info["teams"], info["zones"]))
+
+
+def demo(args):
+    """One machine, one command: 60 bot teams play all five rounds at high speed."""
+    import uvicorn
+    os.environ.setdefault("AMONGUS_RUNS", "1")
+    from .demo import seed_demo
+    from .main import create_app
+    app = create_app(data_dir=args.data, pack_dir=args.pack, demo=True)
+    game = app.state.game
+    if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
+        seed_demo(game, args.teams, "demo")
+        game.set_scale(args.scale, "demo")
+    banner(app, args.port, demo=True)
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.1)
+    sys.path.insert(0, str(REPO))
+    from sim.bots import run_event
+    print("  Bots are playing. Open the projector and watch. Ctrl-C to stop.\n")
+    try:
+        stats = run_event("http://127.0.0.1:%d" % args.port, args.pack or str(REPO / "pack"), str(Path(args.data or REPO / "data")),
+                          scale=args.scale, loop=args.loop)
+        print("\n  Event finished. Bot activity: %s" % stats.counts)
+        final = getattr(stats, "final", None)
+        if final:
+            res = final["results"]
+            print("  Impostors still active: %d of %d (S = %.0f%%, prize band %s)" % (res["impostors_active"], res["impostors_total"], res["survival_share"] * 100, res["band"]))
+            for prize in res["prizes"]:
+                print("    place %d  Rs %-5d %s (%s)" % (prize["place"], prize["amount"], prize["team"], prize["kind"]))
+        if stats.errors:
+            print("  %d bot errors, first few:\n    %s" % (len(stats.errors), "\n    ".join(stats.errors[:8])))
+    except KeyboardInterrupt:
+        pass
+    server.should_exit = True
+    thread.join(timeout=5)
+
+
+def credentials(args):
+    path = Path(args.data or REPO / "data") / "secrets.json"
+    print(path.read_text() if path.exists() else "No secrets yet: start the server once.")
+
+
+def export(args):
+    app = build_app(args)
+    sys.stdout.write(app.state.game.export_csv(args.kind) or "unknown export\n")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="amongus", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def common(p):
+        p.add_argument("--data", default=None, help="event data folder (default ./data, git-ignored)")
+        p.add_argument("--pack", default=None, help="content pack folder (default ./pack, the SAMPLE pack)")
+
+    s = sub.add_parser("serve", help="run the game server")
+    common(s)
+    s.add_argument("--host", default="0.0.0.0")
+    s.add_argument("--port", type=int, default=8000)
+    s.set_defaults(func=serve)
+    d = sub.add_parser("seed", help="add demo teams or import a CSV, then assign roles")
+    common(d)
+    d.add_argument("--teams", type=int, default=60)
+    d.add_argument("--csv")
+    d.add_argument("--seed")
+    d.set_defaults(func=seed)
+    m = sub.add_parser("demo", help="server + 60 bot teams on one machine")
+    common(m)
+    m.add_argument("--host", default="0.0.0.0")
+    m.add_argument("--port", type=int, default=8000)
+    m.add_argument("--teams", type=int, default=60)
+    m.add_argument("--scale", type=float, default=20.0, help="round seconds per real second (20 = a round in 90 s)")
+    m.add_argument("--loop", action="store_true", help="restart the whole event when it ends")
+    m.set_defaults(func=demo)
+    c = sub.add_parser("credentials", help="print staff passwords")
+    common(c)
+    c.set_defaults(func=credentials)
+    e = sub.add_parser("export", help="CSV export: scores totals votes audit roles")
+    common(e)
+    e.add_argument("kind")
+    e.set_defaults(func=export)
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
