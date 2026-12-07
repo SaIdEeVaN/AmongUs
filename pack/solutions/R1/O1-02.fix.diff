@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index 48c9862a44b7114c597d4926b7f6ae62d41724bc..31ee14e0d396e8d75423ae6a89c0a15e0cfb4558 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -49,7 +49,7 @@ def quote(cart, region, discounted_subtotal):
+     return region_cost(base_cost(weight), region)
+ 
+ 
+-def valid_zip(zip_code, region)
++def valid_zip(zip_code, region):
+     pattern = ZIP_PATTERNS.get(region)
+     return bool(pattern and re.match(pattern, zip_code or ""))
+ 

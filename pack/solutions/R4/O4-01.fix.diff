@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 45d7296bfd11ef78499b4db2b29ebe7ea7816daf..7f763b80c265e548c6aa59870af35ef58ab07362 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -82,7 +82,7 @@ def invoice(email, cart, region, code=None):
+     lines = cart_lines(cart)
+     sub = subtotal(lines)
+     net = discounted_subtotal(email, sub, code)
+-    ship = shipping.quote(cart, region, sub)
++    ship = shipping.quote(cart, region, net)
+     tax = tax_for(net, region)  # tax applies to goods only, not shipping
+     return {
+         "lines": lines,

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index 5d3a336cf40ef33e974237820d2b7becc8d5e3ea..2fff62ce729c4a97ef716c651befa5545d2db569 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -84,7 +84,7 @@ def tracking_number(order_id, carrier):
+ def pick_carrier(weight_g, region):
+     if region != "US":
+         return "globex"
+-    return "speedy" if weight_g <= 2000 else "freight"
++    return "speedy" if weight_g < 2000 else "freight"
+ 
+ 
+ def parse_address(raw):

@@ -1,0 +1,11 @@
+diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+index a62397ee99fb01800b93af0bed58d9a994200192..46428dd0d65027fd2d4d9706bcb91b6c294294c6 100644
+--- b/orbitmart/billing.py
++++ a/orbitmart/billing.py
+@@ -178,5 +178,5 @@ def prorate(amount, days_used, days_total):
+     """Charge for the unused part of a period."""
+     if days_total <= 0 or days_used < 0 or days_used > days_total:
+         raise ValueError("bad period")
+-    remaining = days_used - days_total
++    remaining = days_total - days_used
+     return round_half_up(Decimal(amount) * remaining / days_total)

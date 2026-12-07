@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 45d7296bfd11ef78499b4db2b29ebe7ea7816daf..eaedaf1dbb9273bcd6a493b58dde3e5c41b9245c 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -104,6 +104,8 @@ def place_order(email, cart, region, code=None, placed_at=None):
+     held = []
+     for sku, quantity, _unit, _total in bill["lines"]:
+         if not inventory.reserve(sku, quantity):
++            for held_sku, held_quantity in held:
++                inventory.release(held_sku, held_quantity)
+             raise ValueError("insufficient stock for " + sku)
+         held.append((sku, quantity))
+     order_id = _next_order_id[0]

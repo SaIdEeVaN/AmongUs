@@ -1,0 +1,13 @@
+diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+index aedbec6190be4fd545189c25eb8c84d132bfc06b..effb62b5f23c01cdee141d6104222552db28ac62 100644
+--- b/orbitmart/accounts.py
++++ a/orbitmart/accounts.py
+@@ -137,7 +137,7 @@ def display_name(email):
+ 
+ def mask_email(email):
+     local, _, domain = normalize_email(email).partition("@")
+-    return local[0] + "*" * len(local) + "@" + domain
++    return local[0] + "*" * (len(local) - 1) + "@" + domain
+ 
+ 
+ def initials(email):

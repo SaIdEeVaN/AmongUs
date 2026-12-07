@@ -1,0 +1,12 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index effb62b5f23c01cdee141d6104222552db28ac62..e7765d1585219b94d2bfe617a27b822303b136e1 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -66,6 +66,7 @@ def login(email, password):
+     if user is None or user["locked"]:
+         return False
+     if user["password_hash"] == hash_password(password):
++        user["failed_logins"] = 0
+         return True
+     user["failed_logins"] += 1
+     if user["failed_logins"] >= MAX_FAILED_LOGINS:

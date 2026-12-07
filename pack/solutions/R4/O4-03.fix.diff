@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 45d7296bfd11ef78499b4db2b29ebe7ea7816daf..44f8c9b6ade3d111c14c0cdc8f37a19ca0cd8abd 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -135,6 +135,8 @@ def cancel_order(order_id):
+     order = _orders[order_id]
+     if order["status"] != "paid":
+         raise ValueError("only paid orders can be cancelled")
++    for sku, quantity in order["cart"].items():
++        inventory.add_stock(sku, quantity)
+     order["status"] = "cancelled"
+     order["refunded"] = order["invoice"]["total"]
+     return order["refunded"]

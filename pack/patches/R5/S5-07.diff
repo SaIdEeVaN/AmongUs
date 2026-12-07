@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 620ff75f75264c215c554ddff838c50cbf9e7ea7..abbb83387e1415c810420d41515ea447061e62b1 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -117,7 +117,7 @@ def points_to_next_tier(points):
+ 
+ def session_expires_at(issued_at):
+     """issued_at is an aware datetime; a session lasts SESSION_MINUTES."""
+-    return issued_at + timedelta(minutes=SESSION_MINUTES)
++    return issued_at + timedelta(seconds=SESSION_MINUTES)
+ 
+ 
+ def session_valid(issued_at, now):

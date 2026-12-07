@@ -1,0 +1,13 @@
+diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+index 166f4fc4503fa90f97b10447835eca043b668bea..9fc4b9308868567d71f9ac951fa500f3c2730243 100644
+--- b/orbitmart/accounts.py
++++ a/orbitmart/accounts.py
+@@ -83,7 +83,7 @@ def unlock(email):
+ def tier_for_points(points):
+     tier = TIERS[0][1]
+     for minimum, name in TIERS:
+-        if points > minimum:
++        if points >= minimum:
+             tier = name
+     return tier
+ 

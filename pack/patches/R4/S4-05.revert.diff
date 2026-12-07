@@ -1,0 +1,13 @@
+diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+index 762d04ee2fd4e3ba7b72b7dc47f31df3b4cd1fe9..80c4d1e294ae9464d373d808d4574e5b3cc71eb7 100644
+--- b/orbitmart/shipping.py
++++ a/orbitmart/shipping.py
+@@ -33,7 +33,7 @@ def base_cost(weight_g):
+ 
+ 
+ def region_cost(base, region):
+-    scaled = Decimal(int(Decimal(base) * REGION_MULTIPLIER[region]))
++    scaled = Decimal(base) * REGION_MULTIPLIER[region]
+     return int(scaled.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+ 
+ 

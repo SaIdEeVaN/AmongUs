@@ -1,0 +1,13 @@
+diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+index 42ac01e07d6dc2a861bd645d60caacdba71a568e..f3b86b3a5b6059f862bb84da36f49eda6d554aa9 100644
+--- b/orbitmart/shipping.py
++++ a/orbitmart/shipping.py
+@@ -88,7 +88,7 @@ def pick_carrier(weight_g, region):
+ def parse_address(raw):
+     """'12 Main St, Springfield, 62704' -> dict. Raises ValueError when a part is missing."""
+     parts = [part.strip() for part in raw.split(",")]
+-    if len(parts) != 3:
++    if len(parts) != 3 or not all(parts):
+         raise ValueError("address needs street, city and zip")
+     street, city, zip_code = parts
+     return {"street": street, "city": city, "zip": zip_code}

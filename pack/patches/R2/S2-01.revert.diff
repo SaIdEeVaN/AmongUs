@@ -1,0 +1,13 @@
+diff --git b/orbitmart/shipping.py a/orbitmart/shipping.py
+index 4265ba794cce8cd50529ebefc28e5a0d60443ccc..5d3a336cf40ef33e974237820d2b7becc8d5e3ea 100644
+--- b/orbitmart/shipping.py
++++ a/orbitmart/shipping.py
+@@ -10,7 +10,7 @@ from . import inventory
+ WEIGHT_BANDS = [(500, 499), (1000, 799), (2000, 1199), (5000, 1999)]
+ OVERWEIGHT_CENTS_PER_KG = 400
+ REGION_MULTIPLIER = {"US": Decimal("1.0"), "EU": Decimal("1.5"), "IN": Decimal("1.2")}
+-FREE_SHIPPING_THRESHOLD = 8500  # cents, compared with the discounted subtotal
++FREE_SHIPPING_THRESHOLD = 7500  # cents, compared with the discounted subtotal
+ TRANSIT_DAYS = {"US": 3, "EU": 6, "IN": 5}
+ SAME_DAY_CUTOFF_HOUR = 14  # UTC
+ ZIP_PATTERNS = {"US": r"^\d{5}$", "EU": r"^\d{4,5}$", "IN": r"^\d{6}$"}

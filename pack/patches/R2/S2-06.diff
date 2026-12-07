@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index 32d60dd6a0c8c903161e93fd19c5023c956a098c..ffe793df6d1545414c50df6595c73c95cf8cbc1d 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -84,7 +84,7 @@ def refund_rate(orders):
+     if not orders:
+         return 0.0
+     hit = sum(1 for order in orders if order["status"] == "cancelled" or order["refunded"] > 0)
+-    return percent_one_decimal(hit, len(orders))
++    return percent_one_decimal(len(orders), hit)
+ 
+ 
+ def inventory_valuation():

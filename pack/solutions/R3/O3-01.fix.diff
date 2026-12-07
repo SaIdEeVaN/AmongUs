@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index a5fee4ecd6b813e439b891ec02e2d623c4470ef5..f5f8cb01e72cea9c4eb6afc3c41c234828542fa9 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -31,7 +31,7 @@ def valid_email(email):
+ 
+ 
+ def valid_password(password):
+-    return len(password) >= MIN_PASSWORD_LENGTH
++    return len(password) >= MIN_PASSWORD_LENGTH and any(ch.isdigit() for ch in password)
+ 
+ 
+ def hash_password(password):

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 46428dd0d65027fd2d4d9706bcb91b6c294294c6..f65b60ad2b1b2ec80407b71965eab5f7cf2e4358 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -171,7 +171,7 @@ def split_payment(total, parts):
+ def format_money(cents):
+     sign = "-" if cents < 0 else ""
+     dollars, remainder = divmod(abs(cents), 100)
+-    return "%s$%d.%d" % (sign, dollars, remainder)
++    return "%s$%d.%02d" % (sign, dollars, remainder)
+ 
+ 
+ def prorate(amount, days_used, days_total):

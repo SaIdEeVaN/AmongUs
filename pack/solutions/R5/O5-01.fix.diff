@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 620ff75f75264c215c554ddff838c50cbf9e7ea7..e7765d1585219b94d2bfe617a27b822303b136e1 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -128,7 +128,7 @@ def to_utc(moment):
+     """Aware datetime in any offset -> the same instant in UTC. Naive values are rejected."""
+     if moment.tzinfo is None:
+         raise ValueError("naive datetime")
+-    return moment.replace(tzinfo=timezone.utc)
++    return moment.astimezone(timezone.utc)
+ 
+ 
+ def display_name(email):

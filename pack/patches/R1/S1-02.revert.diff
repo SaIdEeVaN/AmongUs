@@ -1,0 +1,13 @@
+diff --git b/orbitmart/accounts.py a/orbitmart/accounts.py
+index 7ee328d1136493f25c8eb2604a3db2ec394df3b5..9fc4b9308868567d71f9ac951fa500f3c2730243 100644
+--- b/orbitmart/accounts.py
++++ a/orbitmart/accounts.py
+@@ -110,7 +110,7 @@ def discount_percent(email):
+ 
+ def points_to_next_tier(points):
+     for minimum, _name in TIERS:
+-        if minimum >= points:
++        if minimum > points:
+             return minimum - points
+     return 0
+ 

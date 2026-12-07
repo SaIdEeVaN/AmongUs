@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 46428dd0d65027fd2d4d9706bcb91b6c294294c6..98ca4e80968a024425562b2f1c24495c56b697d4 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+ 
+ from . import accounts, inventory, shipping
+ 
+-TAX_RATES = {"US": Decimal("0.07"), "EU": Decimal("0.20"), "IN": Decimal("0.18")}
++TAX_RATES = {"US": Decimal("0.08"), "EU": Decimal("0.20"), "IN": Decimal("0.18")}
+ COUPONS = {
+     "WELCOME10": ("percent", 10),
+     "FIVEOFF": ("fixed", 500),

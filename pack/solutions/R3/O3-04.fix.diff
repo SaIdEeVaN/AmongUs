@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index 52b2f030a308424e0e5f3db223f5249304535473..fceee9419bbb5b90ed2710bc7ec03fd3db7324c3 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -102,7 +102,7 @@ def reserve(sku, quantity):
+ 
+ 
+ def release(sku, quantity):
+-    _reserved[sku] = _reserved[sku] - quantity
++    _reserved[sku] = max(0, _reserved[sku] - quantity)
+     _invalidate(sku)
+ 
+ 

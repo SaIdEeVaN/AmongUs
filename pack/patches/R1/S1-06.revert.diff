@@ -1,0 +1,13 @@
+diff --git b/orbitmart/inventory.py a/orbitmart/inventory.py
+index 74f39fde3b45956c0aec81f6dce459883d6d492d..8182fa2ccee377340da922826385ca46861ec147 100644
+--- b/orbitmart/inventory.py
++++ a/orbitmart/inventory.py
+@@ -92,6 +92,8 @@ def reserve(sku, quantity):
+     """Hold stock for an order. Returns False when there is not enough available."""
+     if not valid_sku(sku):
+         raise ValueError("unknown sku")
++    if quantity <= 0:
++        raise ValueError("quantity must be positive")
+     if available(sku) < quantity:
+         return False
+     _reserved[sku] += quantity

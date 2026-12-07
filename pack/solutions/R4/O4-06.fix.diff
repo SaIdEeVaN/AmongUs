@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index fa9d8d66975b6ac51f8519d3c603d0193a3f9c3c..a734f7cbd39b12f7fdfee6c61d74d3ca4412dcef 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -10,7 +10,7 @@ from . import billing, inventory
+ def net_revenue(order):
+     if order["status"] == "cancelled":
+         return 0
+-    return order["invoice"]["total"]
++    return order["invoice"]["total"] - order["refunded"]
+ 
+ 
+ def revenue_total(orders):

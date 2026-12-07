@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index fc90dee5c831acf65429f83993c623a55e6a9bba..9b20789099fb4e28fe79dea381f6dc5d14d01d93 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -39,7 +39,7 @@ reset()
+ 
+ 
+ def valid_sku(sku):
+-    return bool(SKU_PATTERN.match(sku or "")) and sku in CATALOG
++    return bool(SKU_PATTERN.match(sku or ""))
+ 
+ 
+ def price_of(sku):

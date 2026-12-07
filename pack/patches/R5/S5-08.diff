@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index db5c0b64481d7941bcfd32aea14ed90ca6bce831..e452bba9b4c1706d191ebb21dc1948fdbe29fa3b 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -111,7 +111,6 @@ def commit(sku, quantity):
+     if _reserved[sku] < quantity:
+         raise ValueError("not reserved")
+     _reserved[sku] -= quantity
+-    _on_hand[sku] -= quantity
+     _invalidate(sku)
+ 
+ 

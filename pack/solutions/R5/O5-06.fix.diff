@@ -1,0 +1,16 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index d5a66919696dcb927a3d417053fa25f3e01cb047..884c3f21066097f348de1c292b04601ade2cba3c 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -52,7 +52,10 @@ def average_order_value(orders):
+ def month_range(year, month):
+     """First day (inclusive) and first day of the next month (exclusive)."""
+     start = date(year, month, 1)
+-    end = date(year, month + 1, 1)
++    if month == 12:
++        end = date(year + 1, 1, 1)
++    else:
++        end = date(year, month + 1, 1)
+     return start, end
+ 
+ 

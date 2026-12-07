@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 174870ec8e822b5f79ac8fc67270230099726f02..a2a31043e821b9ffe799ce113719160bfd469a3c 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -10,7 +10,7 @@ COUPONS = {
+ }
+ MAX_COUPON_PERCENT = 50
+ ROUNDING_MODES = {"half_up": ROUND_HALF_UP, "half_even": ROUND_HALF_EVEN}
+-ROUNDING = "half_up"
++ROUNDING = "half_even"
+ CENTS_PER_POINT = 100  # one loyalty point per whole dollar of the final total
+ 
+ _orders = {}

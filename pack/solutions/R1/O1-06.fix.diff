@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index 48c9862a44b7114c597d4926b7f6ae62d41724bc..67e324d4c868e6d20c317a93e5668cccc9c046a2 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -25,7 +25,7 @@ def base_cost(weight_g):
+     if weight_g <= 0:
+         return 0
+     for limit, cost in WEIGHT_BANDS:
+-        if weight_g < limit:
++        if weight_g <= limit:
+             return cost
+     heaviest_limit, heaviest_cost = WEIGHT_BANDS[-1]
+     extra_kg = math.ceil((weight_g - heaviest_limit) / 1000)

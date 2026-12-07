@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index d3ae90d66ad5322dcf14ecd0e558550de8717025..05f0ad7c638d0d28e4b96a168da116da48625e4a 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -75,7 +75,7 @@ def discounted_subtotal(email, lines_subtotal, code):
+ def tax_for(amount, region):
+     if region not in TAX_RATES:
+         raise ValueError("unsupported region")
+-    return round_half_up(Decimal(amount) * TAX_RATES[region])
++    return int(Decimal(amount) * TAX_RATES[region])
+ 
+ 
+ def invoice(email, cart, region, code=None):

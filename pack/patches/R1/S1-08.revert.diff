@@ -1,0 +1,13 @@
+diff --git b/orbitmart/reports.py a/orbitmart/reports.py
+index 9e0a9b89fe480640c0b67da924b6815195ac0f23..3f363b4fc5f06f1803f45ab7f2a993d9a4af3512 100644
+--- b/orbitmart/reports.py
++++ a/orbitmart/reports.py
+@@ -21,7 +21,7 @@ def revenue_by_day(orders):
+     """{iso date: cents} using the UTC calendar day the order was placed."""
+     totals = {}
+     for order in orders:
+-        day = order["placed_at"].date().isoformat()
++        day = order["placed_at"].astimezone(timezone.utc).date().isoformat()
+         totals[day] = totals.get(day, 0) + net_revenue(order)
+     return dict(sorted(totals.items()))
+ 

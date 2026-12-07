@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index 3f363b4fc5f06f1803f45ab7f2a993d9a4af3512..d08e6b99d6f63cc5f47bbb190638e220f6fb7aff 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -38,7 +38,7 @@ def units_sold(orders):
+ 
+ def top_products(orders, count=3):
+     """Best sellers first; ties broken by SKU."""
+-    ranked = sorted(units_sold(orders).items(), key=lambda item: (item[1], item[0]))
++    ranked = sorted(units_sold(orders).items(), key=lambda item: (-item[1], item[0]))
+     return ranked[:count]
+ 
+ 

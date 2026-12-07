@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 620ff75f75264c215c554ddff838c50cbf9e7ea7..314222a4becb5fd85f0948ffb2d609651a09a3dc 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -121,7 +121,7 @@ def session_expires_at(issued_at):
+ 
+ 
+ def session_valid(issued_at, now):
+-    return now < session_expires_at(issued_at)
++    return now <= session_expires_at(issued_at)
+ 
+ 
+ def to_utc(moment):

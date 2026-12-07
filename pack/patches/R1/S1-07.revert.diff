@@ -1,0 +1,12 @@
+diff --git b/orbitmart/inventory.py a/orbitmart/inventory.py
+index 8b9624dd09d8c41076b8f410efd530e21a27e698..8182fa2ccee377340da922826385ca46861ec147 100644
+--- b/orbitmart/inventory.py
++++ a/orbitmart/inventory.py
+@@ -97,6 +97,7 @@ def reserve(sku, quantity):
+     if available(sku) < quantity:
+         return False
+     _reserved[sku] += quantity
++    _invalidate(sku)
+     return True
+ 
+ 
