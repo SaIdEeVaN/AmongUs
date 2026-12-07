@@ -80,6 +80,50 @@ def build_tree(pack, round_no, submission_zip, destination):
     return taken
 
 
+SUSPECT_MODULES = {
+    "os", "sys", "subprocess", "socket", "ctypes", "atexit", "importlib", "builtins", "inspect", "gc", "signal", "resource",
+    "threading", "multiprocessing", "shutil", "pathlib", "tempfile", "glob", "pytest", "_pytest", "unittest", "pickle", "marshal",
+    "urllib", "http", "requests", "sqlite3", "faulthandler", "traceback", "site", "runpy", "code", "pty", "fcntl",
+}
+SUSPECT_CALLS = {"open", "exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint", "input", "exit", "quit"}
+SUSPECT_DUNDERS = {"__subclasses__", "__globals__", "__builtins__", "__bases__", "__mro__", "__code__", "__closure__", "__getattribute__", "__loader__"}
+
+
+def _signals(source):
+    import ast
+    tree = ast.parse(source)
+    imports, calls, dunders = set(), set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            imports.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            calls.add(node.func.id)
+        elif isinstance(node, ast.Attribute) and node.attr in SUSPECT_DUNDERS:
+            dunders.add(node.attr)
+    return {"import " + m for m in imports & SUSPECT_MODULES} | {"call " + c + "()" for c in calls & SUSPECT_CALLS} | {"uses " + d for d in dunders}
+
+
+def scan_submission(release_zip, team_zip, editable):
+    """What did the team ADD that the release did not already do? Orbit Mart needs none of these, so any hit goes
+    to the judges. This does not stop a determined cheater (code that shares the test process can tamper with
+    its own results); it makes tampering visible so a human can rule before prizes are paid."""
+    release = inspect_zip(release_zip)
+    team = inspect_zip(team_zip)
+    flags = []
+    for name in editable:
+        mine, base = read_member(team, name), read_member(release, name)
+        if mine is None:
+            continue
+        try:
+            added = _signals(mine.decode("utf-8")) - (_signals(base.decode("utf-8")) if base else set())
+        except (SyntaxError, UnicodeDecodeError, ValueError):
+            continue  # code that does not even parse cannot run
+        flags += ["%s: %s" % (name, item) for item in sorted(added)]
+    return flags
+
+
 def parse_junit(path):
     results = {}
     path = Path(path)
@@ -164,8 +208,12 @@ class DockerRunner:
             "docker", "run", "--rm", "--name", name, "--network", "none",
             "--memory", "%dm" % config.SANDBOX_MEMORY_MB, "--cpus", "1", "--pids-limit", "128",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "-v", "%s:/work" % tree, "-w", "/work", self.image, *inner,
+            "--read-only", "--tmpfs", "/tmp:rw,size=64m",
+            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONHASHSEED=0",
         ]
+        if hasattr(os, "getuid"):  # run as the server's own user, never root, so only /work is writable
+            command += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
+        command += ["-v", "%s:/work" % tree, "-w", "/work", self.image, *inner]
         try:
             return subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
         except subprocess.TimeoutExpired:
@@ -250,13 +298,14 @@ def make_scorer(pack, runner, runs=None):
                 known = list(hidden) + list(info["visible_ids"])
             median = median_results(collected, known)
             lint = runner.lint(tree) if only is None else None
+        flags = scan_submission(pack.release_zip(round_no), zip_bytes, pack.editable) if zip_bytes else []
         passed = sorted(test for test, ok in median.items() if ok)
         failed = sorted(test for test, ok in median.items() if not ok)
         visible = [test for test in known if test.startswith("tests/")]
         return {
             "passed": passed, "failed": failed, "runs": repeat, "runner": runner.name,
             "visible_green": bool(visible) and all(median[test] for test in visible),
-            "lint": lint, "lint_clean": lint == 0,
+            "lint": lint, "lint_clean": lint == 0, "flags": flags,
         }
 
     return scorer
@@ -303,3 +352,27 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
     if len(detectors) > max_detectors:
         return {"ok": False, "reasons": ["the change breaks %d tests; wildcards must be small and subtle" % len(detectors)], "detectors": detectors}
     return {"ok": True, "reasons": [], "detectors": detectors}
+
+
+def make_lite_scorer(pack):
+    """Hosted-demo scorer: it believes the verdict inside the zip and runs NO code.
+
+    That is only safe because lite mode switches client uploads off and only the in-process demo bots can
+    submit, so never combine it with open uploads.
+    """
+    import json
+
+    def scorer(round_no, zip_bytes, only=None):
+        archive = inspect_zip(zip_bytes)
+        raw = read_member(archive, "result.json")
+        verdict = json.loads(raw) if raw else {}
+        info = pack.round(round_no)
+        known = list(only) if only is not None else list(info["hidden_suite"]) + list(info["visible_ids"])
+        passed = set(verdict.get("passed", []))
+        if verdict.get("visible", True):
+            passed |= set(info["visible_ids"])
+        return {"passed": sorted(p for p in passed if p in known), "failed": sorted(k for k in known if k not in passed), "runs": 1,
+                "runner": "lite", "visible_green": all(v in passed for v in info["visible_ids"]), "lint": 0 if verdict.get("lint", True) else 2,
+                "lint_clean": bool(verdict.get("lint", True))}
+
+    return scorer

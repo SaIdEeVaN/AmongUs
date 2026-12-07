@@ -523,6 +523,9 @@ class GameCore:
                             (outcome[0], outcome[1], outcome[2], self.now(), round(time.time() - started, 2), self.runner_name, submission_id))
             self.db.audit("system", "submission_" + outcome[0], row["team_id"], {"id": submission_id, "round": row["round_no"], "error": outcome[2]})
             if outcome[0] == "scored":
+                flags = loads(outcome[1], {}).get("flags")
+                if flags:
+                    self.db.audit("system", "submission_flagged", row["team_id"], {"id": submission_id, "flags": flags[:8]})
                 self.recompute_scores(row["round_no"])
         self.touch()
 
@@ -548,7 +551,7 @@ class GameCore:
         self.db.audit("admin", "snapshot", safe)
         return safe
 
-    def restore_snapshot(self, name):
+    def restore_snapshot(self, name, keep_sessions=False):
         """Put the database back to a saved snapshot (e.g. after the dry round) without restarting."""
         import sqlite3
         safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_")
@@ -558,7 +561,11 @@ class GameCore:
         source = sqlite3.connect(str(path))
         try:
             with self.db.lock:
+                kept = self.db.query("SELECT * FROM sessions") if keep_sessions else []
                 source.backup(self.db.conn)
+                for row in kept:  # viewers stay signed in when a permanent demo starts its next event
+                    self.db.execute("INSERT OR REPLACE INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                                    (row["token"], row["kind"], row["subject"], row["role"], row["zone"], row["created_at"]))
         finally:
             source.close()
         self.db.audit("admin", "snapshot_restored", safe)

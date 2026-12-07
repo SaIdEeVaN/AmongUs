@@ -53,7 +53,7 @@ def build_router(game):
     def health():
         ev = game.event()
         return {"ok": True, "now": game.now(), "status": ev["status"], "round": ev["round_no"], "runner": game.runner_name,
-                "version": game.version, "teams": game.db.scalar("SELECT COUNT(*) FROM teams", default=0)}
+                "version": game.version, "teams": game.db.scalar("SELECT COUNT(*) FROM teams", default=0), "demo": game.demo}
 
     @router.get("/time")
     def server_time():

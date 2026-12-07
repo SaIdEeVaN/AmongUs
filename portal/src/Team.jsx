@@ -16,6 +16,7 @@ export default function Team() {
   if (!who) {
     return (
       <Login title="Among Us Live" subtitle="Enter the code and PIN printed on your team card." error={error}
+        hint="sign in as T05 with PIN 1005, or any team T01 to T60 (PIN 1001 to 1060). The projector is at /projector."
         fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
         onSubmit={async (v) => {
           try {

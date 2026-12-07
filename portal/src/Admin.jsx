@@ -124,6 +124,12 @@ function Setup({ data, act, reload }) {
         </div>
         <div className="text-xs text-muted">After the dry round: save a snapshot first, run the dry round, then restore it and seal the role list. Snapshots: {data.snapshots.join(', ') || 'none'}.</div>
       </Card>
+      {data.flagged?.length > 0 && (
+        <Card title="Submissions flagged for judges" tone="alarm" className="lg:col-span-12">
+          <p className="m-0 text-sm text-muted">These uploads added code the release never needed. Review each diff against the round-start release and clear or penalise before any prize is announced.</p>
+          {data.flagged.map((f) => <div key={f.id} className="text-sm"><Mono className="text-cyan">{f.team}</Mono> round {f.round}, submission #{f.id}: <span className="text-coral">{f.flags.join('; ')}</span></div>)}
+        </Card>
+      )}
       <Card title="Prize preview" className="lg:col-span-6">
         <div className="text-sm text-muted">Impostors still active: <Mono className="text-ink">{data.results.impostors_active} of {data.results.impostors_total}</Mono> (S = {Math.round(data.results.survival_share * 100)}%) · {data.results.final ? 'final standings' : 'live preview'}</div>
         {data.results.prizes.map((p) => <div key={p.place} className="flex justify-between border-b border-line py-1 text-sm"><span>{p.place}. {{ 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }[p.slot] || p.slot}</span><span><Mono className="font-bold text-cyan">{p.team || '-'}</Mono> · ₹{p.amount}</span></div>)}

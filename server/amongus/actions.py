@@ -536,8 +536,8 @@ class ActionsMixin:
     def ship_event(self, team_id, kind, data=None):
         self.db.audit(team_id, "ship_" + str(kind)[:30], None, data)
 
-    def ship_submit(self, team_id, data, kind="manual"):
-        if not self.allow_uploads:
+    def ship_submit(self, team_id, data, kind="manual", trusted=False):
+        if not (self.allow_uploads or trusted):
             raise GameError("Uploads are switched off on this server.", 403)
         ev, rt = self._running()
         try:
@@ -584,7 +584,9 @@ class ActionsMixin:
                           "hidden_passed": len([t for t in result["passed"] if t.startswith("hidden/")])} if result else None
         return row
 
-    def ship_reactor_check(self, team_id, data):
+    def ship_reactor_check(self, team_id, data, trusted=False):
+        if not (self.allow_uploads or trusted):
+            raise GameError("Uploads are switched off on this server.", 403)
         team = self._in_play(team_id)
         ev, rt = self._running()
         if team["role"] not in CREW:

@@ -1,0 +1,157 @@
+"""The sandbox: only allowlisted files get in, tampering is flagged, and the Docker runner contains hostile code."""
+import io
+import os
+import shutil
+import sys
+import zipfile
+
+import pytest
+
+from conftest import PACK
+from amongus import sandbox
+from amongus.pack import Pack
+
+pack = Pack(PACK)
+
+
+def zip_of(files):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in files.items():
+            archive.writestr(name, text)
+    return buffer.getvalue()
+
+
+def release_files(round_no=1):
+    with zipfile.ZipFile(io.BytesIO(pack.release_zip(round_no))) as archive:
+        return {name: archive.read(name).decode() for name in pack.editable}
+
+
+def test_only_the_five_allowlisted_sources_are_taken_from_a_submission(tmp_path):
+    files = release_files()
+    files["conftest.py"] = "import pytest\n"            # would let a team rig the run
+    files["pytest.ini"] = "[pytest]\naddopts = -k nothing\n"
+    files["orbitmart/__init__.py"] = "raise SystemExit(1)\n"
+    files["tests/test_smoke.py"] = "def test_all_modules_import():\n    pass\n"
+    taken = sandbox.build_tree(pack, 1, zip_of(files), tmp_path)
+    assert sorted(taken) == sorted(pack.editable)
+    assert not (tmp_path / "conftest.py").exists()
+    assert "addopts = -p no:cacheprovider" in (tmp_path / "pytest.ini").read_text()
+    assert (tmp_path / "orbitmart" / "__init__.py").read_text() == pack.clean_dir.joinpath("orbitmart", "__init__.py").read_text()
+    assert "pass" not in (tmp_path / "tests" / "test_smoke.py").read_text()  # the pristine visible test, not the team's
+
+
+def test_a_deleted_file_falls_back_to_the_release_copy(tmp_path):
+    files = release_files()
+    del files["orbitmart/billing.py"]
+    sandbox.build_tree(pack, 1, zip_of(files), tmp_path)
+    assert (tmp_path / "orbitmart" / "billing.py").read_text() == release_files()["orbitmart/billing.py"]
+
+
+@pytest.mark.parametrize("bad", [b"not a zip", zip_of({"../evil.py": "x"}), zip_of({"/etc/passwd": "x"}), b"x" * (3 * 1024 * 1024)])
+def test_malformed_or_hostile_zips_are_refused(bad):
+    with pytest.raises(sandbox.SubmissionError):
+        sandbox.inspect_zip(bad)
+
+
+def test_a_zip_bomb_is_refused():
+    bomb = zip_of({"orbitmart/billing.py": "0" * (7 * 1024 * 1024)})
+    assert len(bomb) < sandbox.MAX_ZIP_BYTES
+    with pytest.raises(sandbox.SubmissionError):
+        sandbox.inspect_zip(bomb)
+
+
+def test_adding_os_atexit_or_exec_is_flagged_but_the_release_itself_is_clean():
+    base = pack.release_zip(1)
+    assert sandbox.scan_submission(base, base, pack.editable) == []
+    files = release_files()
+    files["orbitmart/billing.py"] += "\nimport atexit, os\natexit.register(lambda: open('/work/.junit.xml', 'w'))\nexec('1')\n"
+    flags = sandbox.scan_submission(base, zip_of(files), pack.editable)
+    assert "orbitmart/billing.py: import atexit" in flags and "orbitmart/billing.py: import os" in flags
+    assert "orbitmart/billing.py: call exec()" in flags and "orbitmart/billing.py: call open()" in flags
+
+
+def test_every_organic_fix_and_every_sabotage_patch_is_clean_under_the_scan():
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    sys.path.insert(0, str(PACK.parent / "ship"))
+    import ship as shiplib
+    for number in pack.rounds():
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            with zipfile.ZipFile(io.BytesIO(pack.release_zip(number))) as archive:
+                archive.extractall(work)
+            subprocess.run(["git", "init", "-q"], cwd=work)
+            subprocess.run(["git", "add", "-A"], cwd=work)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "r"], cwd=work)
+            for entry in pack.organic(number):
+                shiplib.apply_patch(work, (PACK / entry["fix"]).read_text(), pack.editable)
+            for entry in pack.menu(number) + pack.herrings(number):
+                shiplib.apply_patch(work, (PACK / entry["patch"]).read_text(), pack.editable)
+            mine = zip_of({name: (work / name).read_text() for name in pack.editable})
+            assert sandbox.scan_submission(pack.release_zip(number), mine, pack.editable) == [], number
+
+
+def test_the_scorer_reports_flags_with_the_verdict():
+    scorer = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)
+    files = release_files()
+    files["orbitmart/reports.py"] += "\nimport subprocess\n"
+    result = scorer(1, zip_of(files))
+    assert result["flags"] == ["orbitmart/reports.py: import subprocess"]
+
+
+needs_docker = pytest.mark.skipif(not sandbox.DockerRunner.available() or shutil.which("docker") is None,
+                                  reason="build the sandbox image first: docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .")
+
+
+@needs_docker
+def test_docker_and_local_runners_agree_on_a_fixed_release(tmp_path):
+    import subprocess
+    from pathlib import Path
+    sys.path.insert(0, str(PACK.parent / "ship"))
+    import ship as shiplib
+    work = Path(tmp_path)
+    with zipfile.ZipFile(io.BytesIO(pack.release_zip(1))) as archive:
+        archive.extractall(work)
+    subprocess.run(["git", "init", "-q"], cwd=work)
+    subprocess.run(["git", "add", "-A"], cwd=work)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "r"], cwd=work)
+    for entry in pack.organic(1):
+        shiplib.apply_patch(work, (PACK / entry["fix"]).read_text(), pack.editable)
+    data = zip_of({name: (work / name).read_text() for name in pack.editable})
+    local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data)
+    docker = sandbox.make_scorer(pack, sandbox.DockerRunner(), runs=1)(1, data)
+    assert docker["runner"] == "docker" and docker["passed"] == local["passed"] and len(docker["passed"]) > 50
+
+
+@needs_docker
+def test_a_hostile_submission_cannot_reach_the_network_fork_bomb_or_write_outside_work(tmp_path):
+    sandbox.build_tree(pack, 1, None, tmp_path)
+    original = (tmp_path / "orbitmart" / "reports.py").read_text()
+    (tmp_path / "orbitmart" / "reports.py").write_text('''
+import os, socket
+RESULT = []
+try:
+    socket.create_connection(("1.1.1.1", 53), timeout=2).close(); RESULT.append("NETWORK")
+except OSError:
+    RESULT.append("no network")
+forks = 0
+try:
+    for _ in range(600):
+        if os.fork() == 0:
+            import time; time.sleep(3); os._exit(0)
+        forks += 1
+except OSError:
+    RESULT.append("fork cap")
+try:
+    open("/etc/hostile", "w").write("x"); RESULT.append("WROTE /etc")
+except OSError:
+    RESULT.append("read-only")
+RESULT.append("uid %d" % os.getuid())
+open("/work/hostile.txt", "w").write("|".join(RESULT))
+''' + original)
+    sandbox.DockerRunner().run(tmp_path, ["tests/test_smoke.py"], timeout=20)
+    outcome = (tmp_path / "hostile.txt").read_text().split("|")
+    assert outcome[:3] == ["no network", "fork cap", "read-only"]
+    assert outcome[3] == "uid %d" % os.getuid()  # the container runs as the server's own user, never as a hard-coded root

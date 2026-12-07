@@ -269,7 +269,15 @@ class ViewsMixin:
             "disputes": self.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 40"),
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
+            "flagged": self.flagged_submissions(),
         }
+
+    def flagged_submissions(self):
+        """Submissions that added code the release never needed (imports of os or atexit, exec, eval ...). Judges clear them."""
+        out = []
+        for row in self.db.query("SELECT id, team_id, round_no, result FROM submissions WHERE status = 'scored' AND result LIKE '%\"flags\":[\"%' ORDER BY id DESC LIMIT 40"):
+            out.append({"id": row["id"], "team": row["team_id"], "round": row["round_no"], "flags": loads(row["result"], {}).get("flags", [])})
+        return out
 
     # ------------------------------------------------------------------------------------ exports
     def export_csv(self, kind):

@@ -26,7 +26,8 @@ def load_secrets(data_dir, demo):
     path = Path(data_dir) / "secrets.json"
     if path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
-    make = (lambda: "demo") if demo else (lambda: pysecrets.token_urlsafe(6))
+    shared = config.env("STAFF_PASSWORD")  # a hosted demo sets one password for every staff account
+    make = (lambda: shared) if shared else ((lambda: "demo") if demo else (lambda: pysecrets.token_urlsafe(6)))
     staff = {name: make() for name in STAFF}
     staff.update({"mod%d" % z: make() for z in range(1, config.ZONES + 1)})
     data = {"hmac_key": pysecrets.token_hex(16), "staff": staff}
@@ -41,20 +42,24 @@ def staff_accounts(secret_staff):
     return accounts
 
 
-def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True):
+def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True, lite=None):
     data_dir = Path(data_dir or config.env("DATA", REPO / "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
     demo = bool(config.env("DEMO") == "1") if demo is None else demo
     pack = Pack(pack_dir or config.env("PACK", REPO / "pack"))
     secrets = load_secrets(data_dir, demo)
     db = Database(data_dir / "event.sqlite", now=now)
-    if scorer is None:
+    lite = bool(config.env("LITE") == "1") if lite is None else lite
+    if scorer is None and lite:
+        scorer = sandbox.make_lite_scorer(pack)  # runs no code; see its docstring for why uploads must stay off
+        runner, runner_name = sandbox.LocalRunner(), "lite"
+    elif scorer is None:
         runner = sandbox.select_runner()
         scorer = sandbox.make_scorer(pack, runner)
         runner_name = runner.name
     else:
         runner, runner_name = sandbox.LocalRunner(), "custom"
-    uploads = config.env("UPLOADS", "0" if demo and config.env("PUBLIC") == "1" else "1") == "1"
+    uploads = config.env("UPLOADS", "0" if demo and config.env("PUBLIC") == "1" else "1") == "1" and not lite
     game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
                 runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
     game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)

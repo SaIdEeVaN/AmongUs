@@ -131,9 +131,11 @@ export function useToast() {
   return [show, view]
 }
 
-export function Login({ title, subtitle, fields, onSubmit, error }) {
+export function Login({ title, subtitle, fields, onSubmit, error, hint }) {
   const [values, setValues] = useState({})
   const [busy, setBusy] = useState(false)
+  const [demo, setDemo] = useState(false)
+  useEffect(() => { fetch('/api/health').then((r) => r.json()).then((h) => setDemo(!!h.demo)).catch(() => {}) }, [])
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
       <div className="flex items-center gap-4"><Badge size={56} /><div><h1 className="m-0 font-display text-2xl font-bold">{title}</h1><p className="m-0 text-sm text-muted">{subtitle}</p></div></div>
@@ -146,6 +148,7 @@ export function Login({ title, subtitle, fields, onSubmit, error }) {
         {error && <div role="alert" className="rounded-lg border border-coral bg-alarm px-3 py-2 text-sm text-coral">{error}</div>}
         <Btn type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Btn>
       </form>
+      {demo && hint && <p className="m-0 rounded-xl border border-line bg-panel px-4 py-3 text-sm text-muted">Demo server: {hint}</p>}
     </main>
   )
 }

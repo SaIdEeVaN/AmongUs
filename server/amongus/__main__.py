@@ -67,7 +67,8 @@ def demo(args):
     os.environ.setdefault("AMONGUS_RUNS", "1")
     from .demo import seed_demo
     from .main import create_app
-    app = create_app(data_dir=args.data, pack_dir=args.pack, demo=True)
+    lite = bool(args.lite)
+    app = create_app(data_dir=args.data, pack_dir=args.pack, demo=True, lite=lite or None)
     game = app.state.game
     if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
         seed_demo(game, args.teams, "demo")
@@ -79,6 +80,16 @@ def demo(args):
     while not server.started:
         time.sleep(0.1)
     sys.path.insert(0, str(REPO))
+    if lite:
+        from sim.lite import LiteEvent
+        print("  Lite demo: the bots call the game directly (no git, no pytest, no code runs). Ctrl-C to stop.\n")
+        try:
+            LiteEvent(game, loop=args.loop, dwell=args.dwell).run()
+        except KeyboardInterrupt:
+            pass
+        server.should_exit = True
+        thread.join(timeout=5)
+        return
     import shutil
     from sim.bots import run_event
     data_dir = Path(args.data or REPO / "data")
@@ -144,6 +155,7 @@ def main(argv=None):
     m.add_argument("--port", type=int, default=8000)
     m.add_argument("--teams", type=int, default=60)
     m.add_argument("--scale", type=float, default=20.0, help="round seconds per real second (20 = a round in 90 s)")
+    m.add_argument("--lite", action="store_true", help="in-process bots with no git or pytest: light enough for a free hosted instance")
     m.add_argument("--loop", action="store_true", help="restart a fresh event after each finale (a permanent demo)")
     m.add_argument("--dwell", type=int, default=90, help="seconds to leave the finale on screen before a --loop restart")
     m.set_defaults(func=demo)
