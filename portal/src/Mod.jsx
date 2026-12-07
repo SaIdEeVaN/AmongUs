@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Crew } from './crew.jsx'
 import { api, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Mono, inputClass, useToast } from './ui.jsx'
 import { StaffGate } from './Staff.jsx'
@@ -43,7 +44,7 @@ function Console({ who, out }) {
             <thead><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Role</th><th className="p-2">Seat</th><th className="p-2">Tests</th><th className="p-2">Score</th><th className="p-2">Laptop</th></tr></thead>
             <tbody>{data.roster.map((t) => (
               <tr key={t.id} className="border-t border-line">
-                <td className="p-2"><Mono className="font-bold text-cyan">{t.id}</Mono></td><td className="p-2">{t.name}</td>
+                <td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={30} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="p-2">{t.name}</td>
                 <td className={`p-2 font-semibold ${t.status === 'ejected' ? 'text-muted' : ROLE_TONE[t.role]}`}>{t.status === 'ejected' ? `ghost (${t.role})` : t.role}{t.ally ? <span className="font-normal text-muted"> → {t.ally}</span> : null}</td>
                 <td className="p-2"><Mono className="text-muted">{t.seat || '-'}</Mono></td>
                 <td className="p-2"><Mono>{t.tests ? `${t.tests.passed}/${t.tests.failed}` : '-'}</Mono></td>
