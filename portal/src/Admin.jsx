@@ -78,7 +78,15 @@ function Setup({ data, act, reload }) {
   const [csv, setCsv] = useState('')
   const [snap, setSnap] = useState('event')
   const [filter, setFilter] = useState('')
+  const [zones, setZones] = useState('')
+  const [impostors, setImpostors] = useState('')
+  const [detectives, setDetectives] = useState('')
+  const [preview, setPreview] = useState(null)
   const ready = data.ready
+  const rec = data.setup.recommended
+  // blank fields mean "the recommended value for this many teams"
+  const config = () => ({ zones: zones ? Number(zones) : undefined, impostors: impostors === '' ? undefined : Number(impostors), detectives: detectives === '' ? undefined : Number(detectives) })
+  const numeric = (id) => parseInt(String(id).replace(/\D/g, ''), 10) || 0
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <Card title="Teams and roles" className="lg:col-span-12" aside={<div className="flex flex-wrap gap-2"><Chip tone={data.roles_sealed ? 'mint' : 'amber'}>{data.roles_sealed ? `roles sealed (seed ${data.seed})` : 'roles not assigned'}</Chip><Chip>Laptops ready <Mono className={ready.doctor_ok === ready.teams && ready.teams ? 'text-mint' : 'text-amber'}>{ready.doctor_ok} / {ready.teams}</Mono></Chip></div>}>
@@ -86,14 +94,31 @@ function Setup({ data, act, reload }) {
           <div className="flex flex-col gap-2">
             <Field label="Add teams: one per line, name, member 1, member 2, contact, tier (beginner / intermediate / advanced)"><textarea className={`${inputClass} min-h-28 font-mono text-xs`} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder="Orbital Rovers, Asha, Ben, asha@example.com, advanced" /></Field>
             <Btn tone="ghost" disabled={data.event.round > 0} onClick={() => {
-              const teams = csv.split('\n').map((l) => l.trim()).filter(Boolean).map((line, i) => { const [name, m1, m2, contact, tier] = line.split(',').map((s) => s.trim()); return { id: 'T' + String(data.teams.length + i + 1).padStart(2, '0'), name, members: [m1, m2].filter(Boolean), contact: contact || '', tier: (tier || 'intermediate').toLowerCase() } })
-              act('/api/admin/teams', (r) => `${r.teams.length} teams added`, { teams }, () => setCsv(''))
+              const teams = csv.split('\n').map((l) => l.trim()).filter(Boolean).map((line, i) => { const [name, m1, m2, contact, tier] = line.split(',').map((s) => s.trim()); return { id: 'T' + String(Math.max(0, ...data.teams.map((t) => numeric(t.id))) + i + 1).padStart(2, '0'), name, members: [m1, m2].filter(Boolean), contact: contact || '', tier: (tier || 'intermediate').toLowerCase() } })
+              act('/api/admin/teams', (r) => `${r.teams.length} teams added` + (r.teams.some((t) => t.zone) ? ': ' + r.teams.filter((t) => t.zone).map((t) => `${t.id} joined zone ${t.zone} as Crew`).join(', ') : ''), { teams }, () => setCsv(''))
             }}>Add these teams</Btn>
           </div>
           <div className="flex flex-col gap-2">
+            <div className="grid grid-cols-3 gap-2">
+              <Field label={`Zones (1 to ${data.setup.max_zones})`}><input className={inputClass} type="number" min="1" max={data.setup.max_zones} value={zones} placeholder={String(rec.zones)} onChange={(e) => setZones(e.target.value)} /></Field>
+              <Field label="Impostors a zone"><input className={inputClass} type="number" min="1" max="6" value={impostors} placeholder={String(rec.impostors)} onChange={(e) => setImpostors(e.target.value)} /></Field>
+              <Field label="Detectives a zone"><input className={inputClass} type="number" min="0" max="3" value={detectives} placeholder={String(rec.detectives)} onChange={(e) => setDetectives(e.target.value)} /></Field>
+            </div>
             <Field label="Role assignment seed (blank = random; the seed is logged and replayable)"><input className={inputClass} value={seed} onChange={(e) => setSeed(e.target.value)} /></Field>
-            <Btn disabled={data.event.round > 0 || data.teams.length === 0} onClick={() => act('/api/admin/roles/assign', (r) => `Roles assigned for ${r.teams} teams in ${r.zones} zones (seed ${r.seed})`, { seed: seed || undefined })}>Assign zones and roles</Btn>
-            <div className="text-xs text-muted">3 Impostors, 1 Detective (from the advanced tier), the rest Crewmates, per zone. Impostors learn exactly one ally. A sealed role list is saved in the data folder.</div>
+            <div className="flex flex-wrap gap-2">
+              <Btn tone="ghost" disabled={data.teams.length === 0} onClick={() => act('/api/admin/roles/preview', 'Preview ready', config(), setPreview)}>Preview the split</Btn>
+              <Btn disabled={data.event.round > 0 || data.teams.length === 0} onClick={() => act('/api/admin/roles/assign', (r) => `Roles assigned for ${r.teams} teams in ${r.zones} zones (seed ${r.seed})`, { seed: seed || undefined, ...config() }, () => setPreview(null))}>Assign zones and roles</Btn>
+            </div>
+            {preview && (
+              <div className="rounded-xl border border-line bg-panel2 p-3 text-sm">
+                <div className="mb-2 font-semibold">{preview.teams} teams in {preview.zones} zones: {preview.impostors} Impostors and {preview.detectives} Detective{preview.detectives === 1 ? '' : 's'} each, {preview.impostor_total} Impostors in all</div>
+                <table className="w-full border-collapse text-xs"><thead><tr className="text-left uppercase tracking-wide text-muted"><th className="py-1">Zone</th><th>Teams</th><th>Impostors</th><th>Detectives</th><th>Crew</th></tr></thead>
+                  <tbody>{preview.per_zone.map((z) => <tr key={z.zone} className="border-t border-line"><td className="py-1"><Mono>{z.zone}</Mono></td><td><Mono>{z.teams}</Mono></td><td><Mono>{z.impostor}</Mono></td><td><Mono>{z.detective}</Mono></td><td><Mono>{z.crewmate}</Mono></td></tr>)}</tbody></table>
+                <div className="mt-2 text-xs text-muted">Moderators needed: {preview.moderators.join(', ')}</div>
+                {preview.warnings.map((w) => <div key={w} className="mt-1 text-xs text-amber">{w}</div>)}
+              </div>
+            )}
+            <div className="text-xs text-muted">Blank fields use the recommended values for {data.teams.length} teams: {rec.zones} zones, {rec.impostors} Impostors and {rec.detectives} Detective per zone. Detectives come from the advanced tier; Impostors learn exactly one ally. Zone N is run by moderator account modN. A sealed role list is saved in the data folder, and a team added afterwards joins the smallest zone as Crew without moving anyone else.</div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
@@ -102,11 +127,12 @@ function Setup({ data, act, reload }) {
           {['totals', 'scores', 'votes', 'audit', 'roles'].map((k) => <a key={k} className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted hover:text-ink" href={authedUrl(`/api/admin/export/${k}.csv`)}>{k}.csv</a>)}
         </div>
         <div className="max-h-96 overflow-auto"><table className="w-full min-w-[720px] border-collapse text-sm">
-          <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th></tr></thead>
+          <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th><th className="p-2"></th></tr></thead>
           <tbody>{data.teams.filter((t) => !filter || `${t.id} ${t.name}`.toLowerCase().includes(filter.toLowerCase())).map((t) => (
             <tr key={t.id} className="border-t border-line"><td className="p-2"><Mono className="font-bold text-cyan">{t.id}</Mono></td><td className="p-2">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
               <td className={`p-2 font-semibold ${t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? t.role : '-'}</td><td className="p-2"><Mono>{t.pin}</Mono></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
-              <td className="p-2">{t.doctor ? (t.doctor.ok ? <span className="text-mint">ready</span> : <span className="text-coral" title={t.doctor.checks.filter((c) => !c.ok && !c.warn).map((c) => c.name).join(', ')}>FAIL</span>) : <span className="text-muted">not run</span>}</td></tr>))}</tbody>
+              <td className="p-2">{t.doctor ? (t.doctor.ok ? <span className="text-mint">ready</span> : <span className="text-coral" title={t.doctor.checks.filter((c) => !c.ok && !c.warn).map((c) => c.name).join(', ')}>FAIL</span>) : <span className="text-muted">not run</span>}</td>
+              <td className="p-2 text-right">{data.event.round === 0 && <button type="button" className="min-h-9 rounded-lg px-2 text-xs text-muted hover:text-coral" onClick={() => { if (window.confirm(`Remove ${t.id} ${t.name}?` + (t.role === 'impostor' || t.role === 'detective' ? ` It is ${t.role === 'impostor' ? 'an Impostor' : 'a Detective'}: its zone will be a seat short.` : ''))) act('/api/admin/teams/remove', (r) => `${r.removed} removed` + (r.warnings.length ? '. ' + r.warnings.join(' ') : ''), { id: t.id }) }}>remove</button>}</td></tr>))}</tbody>
         </table></div>
       </Card>
       <Card title="Server" className="lg:col-span-6">

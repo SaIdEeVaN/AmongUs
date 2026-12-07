@@ -154,7 +154,7 @@ class ViewsMixin:
             zones.setdefault(row["zone"], []).append(row)
         payload = {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev),
-            "leaderboard": {"overall": board[:8], "zones": {str(z): rows[:5] for z, rows in sorted(zones.items())}},
+            "leaderboard": {"overall": board[:12], "zones": {str(z): rows[:5] for z, rows in sorted(zones.items())}},
             "teams": len(board), "ejected": sum(1 for r in board if r["status"] == "ejected"), "demo": self.demo,
         }
         if ev["finale_at"]:
@@ -270,6 +270,8 @@ class ViewsMixin:
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
             "flagged": self.flagged_submissions(),
+            "setup": {"recommended": self.recommended_setup(), "max_zones": config.MAX_ZONES, "max_teams": config.MAX_TEAMS,
+                      "workers": config.workers(), "zones_in_use": len({r["zone"] for r in rows if r["zone"]})},
         }
 
     def flagged_submissions(self):

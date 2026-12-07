@@ -1,0 +1,176 @@
+"""Browser-like load: N team portals, the projector and the staff consoles against a live server.
+
+Every client does what the real interface does (portal/src/api.js, useLive): fetch its state, hold a WebSocket open,
+refetch 120 to 620 ms after each "version ready" nudge, and poll every few seconds as a fallback. So the load it makes is
+the load 70 laptops plus the staff screens make, including the burst of refetches that follows every nudge.
+
+    python -m sim.portal_load --url http://127.0.0.1:8000 --teams 70 --seconds 120
+
+Demo servers hand out PIN 1000+n to team Tnn and the password "demo" to every staff account. For a real event pass
+--credentials FILE, a JSON object {"T01": "1234", ...}, and --staff-password. The exit code is 1 when a latency or
+error budget is exceeded, so this can gate the pre-flight checklist ("the load script passes").
+"""
+import argparse
+import asyncio
+import json
+import random
+import sys
+import time
+
+import httpx
+import websockets
+
+
+class Meter:
+    def __init__(self):
+        self.latency = {}
+        self.errors = {}
+        self.messages = 0
+        self.reconnects = 0
+
+    def ok(self, kind, seconds):
+        self.latency.setdefault(kind, []).append(seconds * 1000)
+
+    def fail(self, kind, why):
+        self.errors.setdefault(kind, []).append(why)
+
+
+def percentile(values, q):
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(round(q * (len(ordered) - 1))))]
+
+
+class Client:
+    """One open interface: a path to fetch, a token, a socket."""
+
+    def __init__(self, kind, path, token, base, meter, poll, until):
+        self.kind, self.path, self.token, self.base, self.meter, self.poll, self.until = kind, path, token, base, meter, poll, until
+        self.nudge = asyncio.Event()
+
+    async def fetch(self, http):
+        started = time.perf_counter()
+        try:
+            response = await http.get(self.base + self.path, headers={"Authorization": "Bearer " + self.token} if self.token else {})
+            if response.status_code != 200:
+                self.meter.fail(self.kind, "HTTP %d" % response.status_code)
+            else:
+                self.meter.ok(self.kind, time.perf_counter() - started)
+        except Exception as error:  # a timeout or reset is exactly what this tool is looking for
+            self.meter.fail(self.kind, type(error).__name__)
+
+    async def listen(self):
+        ws_url = self.base.replace("http", "ws", 1) + "/ws?token=" + (self.token or "")
+        while time.time() < self.until:
+            try:
+                async with websockets.connect(ws_url, open_timeout=10, ping_interval=None) as socket:
+                    async for text in socket:
+                        self.meter.messages += 1
+                        try:
+                            if json.loads(text).get("t") == "v":
+                                self.nudge.set()
+                        except ValueError:
+                            pass
+                        if time.time() >= self.until:
+                            return
+            except Exception:
+                self.meter.reconnects += 1
+                await asyncio.sleep(1.5)
+
+    async def run(self, http):
+        listener = asyncio.create_task(self.listen())
+        try:
+            await self.fetch(http)
+            while time.time() < self.until:
+                try:
+                    await asyncio.wait_for(self.nudge.wait(), timeout=self.poll)
+                    await asyncio.sleep(0.12 + random.random() * 0.5)  # the portal waits 120 ms plus up to 500 ms of jitter after a nudge
+                except asyncio.TimeoutError:
+                    pass
+                self.nudge.clear()
+                await self.fetch(http)
+        finally:
+            listener.cancel()
+
+
+async def login(http, base, path, body):
+    response = await http.post(base + path, json=body)
+    response.raise_for_status()
+    return response.json()["token"]
+
+
+async def main_async(args):
+    base = args.url.rstrip("/")
+    meter = Meter()
+    credentials = json.loads(open(args.credentials, encoding="utf-8").read()) if args.credentials else {}
+    limits = httpx.Limits(max_connections=args.teams + 40, max_keepalive_connections=args.teams + 40)
+    async with httpx.AsyncClient(timeout=20, limits=limits) as http:
+        health = (await http.get(base + "/api/health")).json()
+        print("server: %s teams, round %s, %s runner" % (health.get("teams"), health.get("round"), health.get("runner")))
+        clients = []
+        until = time.time() + args.seconds + 5
+        logins = []
+        for n in range(1, args.teams + 1):
+            code = "T%02d" % n
+            pin = credentials.get(code, "%04d" % (1000 + n))
+            logins.append((code, login(http, base, "/api/login", {"code": code, "pin": pin})))
+        tokens = await asyncio.gather(*[task for _code, task in logins], return_exceptions=True)
+        failed = [code for (code, _t), token in zip(logins, tokens) if isinstance(token, Exception)]
+        for (code, _t), token in zip(logins, tokens):
+            if not isinstance(token, Exception):
+                clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, until))
+        clients.append(Client("projector /api/projector", "/api/projector", "", base, meter, args.poll, until))
+        staff = [("admin", "/api/admin/overview")] + [("mod%d" % z, "/api/mod/overview") for z in range(1, args.zones + 1)]
+        for name, path in staff:
+            try:
+                token = await login(http, base, "/api/staff/login", {"username": name, "password": args.staff_password})
+                clients.append(Client("staff " + path, path, token, base, meter, args.poll, until))
+            except Exception as error:
+                failed.append("%s (%s)" % (name, type(error).__name__))
+        print("%d interfaces open (team portals, the projector and %d staff consoles); running %d s" % (len(clients), len(staff), args.seconds))
+        started = time.time()
+        await asyncio.gather(*[client.run(http) for client in clients])
+        elapsed = time.time() - started
+
+    print("\n%-28s %7s %6s %7s %7s %7s %7s" % ("endpoint", "calls", "errors", "p50 ms", "p95 ms", "p99 ms", "max ms"))
+    worst = 0.0
+    total_errors = len(failed)
+    for kind in sorted(set(meter.latency) | set(meter.errors)):
+        values = meter.latency.get(kind, [])
+        errors = len(meter.errors.get(kind, []))
+        total_errors += errors
+        worst = max(worst, percentile(values, 0.95))
+        print("%-28s %7d %6d %7.0f %7.0f %7.0f %7.0f" % (kind, len(values) + errors, errors, percentile(values, 0.5), percentile(values, 0.95),
+                                                         percentile(values, 0.99), max(values) if values else 0))
+    calls = sum(len(v) for v in meter.latency.values())
+    print("\n%d requests in %.0f s (%.1f/s), %d nudges received, %d socket reconnects, %d failed logins %s"
+          % (calls, elapsed, calls / max(elapsed, 1), meter.messages, meter.reconnects, len(failed), failed[:5] if failed else ""))
+    for kind, reasons in meter.errors.items():
+        print("  errors on %s: %s" % (kind, sorted(set(reasons))[:4]))
+    problems = []
+    if worst > args.p95_budget:
+        problems.append("p95 %.0f ms is over the %d ms budget" % (worst, args.p95_budget))
+    if total_errors > args.max_errors:
+        problems.append("%d errors (budget %d)" % (total_errors, args.max_errors))
+    print("PASS" if not problems else "FAIL: " + "; ".join(problems))
+    return 1 if problems else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Browser-like load test: team portals, projector and staff consoles")
+    parser.add_argument("--url", default="http://127.0.0.1:8000")
+    parser.add_argument("--teams", type=int, default=70)
+    parser.add_argument("--zones", type=int, default=5, help="moderator consoles to open (mod1..modN)")
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--poll", type=float, default=4.0, help="fallback poll interval, as in the portal")
+    parser.add_argument("--credentials", help='JSON {"T01": "1234", ...}; default is the demo PIN scheme')
+    parser.add_argument("--staff-password", default="demo")
+    parser.add_argument("--p95-budget", type=int, default=600, help="fail when any endpoint's p95 exceeds this many ms")
+    parser.add_argument("--max-errors", type=int, default=0)
+    args = parser.parse_args(argv)
+    sys.exit(asyncio.run(main_async(args)))
+
+
+if __name__ == "__main__":
+    main()

@@ -7,6 +7,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import config
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -31,7 +33,7 @@ def banner(app, port, demo=False):
     print("  ---------------------------------------------")
     print("  Teams      http://%s:%d/" % (host, port))
     print("  Projector  http://%s:%d/projector" % (host, port))
-    print("  Moderator  http://%s:%d/mod      (mod1..mod5)" % (host, port))
+    print("  Moderator  http://%s:%d/mod      (mod1..mod%d, one per zone)" % (host, port, config.MAX_ZONES))
     print("  Admin/MC   http://%s:%d/admin    (admin, mc, judge1, judge2)" % (host, port))
     print("  Staff passwords are in %s" % (Path(app.state.game.data_dir) / "secrets.json"))
     if demo and os.environ.get("AMONGUS_STAFF_PASSWORD"):
@@ -159,7 +161,7 @@ def main(argv=None):
     m.add_argument("--scale", type=float, default=20.0, help="round seconds per real second (20 = a round in 90 s)")
     m.add_argument("--lite", action="store_true", help="in-process bots with no git or pytest: light enough for a free hosted instance")
     m.add_argument("--loop", action="store_true", help="restart a fresh event after each finale (a permanent demo)")
-    m.add_argument("--dwell", type=int, default=90, help="seconds to leave the finale on screen before a --loop restart")
+    m.add_argument("--dwell", type=int, default=90, help="seconds to leave the results on screen, after the reveal wall and the replay, before a --loop restart")
     m.set_defaults(func=demo)
     c = sub.add_parser("credentials", help="print staff passwords")
     common(c)

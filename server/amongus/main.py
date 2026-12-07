@@ -24,20 +24,28 @@ STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None)
 def load_secrets(data_dir, demo):
     """Event secrets live in data/secrets.json, which is git-ignored. Created on first start."""
     path = Path(data_dir) / "secrets.json"
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
     shared = config.env("STAFF_PASSWORD")  # a hosted demo sets one password for every staff account
     make = (lambda: shared) if shared else ((lambda: "demo") if demo else (lambda: pysecrets.token_urlsafe(6)))
-    staff = {name: make() for name in STAFF}
-    staff.update({"mod%d" % z: make() for z in range(1, config.ZONES + 1)})
-    data = {"hmac_key": pysecrets.token_hex(16), "staff": staff}
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        missing = [name for name in staff_names() if name not in data["staff"]]
+        if missing:  # a file written for five zones gains mod6..mod8 without touching the passwords already printed
+            data["staff"].update({name: make() for name in missing})
+            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return data
+    data = {"hmac_key": pysecrets.token_hex(16), "staff": {name: make() for name in staff_names()}}
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data
 
 
+def staff_names():
+    """Every staff login: admin, MC, judges and one moderator per possible zone (the admin may choose up to MAX_ZONES)."""
+    return list(STAFF) + ["mod%d" % z for z in range(1, config.MAX_ZONES + 1)]
+
+
 def staff_accounts(secret_staff):
     accounts = {name: (role, None, secret_staff[name]) for name, (role, _zone) in STAFF.items()}
-    for zone in range(1, config.ZONES + 1):
+    for zone in range(1, config.MAX_ZONES + 1):
         accounts["mod%d" % zone] = ("moderator", zone, secret_staff["mod%d" % zone])
     return accounts
 

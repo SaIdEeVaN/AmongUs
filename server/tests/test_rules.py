@@ -143,6 +143,27 @@ def test_fifty_six_teams_split_into_four_zones_of_eleven_and_one_of_twelve():
     assert sizes == [11, 11, 11, 11, 12]
 
 
+def test_seventy_teams_split_into_five_zones_of_fourteen_with_balanced_roles():
+    tiers = ["beginner", "intermediate", "advanced"]
+    teams = [{"id": "T%02d" % n, "tier": tiers[n % 3]} for n in range(1, 71)]
+    result, warnings = roles.assign_all(teams, 5, "seventy", 3, 1)
+    by_zone = {}
+    for team_id, info in result.items():
+        by_zone.setdefault(info["zone"], []).append(info["role"])
+    assert sorted(len(v) for v in by_zone.values()) == [14] * 5
+    assert all(v.count("impostor") == 3 and v.count("detective") == 1 and v.count("crewmate") == 10 for v in by_zone.values())
+    assert not warnings
+    allies = {t: i["ally"] for t, i in result.items() if i["role"] == "impostor"}
+    assert len(allies) == 15 and all(a in allies and a != t for t, a in allies.items())
+
+
+def test_more_detectives_than_advanced_teams_spill_into_lower_tiers_with_a_warning():
+    teams = [{"id": "A", "tier": "advanced"}] + [{"id": "I%d" % n, "tier": "intermediate"} for n in range(9)]
+    result, warnings = roles.assign_roles(teams, 1, "s", impostors=2, detectives=2)[0], roles.assign_roles(teams, 1, "s", impostors=2, detectives=2)[2]
+    assert sorted(r for r in result.values()).count("detective") == 2
+    assert any("fewer advanced teams than Detectives" in w for w in warnings)
+
+
 def test_every_zone_gets_three_impostors_one_detective_from_advanced():
     teams = sample_teams()
     result, _warnings = roles.assign_all(teams, 5, seed=7)

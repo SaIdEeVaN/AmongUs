@@ -44,10 +44,12 @@ def assign_roles(zone_teams, zone_number, seed, impostors=3, detectives=1):
     warnings = []
     roles = {t["id"]: "crewmate" for t in zone_teams}
 
-    detective_pool = by_tier["advanced"] or by_tier["intermediate"] or by_tier["beginner"]
+    detective_pool = by_tier["advanced"] + by_tier["intermediate"] + by_tier["beginner"]  # advanced first, lower tiers only if short
+    chosen_detectives = detective_pool[:detectives]
     if detectives and not by_tier["advanced"]:
         warnings.append("zone %d has no advanced team; the Detective is drawn from a lower tier" % zone_number)
-    chosen_detectives = detective_pool[:detectives]
+    elif any(team_id not in by_tier["advanced"] for team_id in chosen_detectives):
+        warnings.append("zone %d has fewer advanced teams than Detectives; one is drawn from a lower tier" % zone_number)
     for team_id in chosen_detectives:
         roles[team_id] = "detective"
         for group in by_tier.values():

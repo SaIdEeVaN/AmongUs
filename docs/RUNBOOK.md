@@ -14,7 +14,7 @@ The prototype's default for each is in brackets; change it in `server/amongus/co
 - [ ] Prize rule: S = share of Impostor teams still active after round 5, across all zones; bands at 60% and 20%.
 - [ ] Scoring weights and tie-breaks: publish `docs/DECISIONS.md` section 3 with the registration page.
 - [ ] Five moderators named, none of them playing. Two judges, one MC, two registration, three float.
-- [ ] Laptops counted and tested: 60 needed plus 6 spare.
+- [ ] Laptops counted and tested: one per team (60 to 70) plus 6 spare, so 76 at most.
 
 ## 2. Timeline
 
@@ -44,8 +44,8 @@ Then in `/admin`:
 - [ ] **Runner** reads `docker` (an amber `local (not isolated)` means the sandbox image is missing).
 - [ ] **Assign zones and roles**; the seed is logged and a sealed list is saved as `data/roles_sealed_<seed>.json`. Print it, seal it, give a second copy to a judge.
 - [ ] **Print team cards and ballots** (PINs are on the cards; spare cards for walk-ins).
-- [ ] **Laptops ready** shows 66 of 66 (every laptop ran `ship doctor`; failures list which check).
-- [ ] 60-client load: `python -m sim.bots --url http://SERVER:8000 --teams 60` against a copy (it must finish with zero errors).
+- [ ] **Laptops ready** shows every team (for example 70 of 70; every laptop ran `ship doctor`, failures list which check).
+- [ ] Load: `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` (browser-like, must print PASS) and `python -m sim.bots --url http://SERVER:8000 --teams 70` (the real git, ship and sandbox pipeline, zero errors), both against a copy.
 - [ ] **Save snapshot** named `event`. After the dry round, **Restore** it and the database is back to a clean event.
 - [ ] Server, standby and router on separate power; UPS for server and router if you have one.
 
@@ -54,7 +54,7 @@ Then in `/admin`:
 | Time | What happens | Who | Button or command |
 | --- | --- | --- | --- |
 | T-3h00 | Server up, standby synced, projector and network tested, moderators arrive | Head GM, tech | open `/admin`, `/projector` |
-| T-2h00 | All laptops pass `ship doctor`; seating map posted | tech | `Laptops ready` 66 / 66 |
+| T-2h00 | All laptops pass `ship doctor`; seating map posted | tech | `Laptops ready` all teams |
 | T-1h00 | Five-minute dry round with staff teams, then restore the snapshot and seal the role list | Head GM | `Restore` |
 | T-0h30 | Doors open; registration checks teams and hands out cards | registration | cards from `/admin` |
 | T-0h10 | Teams seated by zone, phones away, MC warm-up | MC, moderators | |
@@ -69,6 +69,13 @@ Then in `/admin`:
 | 03:10 to 03:30 | Slack, photos, feedback form | all | |
 
 The next round button is disabled while the scoring queue is busy; wait for it to clear.
+
+### Last-minute roster changes (before round 1)
+
+Open **Teams and roles** in `/admin`.
+- **A walk-in arrives after the roles were assigned.** Add it with *Add these teams*: it joins the smallest zone as Crew and nobody else moves. Print its card from the cards page.
+- **A team does not show.** Press *remove* on its row. If it was an Impostor or the Detective the console says its zone is a seat short: assign roles again (this reshuffles everybody, so do it before cards and the sealed list are handed out), or play on.
+- **The headcount changes a lot.** Use *Preview the split* to see zone sizes for other zone and Impostor counts before assigning. More than five zones needs more moderators: zone N signs in as `modN` (all eight accounts exist; their passwords are in `data/secrets.json`).
 
 ## 5. Who does what inside a round
 
@@ -113,10 +120,10 @@ round. The ruling is final.
 
 ## 8. Pre-flight checklist (print this)
 
-- [ ] All 66 laptops pass `ship doctor`; spares are labelled
+- [ ] Every team laptop (60 to 70) passes `ship doctor`; spares are labelled
 - [ ] Server, standby and router on separate power
 - [ ] Every patch re-verified against the frozen releases (`python -m challenge.verify`)
-- [ ] 60-client load script passes
+- [ ] Both load scripts pass at the real team count
 - [ ] Standby failover rehearsed in under 3 minutes
 - [ ] Role list sealed with the head game master; a second sealed copy with a judge
 - [ ] Paper ballots, spare team cards and printed timers ready

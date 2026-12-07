@@ -58,7 +58,7 @@ class GameCore:
         self._guard = threading.Lock()
         self._failures = {}
         self._reactor_checks = {}
-        self.pool = ThreadPoolExecutor(max_workers=config.SANDBOX_WORKERS, thread_name_prefix="score")
+        self.pool = ThreadPoolExecutor(max_workers=config.workers(), thread_name_prefix="score")
         self.backup_status = {"last": None, "error": None}
         self.vetter = None  # callable(round_no, diff) -> {ok, reasons, detectors}; set by the app
 
@@ -160,20 +160,126 @@ class GameCore:
                 "status": row["status"], "seat": row["seat"]}
 
     def add_team(self, team_id, name, members=(), contact="", tier="intermediate", pin=None, seat=""):
+        """Add a team, or correct one that exists: name, members, contact, tier, PIN and seat change, its zone
+        and role never do. After roles are sealed and before round 1 a new team is placed at once as Crew in the
+        smallest zone, so a walk-in never forces a reshuffle of a role list that is already printed."""
         team_id = str(team_id).strip().upper()
         if tier not in TIERS:
             raise GameError("Tier must be beginner, intermediate or advanced.")
         if self.event()["round_no"] > 0:
             raise GameError("The event has started; teams can no longer be added.")
-        pin = str(pin) if pin else "%04d" % random.SystemRandom().randrange(10000)
-        self.db.execute(
-            "INSERT OR REPLACE INTO teams (id, name, members, contact, tier, pin, seat) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (team_id, name.strip(), dumps(list(members)), contact, tier, pin, seat))
-        self.db.audit("admin", "team_added", team_id)
+        if not str(name or "").strip():
+            raise GameError("A team needs a name.")
+        existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
+        if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
+            raise GameError("At most %d teams (codes T01 to T%d)." % (config.MAX_TEAMS, config.MAX_TEAMS))
+        pin = str(pin) if pin else (existing["pin"] if existing else "%04d" % random.SystemRandom().randrange(10000))
+        if existing:
+            self.db.execute("UPDATE teams SET name = ?, members = ?, contact = ?, tier = ?, pin = ?, seat = ? WHERE id = ?",
+                            (name.strip(), dumps(list(members)), contact, tier, pin, seat, team_id))
+            self.db.audit("admin", "team_updated", team_id)
+        else:
+            self.db.execute("INSERT INTO teams (id, name, members, contact, tier, pin, seat) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (team_id, name.strip(), dumps(list(members)), contact, tier, pin, seat))
+            self.db.audit("admin", "team_added", team_id)
+            if self.event()["roles_sealed"]:
+                self._place_late(team_id)
         self.touch()
         return team_id, pin
 
-    def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin"):
+    def _place_late(self, team_id):
+        """A team that arrives after the roles were sealed becomes Crew in the smallest zone (lowest number on a tie)."""
+        sizes = self.db.query("SELECT zone, COUNT(*) AS n FROM teams WHERE zone IS NOT NULL GROUP BY zone ORDER BY n, zone")
+        if not sizes:
+            return None
+        zone = sizes[0]["zone"]
+        self.db.execute("UPDATE teams SET zone = ?, role = 'crewmate', ally = NULL, status = 'active' WHERE id = ?", (zone, team_id))
+        self.db.execute("UPDATE sessions SET zone = ? WHERE kind = 'team' AND subject = ?", (zone, team_id))
+        self.db.audit("admin", "team_placed_late", team_id, {"zone": zone, "role": "crewmate"})
+        self._write_sealed()
+        return zone
+
+    def remove_team(self, team_id, actor="admin"):
+        """Drop a no-show before round 1. The Impostor ally ring closes around the gap; if the team held a special
+        role the answer says so, because the zone is now a seat short (assign roles again, or play on)."""
+        if self.event()["round_no"] > 0:
+            raise GameError("The event has started; teams can no longer be removed.")
+        team_id = str(team_id).strip().upper()
+        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,))
+        if not row:
+            raise GameError("No such team.", 404)
+        with self.db.tx():
+            if row["role"] == "impostor":
+                for other in self.db.query("SELECT id FROM teams WHERE ally = ?", (team_id,)):
+                    heal = row["ally"] if row["ally"] and row["ally"] != other["id"] else None
+                    self.db.execute("UPDATE teams SET ally = ? WHERE id = ?", (heal, other["id"]))
+            self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team_id,))
+            self.db.execute("DELETE FROM teams WHERE id = ?", (team_id,))
+            self.db.audit(actor, "team_removed", team_id, {"zone": row["zone"], "role": row["role"]})
+        warnings = []
+        if row["role"] in ("impostor", "detective"):
+            warnings.append("Zone %s lost its %s. Assign roles again, or play on with one fewer." % (row["zone"], row["role"]))
+        self._write_sealed()
+        self.touch()
+        return {"removed": team_id, "warnings": warnings}
+
+    # ------------------------------------------------------------------------------------ zones and roles
+    def recommended_setup(self, count=None):
+        """Defaults for the team count: five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
+        n = self.db.scalar("SELECT COUNT(*) FROM teams", default=0) if count is None else count
+        zones = config.ZONES if n >= config.ZONES * 8 else max(1, n // 12)
+        zones = max(1, min(zones, config.MAX_ZONES))
+        biggest = -(-n // zones) if n else 0
+        return {"zones": zones, "impostors": config.IMPOSTORS_PER_ZONE + (1 if biggest >= config.BIG_ZONE else 0),
+                "detectives": config.DETECTIVES_PER_ZONE}
+
+    def _setup_values(self, zones, impostors, detectives, count):
+        rec = self.recommended_setup(count)
+        try:
+            zones = int(zones) if zones else rec["zones"]
+            impostors = int(impostors) if impostors not in (None, "") else rec["impostors"]
+            detectives = int(detectives) if detectives not in (None, "") else rec["detectives"]
+        except (TypeError, ValueError):
+            raise GameError("Zones, Impostors and Detectives must be whole numbers.")
+        if not 1 <= zones <= config.MAX_ZONES:
+            raise GameError("Choose between 1 and %d zones." % config.MAX_ZONES)
+        if impostors < 1:
+            raise GameError("A zone needs at least one Impostor.")
+        if not 0 <= detectives <= 3:
+            raise GameError("Detectives per zone: 0 to 3.")
+        smallest = count // zones
+        if smallest < impostors + detectives + 2:
+            raise GameError("%d teams in %d zones leaves %d per zone: too few for %d Impostors, %d Detectives and two Crewmates."
+                            % (count, zones, smallest, impostors, detectives))
+        return zones, impostors, detectives
+
+    def preview_roles(self, zones=None, impostors=None, detectives=None):
+        """What an assignment would look like (zone sizes and role counts), without writing anything."""
+        teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
+        if not teams:
+            raise GameError("Add teams first.")
+        zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
+        assignment, warnings = role_rules.assign_all(teams, zones, "preview", impostors, detectives)
+        rows = {}
+        for info in assignment.values():
+            row = rows.setdefault(info["zone"], {"zone": info["zone"], "teams": 0, "impostor": 0, "detective": 0, "crewmate": 0})
+            row["teams"] += 1
+            row[info["role"]] += 1
+        per_zone = [rows[z] for z in sorted(rows)]
+        return {"teams": len(teams), "zones": zones, "impostors": impostors, "detectives": detectives, "per_zone": per_zone,
+                "impostor_total": sum(r["impostor"] for r in per_zone), "moderators": ["mod%d" % r["zone"] for r in per_zone],
+                "warnings": warnings, "recommended": self.recommended_setup(len(teams))}
+
+    def _write_sealed(self):
+        """The sealed role list for the head game master and a judge; rewritten whenever the roster changes."""
+        seed = self.event()["seed"]
+        if not seed:
+            return
+        sealed = [{"team": r["id"], "name": r["name"], "zone": r["zone"], "role": r["role"], "ally": r["ally"]}
+                  for r in self.db.query("SELECT id, name, zone, role, ally FROM teams ORDER BY zone, id")]
+        (self.data_dir / ("roles_sealed_%s.json" % seed)).write_text(json.dumps({"seed": seed, "teams": sealed}, indent=2), encoding="utf-8")
+
+    def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin", detectives=None):
         ev = self.event()
         if ev["round_no"] > 0:
             raise GameError("Roles are locked once round 1 has started.")
@@ -181,20 +287,19 @@ class GameCore:
         if not teams:
             raise GameError("Add teams first.")
         seed = str(seed) if seed else secrets.token_hex(4)
-        zones = zones or (config.ZONES if len(teams) >= config.ZONES * 8 else max(1, len(teams) // 12))
-        impostors = impostors if impostors is not None else config.IMPOSTORS_PER_ZONE
-        assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, config.DETECTIVES_PER_ZONE)
+        zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
+        assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, detectives)
         with self.db.tx():
             for team_id, info in assignment.items():
                 self.db.execute("UPDATE teams SET zone = ?, role = ?, ally = ?, status = 'active', ejected_round = NULL WHERE id = ?",
                                 (info["zone"], info["role"], info["ally"], team_id))
             self.db.execute("UPDATE event SET seed = ?, roles_sealed = 1 WHERE id = 1", (seed,))
-            self.db.audit(actor, "roles_assigned", None, {"seed": seed, "zones": zones, "impostors": impostors, "warnings": warnings})
-        sealed = [{"team": r["id"], "name": r["name"], "zone": r["zone"], "role": r["role"], "ally": r["ally"]}
-                  for r in self.db.query("SELECT id, name, zone, role, ally FROM teams ORDER BY zone, id")]
-        (self.data_dir / ("roles_sealed_%s.json" % seed)).write_text(json.dumps({"seed": seed, "teams": sealed}, indent=2), encoding="utf-8")
+            self.db.audit(actor, "roles_assigned", None, {"seed": seed, "zones": zones, "impostors": impostors,
+                                                           "detectives": detectives, "warnings": warnings})
+        self._write_sealed()
         self.touch()
-        return {"seed": seed, "zones": zones, "warnings": warnings, "teams": len(assignment)}
+        return {"seed": seed, "zones": zones, "impostors": impostors, "detectives": detectives, "warnings": warnings,
+                "teams": len(assignment)}
 
     # ------------------------------------------------------------------------------------ rounds
     def start_round(self, number, actor="admin"):

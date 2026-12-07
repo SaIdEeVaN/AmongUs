@@ -207,6 +207,13 @@ class LiteEvent:
         self.g, self.loop, self.dwell, self.tick = game, loop, dwell, tick
         self.stop = False
 
+    def finale_show(self, team_count):
+        """Seconds the projector spends on the reveal wall and the replay before it reaches the results.
+        Mirrors the timings in portal/src/Projector.jsx (0.32 s a team plus 2.5 s, then 10 s a zone). `dwell` is how long
+        the results then stay up, so a loop never restarts the event before the prizes have been on screen."""
+        zones = self.g.db.scalar("SELECT COUNT(DISTINCT zone) FROM teams WHERE zone IS NOT NULL", default=1) or 1
+        return team_count * 0.32 + 2.5 + zones * 10
+
     def build(self):
         seed = "%.3f" % time.time()
         return [LiteTeam(self.g, row, seed) for row in self.g.db.query("SELECT id, tier FROM teams ORDER BY id")]
@@ -235,7 +242,7 @@ class LiteEvent:
                     if finale_at is None:
                         finale_at = time.time()
                         g.start_finale("demo")
-                    elif self.loop and time.time() - finale_at > self.dwell:
+                    elif self.loop and time.time() - finale_at > self.dwell + self.finale_show(len(teams)):
                         g.restore_snapshot("demo-start", keep_sessions=True)
                         teams, chaos_done, finale_at = self.build(), set(), None
             except Exception as error:  # the demo must outlive any single surprise

@@ -25,7 +25,7 @@ Each of these is an assumption you can reverse.
 1. *Ally ring.* "Each Impostor team learns exactly one ally" is built as a ring: A knows B, B knows C, C knows A. Nobody learns who points at them. With two Impostors in a zone they know each other; with one there is no ally. (`rules/roles.py`)
 2. *Detective* is drawn from the zone's advanced teams. A zone with no advanced team falls back to a lower tier and the admin sees a warning.
 3. *Impostor tiers.* Impostors are spread across skill tiers, with the starting tier rotated by zone so the whole event stays even.
-4. *Zones* are dealt tier by tier, so sizes differ by at most one (56 teams give 11, 11, 11, 11, 12). The seed is stored and a sealed role list is written to `data/roles_sealed_<seed>.json`.
+4. *Zones* are dealt tier by tier, so sizes differ by at most one (56 teams give 11, 11, 11, 11, 12; 70 give five zones of 14). The admin can choose 1 to 8 zones, 1 to 6 Impostors and 0 to 3 Detectives a zone; the defaults are the playbook's 3 and 1, with a fourth Impostor recommended from 16 teams a zone. A zone must keep at least two Crewmates. The seed is stored and a sealed role list is written to `data/roles_sealed_<seed>.json`.
 
 **Clues and heat**
 
@@ -55,11 +55,12 @@ Each of these is an assumption you can reverse.
 
 20. *Chaos cards.* Comms Down is enforced (`ship test` is disabled for 5 minutes) and Double Time is enforced. Driver Swap and Radio Silence are physical rules: the server announces them on every screen and the moderators police them.
 21. *Role reveal.* Roles never appear in a team's state payload. A role page needs hold-to-reveal after the MC opens the reveal, and every reveal is an audit entry. Moderators and judges can see roles; they are not players.
-22. *Penalty ladder.* Warning, 20-point penalty, disqualification: a judge applies it with a reason; nothing happens automatically. Submissions that add suspicious imports (`os`, `subprocess`, `atexit`, `exec`, `eval` and the like) are flagged for the judges, not penalised.
+22. *Late roster changes.* Until round 1 starts, a team added after the roles are sealed joins the smallest zone as Crew and nobody else moves (the printed list stays right); a removed team closes the Impostor ally ring around it. Re-adding an existing team code corrects its details and never touches its zone or role. Teams are capped at 99 (codes T01 to T99).
+23. *Penalty ladder.* Warning, 20-point penalty, disqualification: a judge applies it with a reason; nothing happens automatically. Submissions that add suspicious imports (`os`, `subprocess`, `atexit`, `exec`, `eval` and the like) are flagged for the judges, not penalised.
 
 ## 3. Scoring reference (publish this)
 
-One engine applies the same weights in all five zones. Every number is a constant in `server/amongus/config.py`.
+One engine applies the same weights in every zone. Every number is a constant in `server/amongus/config.py`.
 
 **Crewmate and Detective (per round)**
 
@@ -117,12 +118,12 @@ Built: everything on the playbook's "build first" lists (Sabotage menu, Heat met
 
 Not built (all from the playbook's own "cut first" list): encrypted pre-staging of the next release (releases unlock at the start of each round instead), the Cascade linked-patch mechanic, the live per-zone leaderboard beyond the projector's top five, and the panic-freeze button (a Pause clock button covers technical faults).
 
-Untested here: Windows (NSSM service, `--user` for the Docker runner), a real 60-laptop network, and Docker tests wherever the sandbox image is absent (they skip, they do not fail).
+Untested here: Windows (NSSM service, `--user` for the Docker runner), a real 60 to 70 laptop network, and Docker tests wherever the sandbox image is absent (they skip, they do not fail).
 
 ## 6. Questions that still need an organizer's answer
 
 1. **Public or private repository?** It is public now, so anyone, including participants, can read `pack/` (the sample hidden tests and sabotage patches). A real event needs its own pack in a private repository or folder. This is a decision for the owner.
-2. **Dates and headcount.** The event date, the final team count (50 to 60) and the zone split.
+2. **Dates and headcount.** The event date and the final team count (60 to 70 is supported; the admin console previews any split). More than five zones means more moderators.
 3. **Roles per zone.** The playbook defaults to 3 Impostors and 1 Detective in a 12-team zone, and calls 4 Impostors a fallback for strong fields. The prototype uses 3 (`IMPOSTORS_PER_ZONE`).
 4. **Hardware.** What the organizer laptop runs (Linux, macOS or Windows), whether Docker is allowed on it, and whether 16 GB RAM is available. Run the 60-client load script (`python -m sim.bots --teams 60`) on that machine before committing.
 5. **Network.** Wired LAN or a dedicated access point, a static IP for the server and for the standby.

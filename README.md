@@ -1,11 +1,11 @@
 # Among Us Live Event: Code Sabotage
 
 A working prototype of the **Among Us Live Event** from the Implementation Playbook (Dec 7, 2026):
-five zones, up to 60 teams, one LAN game server. Teams fix bugs in a small shop backend
+five zones, 60 to 70 teams, one LAN game server. Teams fix bugs in a small shop backend
 ("Orbit Mart") while hidden **Impostor** teams drop sabotage patches into the **Crewmates'** code.
 Every 30-minute round ends in a clue, a discussion and a vote.
 
-**Live demo (free hosted instance, plays a whole 60-team event on a loop):**
+**Live demo (free hosted instance, plays a whole 70-team event on a loop):**
 https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
@@ -27,21 +27,39 @@ https://www.figma.com/board/dvonhhE25SWtDH8ZbhQmqW (private to the owner; the sa
 git clone https://github.com/SaIdEeVaN/AmongUs && cd AmongUs
 python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
 
-python -m amongus demo --lite --teams 60 --scale 20 --loop   # light: bots call the game directly
+python -m amongus demo --lite --teams 70 --scale 20 --loop   # light: bots call the game directly
 python -m amongus demo --teams 24 --scale 30                 # the REAL pipeline: git patches + pytest sandbox
 ```
 
 | Open | Who it is for |
 | --- | --- |
-| http://localhost:8000/ | Teams. Sign in as `T05` / PIN `1005` (any `T01`..`T60`, PIN `1001`..`1060`) |
+| http://localhost:8000/ | Teams. Sign in as `T05` / PIN `1005` (any `T01`..`T70`, PIN `1001`..`1070`) |
 | http://localhost:8000/projector | The one global screen: timer, leaderboard, Reactor alarm, finale |
-| http://localhost:8000/mod | Zone moderators: `mod1`..`mod5`, password `demo` |
+| http://localhost:8000/mod | Zone moderators: `mod1`..`mod8` (one per zone, five by default), password `demo` |
 | http://localhost:8000/admin | Admin, MC and judges: `admin`, `mc`, `judge1`, `judge2`, password `demo` |
 
 The first command is light enough for a laptop or a free cloud instance (measured: 60 teams, 3% CPU,
 56 MB). The second runs every team through the real flow: the `ship` client fetches a release, applies
 signed patches with `git apply --3way`, runs the visible tests, uploads at the buzzer, and the sandbox runs
 the hidden tests three times and scores the median.
+
+## Sizing for 60 to 70 teams
+
+Nothing is fixed at 60. The admin console's **Teams and roles** card sets the split, and every field has a recommended value
+for the team count (blank means "use the recommendation"):
+
+| Setting | Default | Range | Notes |
+| --- | --- | --- | --- |
+| Zones | 5 from 40 teams up (12 to 14 teams each for 60 to 70) | 1 to 8 | Zone N is run by moderator account `modN`; all eight accounts exist |
+| Impostors a zone | 3 (4 from 16 teams a zone) | 1 to 6 | The playbook's 3 for a 12-team zone, its 4 as the fallback for strong fields |
+| Detectives a zone | 1, from the advanced tier | 0 to 3 | Spills into lower tiers, with a warning, if a zone has too few advanced teams |
+
+* **Preview the split** shows the zone sizes, role counts, moderators needed and any warnings, and writes nothing.
+* **Walk-ins.** A team added after the roles are sealed (and before round 1) joins the smallest zone as Crew. Nobody else moves, so the printed role list stays right.
+* **No-shows.** *remove* drops a team before round 1 and closes the Impostor ally ring around the gap. If it held a special role the console says that zone is a seat short.
+* **Throughput.** The sandbox runs one scoring thread per core but one (2 to 8; `AMONGUS_WORKERS` overrides). One submission, three runs plus lint, takes about 2 s on a 4-core laptop, so 70 uploads at the hard stop clear in well under a minute with the local runner.
+* **Interface.** The reveal wall switches to one row per team above seven teams a zone, so 14 (or 20) a zone fits the stage; the replay tightens its cards when a zone drops many patches. After each server nudge every portal waits a random 120 to 620 ms before refetching, so 70 laptops do not hit the server in the same instant.
+* **Load check.** `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` opens 70 team portals, the projector and the staff consoles the way browsers do (WebSocket, refetch on nudge, 4 s polling) and prints latency percentiles; it exits non-zero over budget. `python -m sim.bots --teams 70` runs the real git, `ship` and sandbox pipeline.
 
 ## How a round works
 
@@ -79,7 +97,7 @@ python ship.py test       # the visible tests: a hint, not the score
 | `docs/` | `RUNBOOK.md` (event day), `DECISIONS.md` (how the playbook gaps were closed, what is assumed) |
 
 ```
- team laptops x60            moderators x5, admin, MC, judges, projector
+ team laptops x70            moderators (one per zone), admin, MC, judges, projector
  ship CLI + VS Code          browsers (React, served by the game server)
         |  HTTP + WebSocket nudges  |
         v                           v

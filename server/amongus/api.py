@@ -283,15 +283,23 @@ def build_router(game):
 
     @router.post("/admin/roles/assign")
     def admin_assign(body: dict = Body(default={}), s=Depends(admin_only)):
-        return game.assign_roles(body.get("seed") or None, body.get("zones"), body.get("impostors"), s["subject"])
+        return game.assign_roles(body.get("seed") or None, body.get("zones"), body.get("impostors"), s["subject"], body.get("detectives"))
+
+    @router.post("/admin/roles/preview")
+    def admin_preview(body: dict = Body(default={}), s=Depends(admin_only)):
+        return game.preview_roles(body.get("zones"), body.get("impostors"), body.get("detectives"))
 
     @router.post("/admin/teams")
     def admin_teams(body: dict = Body(...), s=Depends(admin_only)):
         made = []
         for row in body.get("teams", []):
             team_id, pin = game.add_team(row["id"], row["name"], row.get("members", []), row.get("contact", ""), row.get("tier", "intermediate"), row.get("pin"), row.get("seat", ""))
-            made.append({"id": team_id, "pin": pin})
+            made.append({"id": team_id, "pin": pin, "zone": game.team(team_id)["zone"]})
         return {"teams": made}
+
+    @router.post("/admin/teams/remove")
+    def admin_remove_team(body: dict = Body(...), s=Depends(admin_only)):
+        return game.remove_team(body.get("id"), s["subject"])
 
     @router.post("/admin/adjust")
     def admin_adjust(body: dict = Body(...), s=Depends(judge_or_admin)):

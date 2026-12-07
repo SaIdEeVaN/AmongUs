@@ -37,7 +37,10 @@ DRIVER_SWAP_SECONDS = 420
 # ---------------------------------------------------------------- roles per zone
 IMPOSTORS_PER_ZONE = 3
 DETECTIVES_PER_ZONE = 1
-ZONES = 5
+ZONES = 5  # the playbook's default: five zones, five moderators
+MAX_ZONES = 8  # the most the admin may choose; mod1..mod8 accounts exist for them
+MAX_TEAMS = 99  # team codes are T01..T99
+BIG_ZONE = 16  # from this many teams in a zone the recommended Impostor count goes up by one
 
 # ---------------------------------------------------------------- sabotage
 TIER_POINTS = {"minor": 10, "major": 20, "critical": 35}
@@ -83,7 +86,7 @@ PRIZE_POOL = sum(PRIZES)
 
 # ---------------------------------------------------------------- operations
 RUNS_PER_SUBMISSION = 3  # the median of three runs ignores flaky results
-SANDBOX_WORKERS = 4
+SANDBOX_WORKERS = 4  # fallback when the CPU count is unknown; see workers()
 SANDBOX_TIMEOUT = 20
 SANDBOX_MEMORY_MB = 256
 SHIP_POLL_SECONDS = 10
@@ -93,3 +96,16 @@ PENALTY_LADDER = ("warning", "20-point penalty", "disqualification")
 
 def env(name, default=None):
     return os.environ.get("AMONGUS_" + name, default)
+
+
+def workers():
+    """Scoring threads: one per core but one, between 2 and 8, unless AMONGUS_WORKERS says otherwise.
+    At the hard stop every team uploads at once (60 to 70), and each upload is run three times."""
+    try:
+        wanted = int(env("WORKERS", 0))
+    except ValueError:
+        wanted = 0
+    if wanted > 0:
+        return min(wanted, 32)
+    cores = os.cpu_count()
+    return SANDBOX_WORKERS if not cores else max(2, min(8, cores - 1))

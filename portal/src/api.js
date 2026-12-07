@@ -74,7 +74,7 @@ export function useLive(path, { kind = 'team', interval = 4000, enabled = true }
     load()
     const token = session.get(kind)?.token || ''
     const off = onLive(token, (message) => {
-      if (message.t === 'v') { clearTimeout(timer.current); timer.current = setTimeout(load, 120) }
+      if (message.t === 'v') { clearTimeout(timer.current); timer.current = setTimeout(load, 120 + Math.random() * 500) }  // jitter: every portal gets the same nudge at once
     })
     const poll = setInterval(load, interval)
     return () => { off(); clearInterval(poll); clearTimeout(timer.current) }

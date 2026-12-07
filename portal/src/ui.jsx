@@ -41,8 +41,8 @@ export function Btn({ children, tone = 'primary', className = '', ...rest }) {
   return <button className={`min-h-11 rounded-xl border px-4 text-sm font-bold transition ${tones[tone]} ${className}`} {...rest}>{children}</button>
 }
 
-export function Mono({ children, className = '' }) {
-  return <span className={`font-mono ${className}`}>{children}</span>
+export function Mono({ children, className = '', style }) {
+  return <span className={`font-mono ${className}`} style={style}>{children}</span>
 }
 
 export function Field({ label, children }) {

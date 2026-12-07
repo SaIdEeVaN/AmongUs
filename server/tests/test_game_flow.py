@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from conftest import make_zip
+from conftest import World, make_zip
 
 from amongus import config
 
@@ -646,3 +646,107 @@ def test_the_finale_reveals_every_role_and_replays_sabotage_with_authors(world):
     finale = world.client.get("/api/projector").json()["finale"]
     assert {t["id"]: t["role"] for t in finale["teams"]}[imp_id] == "impostor"
     assert finale["replay"]["1"][0]["team"] == imp_id
+
+
+# ----------------------------------------------------------------------------- dynamic setup for 60 to 70 teams
+def seventy(tmp_path):
+    world = World(tmp_path, teams=70, assign=False)
+    return world
+
+
+def test_the_setup_preview_shows_zone_sizes_without_writing_anything(tmp_path):
+    w = seventy(tmp_path)
+    reply = w.post(w.staff("admin"), "/api/admin/roles/preview", {})
+    assert reply.status_code == 200
+    preview = reply.json()
+    assert preview["teams"] == 70 and preview["zones"] == 5 and preview["impostors"] == 3 and preview["detectives"] == 1
+    assert [z["teams"] for z in preview["per_zone"]] == [14] * 5 and preview["impostor_total"] == 15
+    assert preview["moderators"] == ["mod1", "mod2", "mod3", "mod4", "mod5"]
+    assert w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NOT NULL", default=0) == 0  # nothing was assigned
+    assert not w.game.event()["roles_sealed"]
+
+
+def test_the_admin_can_choose_zones_and_roles_and_a_sixth_moderator_can_sign_in(tmp_path):
+    w = seventy(tmp_path)
+    done = w.post(w.staff("admin"), "/api/admin/roles/assign", {"seed": "six", "zones": 6, "impostors": 3, "detectives": 2}).json()
+    assert done["zones"] == 6 and done["detectives"] == 2 and done["teams"] == 70
+    sizes = [w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE zone = ?", (z,)) for z in range(1, 7)]
+    assert sorted(sizes) == [11, 11, 12, 12, 12, 12]
+    assert w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE role = 'detective'", default=0) == 12
+    assert w.post(w.staff("mod6"), "/api/mod/clue/0/approve").status_code != 401  # mod6 exists and is a moderator
+    assert w.get(w.staff("mod6"), "/api/mod/overview").status_code == 200
+
+
+def test_setup_values_are_validated(tmp_path):
+    w = seventy(tmp_path)
+    admin = w.staff("admin")
+    assert w.post(admin, "/api/admin/roles/preview", {"zones": 9}).status_code == 400
+    assert w.post(admin, "/api/admin/roles/preview", {"impostors": 0}).status_code == 400
+    assert w.post(admin, "/api/admin/roles/preview", {"detectives": 4}).status_code == 400
+    assert w.post(admin, "/api/admin/roles/preview", {"zones": 8, "impostors": 7}).status_code == 400  # 8 per zone cannot hold 7 + 1 + 2
+    assert w.post(admin, "/api/admin/roles/preview", {"zones": "five"}).status_code == 400
+
+
+def test_recommended_setup_grows_with_the_zone_size(tmp_path):
+    w = World(tmp_path, teams=12, assign=False)
+    rec = w.game.recommended_setup
+    assert rec(24) == {"zones": 2, "impostors": 3, "detectives": 1}
+    assert rec(60) == {"zones": 5, "impostors": 3, "detectives": 1}
+    assert rec(70) == {"zones": 5, "impostors": 3, "detectives": 1}
+    assert rec(80) == {"zones": 5, "impostors": 4, "detectives": 1}  # 16 per zone
+
+
+def test_a_team_added_after_the_roles_are_sealed_joins_the_smallest_zone_as_crew(tmp_path):
+    w = World(tmp_path, teams=24, assign=False)
+    w.game.assign_roles(seed="late", zones=2)
+    smaller = w.game.db.query("SELECT zone, COUNT(*) n FROM teams GROUP BY zone ORDER BY n, zone")[0]["zone"]
+    before = {r["id"]: (r["zone"], r["role"], r["ally"]) for r in w.game.db.query("SELECT id, zone, role, ally FROM teams")}
+    reply = w.post(w.staff("admin"), "/api/admin/teams", {"teams": [{"id": "T25", "name": "Walk-ins", "tier": "beginner"}]})
+    assert reply.status_code == 200 and reply.json()["teams"][0]["zone"] == smaller
+    late = w.game.team("T25")
+    assert (late["zone"], late["role"], late["ally"], late["status"]) == (smaller, "crewmate", None, "active")
+    after = {r["id"]: (r["zone"], r["role"], r["ally"]) for r in w.game.db.query("SELECT id, zone, role, ally FROM teams WHERE id != 'T25'")}
+    assert after == before  # nobody else moved: the printed role list is still right
+    sealed = json.loads((w.game.data_dir / "roles_sealed_late.json").read_text())
+    assert any(t["team"] == "T25" and t["role"] == "crewmate" for t in sealed["teams"])
+
+
+def test_adding_an_existing_team_again_corrects_it_without_wiping_its_role(tmp_path):
+    w = World(tmp_path, teams=12)
+    team = w.with_role("impostor")[0]
+    before = w.game.team(team)
+    w.game.add_team(team, "Renamed", ["X", "Y"], "new@example.com", "advanced", pin="4321", seat="Z1-09")
+    after = w.game.team(team)
+    assert after["name"] == "Renamed" and after["pin"] == "4321" and after["seat"] == "Z1-09"
+    assert (after["zone"], after["role"], after["ally"]) == (before["zone"], before["role"], before["ally"])
+
+
+def test_removing_a_no_show_closes_the_impostor_ring_and_flags_a_lost_role(tmp_path):
+    w = World(tmp_path, teams=12)
+    ring = w.with_role("impostor")
+    assert len(ring) == 3
+    gone = ring[0]
+    successor = w.game.team(gone)["ally"]
+    predecessor = next(t for t in ring if w.game.team(t)["ally"] == gone)
+    result = w.post(w.staff("admin"), "/api/admin/teams/remove", {"id": gone}).json()
+    assert result["removed"] == gone and any("lost its impostor" in x for x in result["warnings"])
+    assert w.game.db.one("SELECT id FROM teams WHERE id = ?", (gone,)) is None
+    assert w.game.team(predecessor)["ally"] == successor  # A -> B -> C -> A with B gone is A -> C -> A
+    crew = w.with_role("crewmate")[0]
+    quiet = w.post(w.staff("admin"), "/api/admin/teams/remove", {"id": crew}).json()
+    assert quiet["warnings"] == []
+    assert w.post(w.staff("admin"), "/api/admin/teams/remove", {"id": "T99"}).status_code == 404
+
+
+def test_teams_cannot_be_added_or_removed_once_round_one_has_started(tmp_path):
+    w = World(tmp_path, teams=12)
+    w.start()
+    admin = w.staff("admin")
+    assert w.post(admin, "/api/admin/teams", {"teams": [{"id": "T13", "name": "Late"}]}).status_code == 400
+    assert w.post(admin, "/api/admin/teams/remove", {"id": "T01"}).status_code == 400
+
+
+def test_moderator_accounts_exist_for_every_possible_zone(tmp_path):
+    w = World(tmp_path, teams=12)
+    assert all(("mod%d" % z) in w.secrets for z in range(1, 9))
+    assert w.game.db.scalar("SELECT COUNT(*) FROM staff WHERE role = 'moderator'", default=0) == 8

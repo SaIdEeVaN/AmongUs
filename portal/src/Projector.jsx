@@ -43,7 +43,7 @@ function Main({ data, now }) {
   const nextDrop = ev.status === 'running' && phase === 'live' ? (ev.windows || []).find((w) => w > rt) : null
   const alarm = data.reactor.length > 0
   const compact = alarm || !!ev.notice
-  const rows = data.leaderboard.overall.slice(0, compact ? 5 : 6)
+  const rows = data.leaderboard.overall.slice(0, compact ? 5 : 9)
   const top = data.leaderboard.overall[0]?.total || 1
   const zones = Object.entries(data.leaderboard.zones)
   const soonest = alarm ? Math.min(...data.reactor.map((r) => r.ends_rt)) : 0
@@ -95,7 +95,7 @@ function Main({ data, now }) {
           )}
         </section>
         <section aria-label="Leaderboard" className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-3xl border border-line bg-panel px-9 py-6">
-          <div className="flex items-baseline justify-between"><h2 className="m-0 font-display text-[38px] font-bold">Leaderboard</h2><span className="text-2xl text-muted">{data.teams} teams · {data.ejected} ghosts</span></div>
+          <div className="flex items-baseline justify-between"><h2 className="m-0 font-display text-[38px] font-bold">Leaderboard</h2><span className="text-2xl text-muted">{data.teams} teams · {data.ejected} {data.ejected === 1 ? 'ghost' : 'ghosts'}</span></div>
           {rows.length === 0 && <div className="m-auto text-3xl text-muted">Scores appear as submissions are marked.</div>}
           {rows.map((t, i) => (
             <div key={t.id} className="flex h-14 items-center gap-5">
@@ -149,17 +149,37 @@ function Finale({ data, now }) {
 }
 
 function RevealWall({ teams, t }) {
-  const zones = [...new Set(teams.map((x) => x.zone))]
+  const zones = [...new Set(teams.map((x) => x.zone))].sort((x, y) => x - y)
+  const sizes = zones.map((z) => teams.filter((x) => x.zone === z).length)
+  const biggest = Math.max(1, ...sizes)
+  // Three-line cards fit about seven teams a zone on the 1080-pixel stage. Beyond that each team is one row and the
+  // rows share the height that is left, so 14 a zone (70 teams in five zones) fits, and 20 a zone still does.
+  const dense = biggest > 7
   const cols = zones.length >= 4 ? 1 : zones.length === 3 ? 2 : zones.length === 2 ? 3 : 4
+  const [idSize, nameSize, roleSize] = biggest <= 14 ? [24, 18, 16] : biggest <= 18 ? [20, 16, 14] : [17, 13, 12]
+  const showName = zones.length <= 6
   return (
-    <div className="grid flex-1 content-start gap-6" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(zones.length, 5))}, minmax(0, 1fr))` }}>
+    <div className={`grid flex-1 gap-6 ${dense ? 'min-h-0' : 'content-start'}`} style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(zones.length, 8))}, minmax(0, 1fr))` }}>
       {zones.map((z) => (
-        <div key={z} className="flex flex-col gap-2">
+        <div key={z} className={`flex min-w-0 flex-col gap-2 ${dense ? 'min-h-0' : ''}`}>
           <div className="text-2xl font-semibold uppercase tracking-widest text-muted">Zone {z}</div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          <div className={dense ? 'grid min-h-0 flex-1 gap-1.5' : 'grid gap-2'}
+            style={dense ? { gridTemplateRows: `repeat(${biggest}, minmax(0, 1fr))`, gridTemplateColumns: 'minmax(0, 1fr)' } : { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
             {teams.filter((x) => x.zone === z).map((team) => {
               const shown = t > teams.indexOf(team) * STEP
               const [color, bg, name] = ROLE[team.role] || ROLE.crewmate
+              const out = team.status === 'ejected' ? ` · R${team.ejected_round}` : ''
+              if (dense) {
+                return shown ? (
+                  <div key={team.id} className="flip-in flex min-h-0 min-w-0 items-center gap-3 overflow-hidden rounded-lg border-2 px-3" style={{ borderColor: color, background: bg }}>
+                    <Mono className="font-bold" style={{ fontSize: idSize }}>{team.id}</Mono>
+                    {showName && <span className="min-w-0 flex-1 truncate text-muted" style={{ fontSize: nameSize }}>{team.name}</span>}
+                    <span className={`shrink-0 whitespace-nowrap font-bold tracking-wider ${showName ? '' : 'ml-auto'}`} style={{ color, fontSize: roleSize }}>{name}{out}</span>
+                  </div>
+                ) : (
+                  <div key={team.id} className="flex min-h-0 items-center rounded-lg border border-line bg-panel px-3"><Mono className="text-muted" style={{ fontSize: idSize }}>{team.id}</Mono></div>
+                )
+              }
               return shown ? (
                 <div key={team.id} className="flip-in flex flex-col gap-1 rounded-xl border-2 px-4 py-3" style={{ borderColor: color, background: bg }}>
                   <Mono className="text-3xl font-bold">{team.id}</Mono>
@@ -192,16 +212,17 @@ function Replay({ f, zone }) {
             <div key={r} className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl border border-line bg-panel p-3">
               <div className="font-mono text-xl font-bold text-muted">ROUND {r}</div>
               {list.length === 0 && <div className="text-xl text-muted">quiet</div>}
-              {list.slice(0, 8).map((e, i) => {
+              {list.slice(0, list.length > 8 ? 10 : 8).map((e, i) => {
+                const tight = list.length > 6
                 const kind = e.kind === 'red_herring' ? 'herring' : e.kind === 'reactor' ? 'critical' : e.tier
                 return (
-                  <div key={i} className="flip-in rounded-xl bg-panel2 px-3 py-2" style={{ animationDelay: `${(r * 8 + i) * 0.04}s` }}>
+                  <div key={i} className={`flip-in rounded-xl bg-panel2 px-3 ${tight ? 'py-1' : 'py-2'}`} style={{ animationDelay: `${(r * 8 + i) * 0.04}s` }}>
                     <div className="flex items-center justify-between gap-2"><Mono className="text-xl font-bold text-coral">{e.team}</Mono><Mono className="text-lg text-muted">{e.at}</Mono><span className="text-base font-bold uppercase" style={{ color: tone[kind] || '#9FB0D6' }}>{e.kind === 'reactor' ? 'meltdown' : kind}</span></div>
-                    <div className="mt-0.5 text-[19px] leading-snug">{e.title}</div>
+                    <div className={`mt-0.5 leading-snug ${tight ? 'text-[15px] leading-tight' : 'text-[19px]'}`}>{e.title}</div>
                   </div>
                 )
               })}
-              {list.length > 8 && <div className="text-lg text-muted">+{list.length - 8} more</div>}
+              {list.length > 10 && <div className="text-lg text-muted">+{list.length - 10} more</div>}
             </div>
           )
         })}
