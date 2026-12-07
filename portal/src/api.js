@@ -38,10 +38,17 @@ let socket = null
 let socketToken = ''
 let retry = null
 
+// The game server serves this UI itself, so the socket normally lives on the page's own host. When the UI is
+// hosted apart from the server (the Vercel setup in the README), the build sets VITE_WS_ORIGIN, for example
+// wss://amongus-live-demo.onrender.com, and the browser connects straight there. Without a socket the UI still
+// works: useLive polls.
+const WS_ORIGIN = (import.meta.env && import.meta.env.VITE_WS_ORIGIN) || ''
+
 function connect() {
   if (socket && socket.readyState <= 1) return
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  try { socket = new WebSocket(`${proto}//${window.location.host}/ws?token=${encodeURIComponent(socketToken)}`) } catch { return }
+  const base = WS_ORIGIN || `${proto}//${window.location.host}`
+  try { socket = new WebSocket(`${base}/ws?token=${encodeURIComponent(socketToken)}`) } catch { return }
   socket.onmessage = (event) => { try { const message = JSON.parse(event.data); listeners.forEach((fn) => fn(message)) } catch { /* ignore */ } }
   socket.onclose = () => { clearTimeout(retry); retry = setTimeout(connect, 1500) }
 }

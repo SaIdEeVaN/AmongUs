@@ -92,6 +92,20 @@ python ship.py test       # the visible tests: a hint, not the score
                ... SQLite backup every 60 s to a standby copy
 ```
 
+## Hosting the interface on Vercel (optional)
+
+The game server is one stateful process (a SQLite file, a tick loop that owns every phase change, in-process bots in
+the demo, WebSockets). Vercel's functions are stateless and scale to zero, so the server itself stays on a LAN laptop
+or a container host. What Vercel can serve is the **interface**: `portal/` builds to static files,
+`portal/vercel.json` rewrites `/api/*` to a running game server, and the build variable `VITE_WS_ORIGIN` points the
+live-update socket straight at it.
+
+1. Create a Vercel project from this repository with **Root Directory** `portal` (framework: Vite).
+2. Set the environment variable `VITE_WS_ORIGIN`, for the hosted demo `wss://amongus-live-demo.onrender.com`.
+3. Edit the rewrite destination in `portal/vercel.json` if your game server is somewhere else.
+
+At a real event none of this applies: the game server hands out the same interface on the LAN, with no internet.
+
 ## Running a real event
 
 1. Build your **own** content pack in a private repository or folder (see the warning below) and point
