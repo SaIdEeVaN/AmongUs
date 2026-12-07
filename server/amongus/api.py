@@ -1,0 +1,365 @@
+"""HTTP routes. Thin: every rule lives in the game object."""
+from pathlib import Path
+
+from fastapi import APIRouter, Body, Depends, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from starlette.concurrency import run_in_threadpool
+
+from . import config
+from .engine import GameError
+
+
+def build_router(game):
+    router = APIRouter(prefix="/api")
+
+    # ------------------------------------------------------------------------------------ auth
+    def session_of(request: Request):
+        header = request.headers.get("authorization", "")
+        token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token")
+        found = game.session(token)
+        if not found:
+            raise GameError("Sign in first.", 401)
+        return found
+
+    def team_session(request: Request):
+        found = session_of(request)
+        if found["kind"] != "team":
+            raise GameError("That is a team-only action.", 403)
+        return found
+
+    def staff_session(*roles):
+        def dependency(request: Request):
+            found = session_of(request)
+            if found["kind"] != "staff" or (roles and found["role"] not in roles):
+                raise GameError("Not allowed for your role.", 403)
+            return found
+        return dependency
+
+    mod_or_admin = staff_session("moderator", "admin")
+    admin_only = staff_session("admin")
+    any_staff = staff_session()
+    judge_or_admin = staff_session("judge", "admin")
+    mc_or_admin = staff_session("mc", "admin")
+
+    def zone_for(session, zone):
+        if session["role"] == "admin":
+            if not zone:
+                raise GameError("Pass ?zone=N as admin.")
+            return int(zone)
+        return session["zone"]
+
+    # ------------------------------------------------------------------------------------ public
+    @router.get("/health")
+    def health():
+        ev = game.event()
+        return {"ok": True, "now": game.now(), "status": ev["status"], "round": ev["round_no"], "runner": game.runner_name,
+                "version": game.version, "teams": game.db.scalar("SELECT COUNT(*) FROM teams", default=0)}
+
+    @router.get("/time")
+    def server_time():
+        return {"now": game.now()}
+
+    @router.get("/projector")
+    def projector():
+        return game.projector()
+
+    @router.post("/login")
+    def login(body: dict = Body(...)):
+        token, team = game.login_team(body.get("code"), body.get("pin"))
+        return {"token": token, "team": team}
+
+    @router.post("/staff/login")
+    def staff_login(body: dict = Body(...)):
+        token, info = game.login_staff(body.get("username"), body.get("password"))
+        return {"token": token, **info}
+
+    # ------------------------------------------------------------------------------------ team
+    @router.get("/state")
+    def state(s=Depends(team_session)):
+        return game.team_state(s["subject"])
+
+    @router.post("/role/reveal")
+    def reveal(s=Depends(team_session)):
+        return game.reveal_role(s["subject"])
+
+    @router.get("/role/sabotage")
+    def sabotage_state(s=Depends(team_session)):
+        return game.sabotage_state(s["subject"])
+
+    @router.post("/role/sabotage")
+    def sabotage(body: dict = Body(...), s=Depends(team_session)):
+        return game.submit_sabotage(s["subject"], body.get("patch"), vent=bool(body.get("vent")),
+                                    last_stand=bool(body.get("last_stand")), herring=bool(body.get("herring")))
+
+    @router.post("/role/wildcard")
+    def wildcard(body: dict = Body(...), s=Depends(team_session)):
+        return game.submit_wildcard(s["subject"], str(body.get("diff", "")), str(body.get("note", "")))
+
+    @router.post("/role/smear")
+    def smear(body: dict = Body(...), s=Depends(team_session)):
+        return game.smear_tip(s["subject"], body.get("target"), body.get("text", ""))
+
+    @router.get("/role/backchannel")
+    def backchannel(s=Depends(team_session)):
+        return game.backchannel_inbox(s["subject"])
+
+    @router.post("/role/backchannel")
+    def backchannel_send(body: dict = Body(...), s=Depends(team_session)):
+        return game.send_backchannel(s["subject"], body.get("text", ""))
+
+    @router.post("/role/detective")
+    def detective(body: dict = Body(...), s=Depends(team_session)):
+        return game.use_detective(s["subject"], body.get("module"))
+
+    @router.get("/tools/scan")
+    def scan(s=Depends(team_session)):
+        return game.ship_scan(s["subject"])
+
+    @router.post("/tools/hint")
+    def hint(s=Depends(team_session)):
+        return game.use_hint(s["subject"])
+
+    @router.post("/tools/revert")
+    def revert(body: dict = Body(...), s=Depends(team_session)):
+        return game.use_revert(s["subject"], body.get("file"))
+
+    @router.post("/tools/buzzer")
+    def buzzer(s=Depends(team_session)):
+        return game.press_buzzer(s["subject"])
+
+    @router.post("/vote")
+    def vote(body: dict = Body(...), s=Depends(team_session)):
+        return game.cast_vote(s["subject"], body.get("target"), body.get("module"), body.get("window"))
+
+    @router.post("/whisper")
+    def whisper(body: dict = Body(...), s=Depends(team_session)):
+        game.post_whisper(s["subject"], body.get("text", ""))
+        return {"ok": True}
+
+    @router.post("/dispute")
+    def dispute(body: dict = Body(...), s=Depends(team_session)):
+        game.raise_dispute(s["subject"], body.get("text", ""))
+        return {"ok": True}
+
+    # ------------------------------------------------------------------------------------ ship
+    @router.get("/ship/config")
+    def ship_config(s=Depends(team_session)):
+        return game.ship_config(s["subject"])
+
+    @router.get("/ship/status")
+    def ship_status(s=Depends(team_session)):
+        return game.ship_status(s["subject"])
+
+    @router.get("/ship/release")
+    def ship_release(s=Depends(team_session)):
+        number, data = game.ship_release(s["subject"])
+        return Response(content=data, media_type="application/zip", headers={"X-Round": str(number)})
+
+    @router.get("/ship/pending")
+    def ship_pending(s=Depends(team_session)):
+        return {"patches": game.ship_pending(s["subject"]), "now": game.now()}
+
+    @router.post("/ship/applied")
+    def ship_applied(body: dict = Body(...), s=Depends(team_session)):
+        game.ship_applied(s["subject"], int(body.get("event")), body.get("status"), body.get("detail", ""))
+        return {"ok": True}
+
+    @router.post("/ship/test-report")
+    def ship_test_report(body: dict = Body(...), s=Depends(team_session)):
+        game.ship_test_report(s["subject"], body.get("modules"))
+        return {"ok": True}
+
+    @router.post("/ship/doctor")
+    def ship_doctor(body: dict = Body(...), s=Depends(team_session)):
+        game.ship_doctor(s["subject"], body)
+        return {"ok": True}
+
+    @router.post("/ship/event")
+    def ship_event(body: dict = Body(...), s=Depends(team_session)):
+        game.ship_event(s["subject"], body.get("kind", "event"), body.get("data"))
+        return {"ok": True}
+
+    @router.post("/ship/submit")
+    async def ship_submit(request: Request, kind: str = "manual", s=Depends(team_session)):
+        data = await request.body()
+        return await run_in_threadpool(game.ship_submit, s["subject"], data, kind if kind in ("manual", "final") else "manual")
+
+    @router.post("/ship/reactor-check")
+    async def ship_reactor(request: Request, s=Depends(team_session)):
+        data = await request.body()
+        return await run_in_threadpool(game.ship_reactor_check, s["subject"], data)
+
+    @router.get("/ship/submission/{submission_id}")
+    def ship_submission(submission_id: int, s=Depends(team_session)):
+        return game.submission_status(s["subject"], submission_id)
+
+    # ------------------------------------------------------------------------------------ moderator
+    @router.get("/mod/overview")
+    def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
+        return game.mod_overview(zone_for(s, zone))
+
+    @router.post("/mod/clue/{clue_id}/{action}")
+    def mod_clue(clue_id: int, action: str, s=Depends(mod_or_admin)):
+        if action not in ("approve", "reroll"):
+            raise GameError("Unknown action.", 404)
+        game.review_clue(clue_id, action == "approve", s["subject"], None if s["role"] == "admin" else s["zone"])
+        return {"ok": True}
+
+    @router.post("/mod/wildcard/{event_id}/{action}")
+    def mod_wildcard(event_id: int, action: str, s=Depends(mod_or_admin)):
+        if action not in ("approve", "reject"):
+            raise GameError("Unknown action.", 404)
+        return game.review_wildcard(event_id, action == "approve", s["subject"], None if s["role"] == "admin" else s["zone"])
+
+    @router.post("/mod/ejection/{action}")
+    def mod_ejection(action: str, zone: int = 0, s=Depends(mod_or_admin)):
+        if action not in ("confirm", "cancel"):
+            raise GameError("Unknown action.", 404)
+        game.confirm_ejection(zone_for(s, zone), s["subject"], cancel=action == "cancel")
+        return {"ok": True}
+
+    @router.post("/mod/whisper/{whisper_id}/{action}")
+    def mod_whisper(whisper_id: int, action: str, s=Depends(mod_or_admin)):
+        if action not in ("publish", "reject"):
+            raise GameError("Unknown action.", 404)
+        game.review_whisper(whisper_id, action == "publish", s["subject"], None if s["role"] == "admin" else s["zone"])
+        return {"ok": True}
+
+    @router.post("/mod/conflict")
+    def mod_conflict(body: dict = Body(...), s=Depends(mod_or_admin)):
+        game.resolve_conflict(int(body.get("event")), body.get("team"), s["subject"])
+        return {"ok": True}
+
+    @router.post("/mod/dispute")
+    def mod_dispute(body: dict = Body(...), zone: int = 0, s=Depends(mod_or_admin)):
+        game.raise_dispute(body.get("team") or None, body.get("text", ""), actor=s["subject"], zone=zone_for(s, zone))
+        return {"ok": True}
+
+    @router.post("/staff/dispute/{dispute_id}/rule")
+    def rule_dispute(dispute_id: int, body: dict = Body(...), s=Depends(judge_or_admin)):
+        game.rule_dispute(dispute_id, body.get("ruling", ""), s["subject"])
+        return {"ok": True}
+
+    # ------------------------------------------------------------------------------------ MC and admin
+    @router.post("/admin/chaos")
+    def admin_chaos(s=Depends(mc_or_admin)):
+        return {"card": game.announce_chaos(s["subject"])}
+
+    @router.post("/admin/reveal")
+    def admin_reveal(s=Depends(mc_or_admin)):
+        game.open_reveal(s["subject"])
+        return {"ok": True}
+
+    @router.post("/admin/finale")
+    def admin_finale(s=Depends(mc_or_admin)):
+        game.start_finale(s["subject"])
+        return {"ok": True}
+
+    @router.post("/admin/notice")
+    def admin_notice(body: dict = Body(...), s=Depends(mc_or_admin)):
+        game.set_notice(body.get("text", ""), s["subject"])
+        return {"ok": True}
+
+    @router.get("/admin/overview")
+    def admin_overview(s=Depends(admin_only)):
+        return game.admin_overview()
+
+    @router.post("/admin/round/{action}")
+    def admin_round(action: str, body: dict = Body(default={}), s=Depends(admin_only)):
+        actor = s["subject"]
+        if action == "start":
+            game.start_round(int(body.get("round") or game.event()["round_no"] + 1), actor)
+        elif action == "pause":
+            game.pause(actor)
+        elif action == "resume":
+            game.resume(actor)
+        elif action == "scale":
+            game.set_scale(body.get("scale"), actor)
+        elif action == "skip":
+            game.skip_to(body.get("rt", 0), actor)
+        else:
+            raise GameError("Unknown action.", 404)
+        return {"ok": True}
+
+    @router.post("/admin/roles/assign")
+    def admin_assign(body: dict = Body(default={}), s=Depends(admin_only)):
+        return game.assign_roles(body.get("seed") or None, body.get("zones"), body.get("impostors"), s["subject"])
+
+    @router.post("/admin/teams")
+    def admin_teams(body: dict = Body(...), s=Depends(admin_only)):
+        made = []
+        for row in body.get("teams", []):
+            team_id, pin = game.add_team(row["id"], row["name"], row.get("members", []), row.get("contact", ""), row.get("tier", "intermediate"), row.get("pin"), row.get("seat", ""))
+            made.append({"id": team_id, "pin": pin})
+        return {"teams": made}
+
+    @router.post("/admin/adjust")
+    def admin_adjust(body: dict = Body(...), s=Depends(judge_or_admin)):
+        game.adjust_score(body.get("team"), body.get("points"), body.get("reason", ""), s["subject"], body.get("category", "adjust"))
+        return {"ok": True}
+
+    @router.post("/admin/override")
+    def admin_override(body: dict = Body(...), s=Depends(judge_or_admin)):
+        game.override_test(int(body.get("round")), body.get("team") or None, body.get("test"), bool(body.get("pass")), body.get("reason", ""), s["subject"])
+        return {"ok": True}
+
+    @router.post("/admin/submission/{submission_id}/accept")
+    def admin_accept(submission_id: int, s=Depends(judge_or_admin)):
+        game.accept_late(submission_id, s["subject"])
+        return {"ok": True}
+
+    @router.post("/admin/snapshot")
+    def admin_snapshot(body: dict = Body(default={}), s=Depends(admin_only)):
+        return {"name": game.snapshot(body.get("name") or "event")}
+
+    @router.post("/admin/restore")
+    def admin_restore(body: dict = Body(...), s=Depends(admin_only)):
+        game.restore_snapshot(body.get("name") or "event")
+        return {"ok": True}
+
+    @router.get("/admin/audit")
+    def admin_audit(limit: int = 200, s=Depends(judge_or_admin)):
+        return {"rows": game.db.query("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (min(limit, 1000),))}
+
+    @router.get("/admin/results")
+    def admin_results(s=Depends(any_staff)):
+        return game.results()
+
+    @router.get("/admin/export/{kind}.csv")
+    def admin_export(kind: str, s=Depends(judge_or_admin)):
+        text = game.export_csv(kind)
+        if text is None:
+            raise GameError("Unknown export.", 404)
+        return PlainTextResponse(text, media_type="text/csv", headers={"Content-Disposition": "attachment; filename=%s.csv" % kind})
+
+    @router.get("/admin/cards")
+    def admin_cards(request: Request, s=Depends(admin_only)):
+        return HTMLResponse(game.cards_html(str(request.base_url).rstrip("/")))
+
+    return router
+
+
+def install_error_handlers(app):
+    @app.exception_handler(GameError)
+    async def game_error(_request, error: GameError):
+        return JSONResponse({"error": error.message}, status_code=error.status)
+
+
+def spa_response(dist: Path, path: str):
+    """Serve the built portal, falling back to index.html for client-side routes."""
+    target = (dist / path).resolve()
+    if path and target.is_file() and dist.resolve() in target.parents:
+        return Response(content=target.read_bytes(), media_type=_mime(target.suffix))
+    index = dist / "index.html"
+    if index.exists():
+        return HTMLResponse(index.read_text(encoding="utf-8"))
+    return HTMLResponse("<h1>Among Us Live</h1><p>The portal is not built yet. Run <code>make ui</code> (needs Node), "
+                        "or use the API under <code>/api</code>.</p>", status_code=200)
+
+
+def _mime(suffix):
+    return {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png",
+            ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".map": "application/json", ".txt": "text/plain"}.get(suffix, "application/octet-stream")
+
+
+__all__ = ["build_router", "install_error_handlers", "spa_response", "config"]

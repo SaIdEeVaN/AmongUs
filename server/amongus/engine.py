@@ -1,0 +1,565 @@
+"""The game engine: every rule that touches state lives behind this class.
+
+Concurrency model: HTTP handlers run on a thread pool and mutate state inside `db.tx()`; ONE
+async tick loop (main.py) calls `tick()` to advance the round clock and `drain_dirty()` to decide
+when to push to WebSocket clients. Handlers never touch sockets.
+"""
+import hashlib
+import hmac
+import json
+import random
+import secrets
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import config
+from .clock import RoundClock, phase_at, windows_passed
+from .db import dumps, loads
+from .rules import clues as clue_rules
+from .rules import roles as role_rules
+from .rules import scoring, voting
+
+CREW = ("crewmate", "detective")
+MODULES = ("accounts", "inventory", "shipping", "billing", "reports")
+TIERS = ("beginner", "intermediate", "advanced")
+
+
+class GameError(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _hash(secret, salt):
+    return hashlib.pbkdf2_hmac("sha256", str(secret).encode("utf-8"), salt.encode("utf-8"), 20000).hex()
+
+
+class GameCore:
+    def __init__(self, db, pack, data_dir, scorer, now=time.time, hmac_key=None, allow_uploads=True,
+                 runner_name="local", inline_scoring=False, demo=False):
+        self.db = db
+        self.pack = pack
+        self.data_dir = Path(data_dir)
+        (self.data_dir / "submissions").mkdir(parents=True, exist_ok=True)
+        (self.data_dir / "snapshots").mkdir(parents=True, exist_ok=True)
+        self.scorer = scorer
+        self._now = now
+        db.now = self.now
+        self.hmac_key = hmac_key or secrets.token_hex(16)
+        self.allow_uploads = allow_uploads
+        self.runner_name = runner_name
+        self.demo = demo
+        self.inline_scoring = inline_scoring
+        self.version = 0
+        self._dirty = False
+        self._guard = threading.Lock()
+        self._failures = {}
+        self._reactor_checks = {}
+        self.pool = ThreadPoolExecutor(max_workers=config.SANDBOX_WORKERS, thread_name_prefix="score")
+        self.backup_status = {"last": None, "error": None}
+        self.vetter = None  # callable(round_no, diff) -> {ok, reasons, detectors}; set by the app
+
+    # ------------------------------------------------------------------------------------ time
+    def now(self):
+        return self._now()
+
+    def event(self):
+        return self.db.one("SELECT * FROM event WHERE id = 1")
+
+    def clock(self, ev=None):
+        ev = ev or self.event()
+        return RoundClock(ev["round_started_at"], ev["paused_total"] or 0.0, ev["paused_at"], ev["time_scale"] or 1.0)
+
+    def rt(self, ev=None):
+        ev = ev or self.event()
+        return self.clock(ev).round_time(self.now())
+
+    def phase(self, ev=None):
+        ev = ev or self.event()
+        if ev["status"] != "running":
+            return ev["status"]
+        return phase_at(self.rt(ev))
+
+    def round_row(self, round_no=None):
+        round_no = round_no if round_no is not None else self.event()["round_no"]
+        return self.db.one("SELECT * FROM rounds WHERE round_no = ?", (round_no,))
+
+    def touch(self):
+        with self._guard:
+            self.version += 1
+            self._dirty = True
+
+    def drain_dirty(self):
+        with self._guard:
+            dirty, self._dirty = self._dirty, False
+            return dirty, self.version
+
+    # ------------------------------------------------------------------------------------ auth
+    def ensure_staff(self, accounts):
+        """accounts: {username: (role, zone, password)}. Existing accounts keep their password."""
+        for username, (role, zone, password) in accounts.items():
+            if not self.db.one("SELECT 1 FROM staff WHERE username = ?", (username,)):
+                salt = secrets.token_hex(8)
+                self.db.execute("INSERT INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
+                                (username, role, zone, _hash(password, salt), salt))
+
+    def _throttle(self, key):
+        stamp = self.now()
+        recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
+        if len(recent) >= 8:
+            raise GameError("Too many attempts. Wait a minute.", 429)
+        self._failures[key] = recent
+
+    def _failed(self, key):
+        self._failures.setdefault(key, []).append(self.now())
+
+    def login_team(self, code, pin):
+        code = str(code or "").strip().upper()
+        self._throttle("team:" + code)
+        team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
+        if not team or str(team["pin"]) != str(pin or "").strip():
+            self._failed("team:" + code)
+            raise GameError("Wrong team code or PIN.", 401)
+        token = secrets.token_urlsafe(24)
+        self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'team', ?, 'team', ?, ?)",
+                        (token, team["id"], team["zone"], self.now()))
+        self.db.audit(team["id"], "login")
+        return token, self.public_team(team)
+
+    def login_staff(self, username, password):
+        username = str(username or "").strip().lower()
+        self._throttle("staff:" + username)
+        row = self.db.one("SELECT * FROM staff WHERE username = ?", (username,))
+        if not row or not hmac.compare_digest(row["pw_hash"], _hash(password or "", row["salt"])):
+            self._failed("staff:" + username)
+            raise GameError("Wrong username or password.", 401)
+        token = secrets.token_urlsafe(24)
+        self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'staff', ?, ?, ?, ?)",
+                        (token, username, row["role"], row["zone"], self.now()))
+        self.db.audit(username, "staff_login")
+        return token, {"username": username, "role": row["role"], "zone": row["zone"]}
+
+    def session(self, token):
+        if not token:
+            return None
+        return self.db.one("SELECT * FROM sessions WHERE token = ?", (token,))
+
+    # ------------------------------------------------------------------------------------ teams
+    def team(self, team_id):
+        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,))
+        if not row:
+            raise GameError("Unknown team.", 404)
+        return row
+
+    @staticmethod
+    def public_team(row):
+        return {"id": row["id"], "name": row["name"], "zone": row["zone"], "tier": row["tier"],
+                "status": row["status"], "seat": row["seat"]}
+
+    def add_team(self, team_id, name, members=(), contact="", tier="intermediate", pin=None, seat=""):
+        team_id = str(team_id).strip().upper()
+        if tier not in TIERS:
+            raise GameError("Tier must be beginner, intermediate or advanced.")
+        if self.event()["round_no"] > 0:
+            raise GameError("The event has started; teams can no longer be added.")
+        pin = str(pin) if pin else "%04d" % random.SystemRandom().randrange(10000)
+        self.db.execute(
+            "INSERT OR REPLACE INTO teams (id, name, members, contact, tier, pin, seat) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (team_id, name.strip(), dumps(list(members)), contact, tier, pin, seat))
+        self.db.audit("admin", "team_added", team_id)
+        self.touch()
+        return team_id, pin
+
+    def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin"):
+        ev = self.event()
+        if ev["round_no"] > 0:
+            raise GameError("Roles are locked once round 1 has started.")
+        teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
+        if not teams:
+            raise GameError("Add teams first.")
+        seed = str(seed) if seed else secrets.token_hex(4)
+        zones = zones or (config.ZONES if len(teams) >= config.ZONES * 8 else max(1, len(teams) // 12))
+        impostors = impostors if impostors is not None else config.IMPOSTORS_PER_ZONE
+        assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, config.DETECTIVES_PER_ZONE)
+        with self.db.tx():
+            for team_id, info in assignment.items():
+                self.db.execute("UPDATE teams SET zone = ?, role = ?, ally = ?, status = 'active', ejected_round = NULL WHERE id = ?",
+                                (info["zone"], info["role"], info["ally"], team_id))
+            self.db.execute("UPDATE event SET seed = ?, roles_sealed = 1 WHERE id = 1", (seed,))
+            self.db.audit(actor, "roles_assigned", None, {"seed": seed, "zones": zones, "impostors": impostors, "warnings": warnings})
+        sealed = [{"team": r["id"], "name": r["name"], "zone": r["zone"], "role": r["role"], "ally": r["ally"]}
+                  for r in self.db.query("SELECT id, name, zone, role, ally FROM teams ORDER BY zone, id")]
+        (self.data_dir / ("roles_sealed_%s.json" % seed)).write_text(json.dumps({"seed": seed, "teams": sealed}, indent=2), encoding="utf-8")
+        self.touch()
+        return {"seed": seed, "zones": zones, "warnings": warnings, "teams": len(assignment)}
+
+    # ------------------------------------------------------------------------------------ rounds
+    def start_round(self, number, actor="admin"):
+        ev = self.event()
+        if ev["status"] == "running":
+            raise GameError("Round %d is still running." % ev["round_no"])
+        if number != ev["round_no"] + 1:
+            raise GameError("The next round is %d." % (ev["round_no"] + 1))
+        if number not in self.pack.rounds():
+            raise GameError("The content pack has no round %d." % number)
+        if self.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NULL", default=0) or not self.db.scalar("SELECT COUNT(*) FROM teams", default=0):
+            raise GameError("Assign roles to every team first.")
+        chaos = config.CHAOS_CARDS.get(number)
+        double = None
+        if chaos == "double_time":
+            candidates = [d for bug in self.pack.organic(number) for d in bug["detect"]]
+            double = random.Random("%s:%d" % (ev["seed"], number)).choice(sorted(candidates))
+        with self.db.tx():
+            self.db.execute("UPDATE event SET status = 'running', round_no = ?, round_started_at = ?, paused_at = NULL, paused_total = 0 WHERE id = 1",
+                            (number, self.now()))
+            self.db.execute("INSERT OR REPLACE INTO rounds (round_no, started_at, chaos, double_test) VALUES (?, ?, ?, ?)",
+                            (number, self.now(), chaos, double))
+            self.db.audit(actor, "round_start", str(number))
+        self.touch()
+
+    def pause(self, actor="admin"):
+        ev = self.event()
+        if ev["status"] != "running" or ev["paused_at"]:
+            raise GameError("Nothing to pause.")
+        self.db.execute("UPDATE event SET paused_at = ? WHERE id = 1", (self.now(),))
+        self.db.audit(actor, "pause")
+        self.touch()
+
+    def resume(self, actor="admin"):
+        ev = self.event()
+        if not ev["paused_at"]:
+            raise GameError("The clock is not paused.")
+        self.db.execute("UPDATE event SET paused_total = paused_total + ?, paused_at = NULL WHERE id = 1", (self.now() - ev["paused_at"],))
+        self.db.audit(actor, "resume")
+        self.touch()
+
+    def set_scale(self, scale, actor="admin"):
+        scale = float(scale)
+        if not 0.1 <= scale <= 120:
+            raise GameError("Time scale must be between 0.1 and 120.")
+        ev = self.event()
+        if ev["status"] == "running":  # keep the current round time when the speed changes
+            current = self.rt(ev)
+            started = self.now() - (ev["paused_total"] or 0) - current / scale
+            self.db.execute("UPDATE event SET time_scale = ?, round_started_at = ? WHERE id = 1", (scale, started))
+        else:
+            self.db.execute("UPDATE event SET time_scale = ? WHERE id = 1", (scale,))
+        self.db.audit(actor, "time_scale", str(scale))
+        self.touch()
+
+    def skip_to(self, round_seconds, actor="admin"):
+        """Jump the round clock (rehearsals and demos). The tick then performs every transition passed on the way."""
+        ev = self.event()
+        if ev["status"] != "running":
+            raise GameError("No round is running.")
+        round_seconds = max(0.0, min(float(round_seconds), float(config.ROUND_SECONDS)))
+        started = self.now() - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
+        if ev["paused_at"]:
+            started = ev["paused_at"] - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
+        self.db.execute("UPDATE event SET round_started_at = ? WHERE id = 1", (started,))
+        self.db.audit(actor, "skip_to", str(round_seconds))
+        self.tick()
+        self.touch()
+
+    def announce_chaos(self, actor="admin"):
+        ev = self.event()
+        row = self.round_row()
+        if ev["status"] != "running" or not row:
+            raise GameError("No round is running.")
+        if not row["chaos"]:
+            raise GameError("Round %d has no chaos card." % ev["round_no"])
+        if row["chaos_at"]:
+            raise GameError("The chaos card has already been announced.")
+        self.db.execute("UPDATE rounds SET chaos_at = ?, chaos_rt = ? WHERE round_no = ?", (self.now(), self.rt(ev), ev["round_no"]))
+        self.db.audit(actor, "chaos_announced", row["chaos"])
+        self.touch()
+        return row["chaos"]
+
+    def set_notice(self, text, actor="admin"):
+        self.db.execute("UPDATE event SET notice = ? WHERE id = 1", (text.strip() or None,))
+        self.db.audit(actor, "notice", text[:120])
+        self.touch()
+
+    def start_finale(self, actor="admin"):
+        self.db.execute("UPDATE event SET finale_at = ? WHERE id = 1", (self.now(),))
+        self.db.audit(actor, "finale_started")
+        self.touch()
+
+    # ------------------------------------------------------------------------------------ tick
+    def tick(self):
+        """Advance everything that is due. Idempotent: every step is guarded by a flag on the round row."""
+        ev = self.event()
+        if ev["status"] != "running" or ev["paused_at"]:
+            return False
+        number, rt = ev["round_no"], self.rt(ev)
+        row = self.round_row(number)
+        if not row:
+            return False
+        changed = False
+        with self.db.tx():
+            passed = windows_passed(rt)
+            while row["windows_released"] < passed:
+                window = row["windows_released"] + 1
+                self._release_window(number, window)
+                self.db.execute("UPDATE rounds SET windows_released = ? WHERE round_no = ?", (window, number))
+                row["windows_released"] = window
+                changed = True
+            for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND kind = 'reactor' AND status = 'released' AND settled = 0", (number,)):
+                if rt >= event["release_rt"] + config.REACTOR_COUNTDOWN:
+                    self.db.execute("UPDATE sabotage_events SET settled = 1 WHERE id = ?", (event["id"],))
+                    self.db.audit("system", "meltdown_settled", str(event["id"]))
+                    self.recompute_scores(number)
+                    changed = True
+            if rt >= config.CLUE_DRAFT_AT and not row["clues_drafted"]:
+                self._draft_clues(number)
+                self.db.execute("UPDATE rounds SET clues_drafted = 1 WHERE round_no = ?", (number,))
+                changed = True
+            if rt >= config.HARD_STOP and not row["hard_stopped"]:
+                self._hard_stop(number)
+                self.db.execute("UPDATE rounds SET hard_stopped = 1 WHERE round_no = ?", (number,))
+                changed = True
+            if rt >= config.VOTING_LOCK and not row["tallied"]:
+                self._tally(number)
+                self.db.execute("UPDATE rounds SET tallied = 1 WHERE round_no = ?", (number,))
+                changed = True
+            if rt >= config.ROUND_SECONDS and not row["finalized"]:
+                self._finalize(number)
+                changed = True
+        if changed:
+            self.touch()
+        return changed
+
+    def sign(self, event_id, sha, zone, round_no):
+        message = ("%s|%s|%s|%s" % (event_id, sha, zone, round_no)).encode("utf-8")
+        return hmac.new(self.hmac_key.encode("utf-8"), message, hashlib.sha256).hexdigest()
+
+    def _release_window(self, number, window):
+        released = []
+        for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND status = 'queued' AND window = ?", (number, window)):
+            signature = self.sign(event["id"], event["sha256"], event["zone"], number)
+            self.db.execute("UPDATE sabotage_events SET status = 'released', released_at = ?, signature = ? WHERE id = ?",
+                            (self.now(), signature, event["id"]))
+            released.append(event["id"])
+        self.db.audit("system", "window_released", str(window), {"round": number, "events": released})
+
+    def _crew_pool(self, zone):
+        return [t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active' AND role IN ('crewmate', 'detective')", (zone,))]
+
+    def heat_totals(self, number):
+        """Running heat per team, halved at the start of every round."""
+        totals = {}
+        for round_no in range(1, number + 1):
+            totals = {team: total // 2 for team, total in totals.items()}
+            for row in self.db.query("SELECT team_id, SUM(heat) AS heat FROM sabotage_events WHERE round_no = ? AND status = 'released' GROUP BY team_id", (round_no,)):
+                totals[row["team_id"]] = totals.get(row["team_id"], 0) + (row["heat"] or 0)
+        return totals
+
+    def _clue_events(self, number, zone):
+        rows = self.db.query("SELECT * FROM sabotage_events WHERE zone = ? AND status = 'released' AND (round_no = ? OR visible_from_round = ?)",
+                             (zone, number, number))
+        for row in rows:
+            row["visible_from_round"] = row["visible_from_round"] or row["round_no"]
+        return rows
+
+    def build_clue(self, number, zone, reroll=0):
+        return clue_rules.build_clue(self._clue_events(number, zone), self.heat_totals(number), self._crew_pool(zone),
+                                     number, zone, self.event()["seed"] or "seed", reroll)
+
+    def _draft_clues(self, number):
+        for zone in [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")]:
+            if self.db.one("SELECT 1 FROM clues WHERE round_no = ? AND zone = ?", (number, zone)):
+                continue
+            clue = self.build_clue(number, zone)
+            self.db.execute("INSERT INTO clues (round_no, zone, text, level, source_event_id, fields, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?)",
+                            (number, zone, clue["text"], clue["level"], clue["source_event_id"], dumps(clue), self.now()))
+        self.db.audit("system", "clues_drafted", str(number))
+
+    def _hard_stop(self, number):
+        for clue in self.db.query("SELECT * FROM clues WHERE round_no = ? AND status = 'draft'", (number,)):
+            self.db.execute("UPDATE clues SET status = 'approved', approved_at = ?, approved_by = 'auto' WHERE id = ?", (self.now(), clue["id"]))
+            self.db.audit("system", "clue_auto_approved", str(clue["id"]), {"zone": clue["zone"]})
+        self.db.audit("system", "hard_stop", str(number))
+
+    def _tally(self, number):
+        for zone in [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")]:
+            voters = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active'", (zone,))}
+            ballots = [(v["voter"], v["target"]) for v in self.db.query("SELECT voter, target FROM votes WHERE round_no = ? AND zone = ?", (number, zone))
+                       if v["voter"] in voters]
+            result = voting.tally(ballots)
+            status = "pending" if result.ejected else "none"
+            self.db.execute("INSERT OR REPLACE INTO ejections (round_no, zone, team_id, status, tally, at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (number, zone, result.ejected, status, dumps(result.as_dict()), self.now()))
+        self.db.audit("system", "votes_tallied", str(number))
+
+    def apply_ejection(self, number, zone, actor):
+        row = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone))
+        if not row or row["status"] != "pending":
+            raise GameError("There is no ejection waiting for confirmation in zone %d." % zone)
+        with self.db.tx():
+            self.db.execute("UPDATE teams SET status = 'ejected', ejected_round = ? WHERE id = ?", (number, row["team_id"]))
+            self.db.execute("UPDATE ejections SET status = 'confirmed', confirmed_by = ?, at = ? WHERE round_no = ? AND zone = ?",
+                            (actor, self.now(), number, zone))
+            self.db.audit(actor, "ejection_confirmed", row["team_id"], {"round": number, "zone": zone})
+        self.recompute_scores(number)
+        self.touch()
+
+    def _finalize(self, number):
+        for row in self.db.query("SELECT * FROM ejections WHERE round_no = ? AND status = 'pending'", (number,)):
+            self.apply_ejection(number, row["zone"], "auto")
+        self.db.execute("UPDATE rounds SET ended_at = ?, finalized = 1 WHERE round_no = ?", (self.now(), number))
+        self.db.execute("UPDATE event SET status = ? WHERE id = 1", ("finished" if number >= self.pack.last_round() else "break",))
+        self.recompute_scores(number)
+        self.db.audit("system", "round_finalized", str(number))
+
+    # ------------------------------------------------------------------------------------ scoring
+    def _finals(self, round_no):
+        """The latest on-time scored submission per team (a judge may accept a late one)."""
+        finals = {}
+        for row in self.db.query("SELECT * FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,)):
+            row["result"] = loads(row["result"], {})
+            finals[row["team_id"]] = row
+        return finals
+
+    def _fixers(self, event, round_no):
+        detect = loads(event["detect"], [])
+        order = []
+        if not detect:
+            return order
+        crew = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE role IN ('crewmate', 'detective') AND zone = ?", (event["zone"],))}
+        for row in self.db.query("SELECT team_id, result, received_at FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,)):
+            if row["team_id"] in order or row["team_id"] not in crew or row["received_at"] < (event["released_at"] or 0):
+                continue
+            passed = set(loads(row["result"], {}).get("passed", []))
+            if all(test in passed for test in detect):
+                order.append(row["team_id"])
+        return order
+
+    def recompute_scores(self, round_no):
+        """Rewrite the round's automatic ledger entries from facts. Manual entries (hints, smears, adjustments) are untouched."""
+        info = self.pack.round(round_no)
+        row = self.round_row(round_no)
+        if not info or not row:
+            return
+        ev = self.event()
+        finals = self._finals(round_no)
+        overrides = self.db.query("SELECT * FROM overrides WHERE round_no = ?", (round_no,))
+        facts = {}
+        for team in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL"):
+            final = finals.get(team["id"])
+            passed = visible = lint = None
+            if final:
+                passed = set(final["result"].get("passed", []))
+                visible = bool(final["result"].get("visible_green"))
+                lint = bool(final["result"].get("lint_clean"))
+                for item in overrides:
+                    if item["team_id"] in (None, team["id"]):
+                        (passed.add if item["forced"] else passed.discard)(item["test_id"])
+            ejected = team["ejected_round"]
+            facts[team["id"]] = scoring.TeamFacts(
+                id=team["id"], zone=team["zone"], role=team["role"],
+                ghost=team["status"] == "ejected" and ejected is not None and ejected < round_no,
+                ejected_now=ejected == round_no,
+                passed=frozenset(passed) if passed is not None else None,
+                visible_green=bool(visible), lint_clean=bool(lint))
+        organic = [scoring.OrganicBug(b["id"], b["severity"], tuple(b["detect"])) for b in info["organic"]]
+        sabotages, reactors = [], []
+        rt_now = self.rt(ev) if ev["round_no"] == round_no else config.ROUND_SECONDS
+        for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND status = 'released' AND kind != 'red_herring'", (round_no,)):
+            sabotages.append(scoring.SabotageFacts(
+                id=str(event["id"]), team=event["team_id"], zone=event["zone"], kind=event["kind"], tier=event["tier"] or "minor",
+                detect=tuple(loads(event["detect"], [])), module=event["module"] or "", window=event["window"] or 0,
+                fixers=self._fixers(event, round_no), points_scale=event["points_scale"] or 1.0))
+            if event["kind"] == "reactor":
+                limit = event["release_rt"] + config.REACTOR_COUNTDOWN
+                passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit))]
+                reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, meltdown_over=bool(event["settled"]) or rt_now >= limit))
+        votes = [scoring.VoteFacts(v["voter"], v["target"], v["module"] or "", v["window"] or 0)
+                 for v in self.db.query("SELECT * FROM votes WHERE round_no = ?", (round_no,))]
+        double = row["double_test"] if row["chaos_at"] else None
+        entries = scoring.score_round(round_no, facts, organic, sabotages, reactors, votes, double)
+        with self.db.tx():
+            self.db.execute("DELETE FROM scores WHERE round_no = ? AND auto = 1", (round_no,))
+            stamp = self.now()
+            for team_id, category, points, ref in entries:
+                self.db.execute("INSERT INTO scores (team_id, round_no, category, points, ref, auto, at) VALUES (?, ?, ?, ?, ?, 1, ?)",
+                                (team_id, round_no, category, points, ref, stamp))
+
+    def add_points(self, team_id, category, points, note, by, round_no=None):
+        round_no = round_no if round_no is not None else self.event()["round_no"]
+        self.db.execute("INSERT INTO scores (team_id, round_no, category, points, ref, auto, note, by, at) VALUES (?, ?, ?, ?, NULL, 0, ?, ?, ?)",
+                        (team_id, round_no, category, points, note, by, self.now()))
+
+    def total(self, team_id):
+        return round(self.db.scalar("SELECT SUM(points) FROM scores WHERE team_id = ?", (team_id,), default=0.0), 2)
+
+    # ------------------------------------------------------------------------------------ submissions
+    def enqueue_scoring(self, submission_id):
+        if self.inline_scoring:
+            self._run_scoring(submission_id)
+        else:
+            self.pool.submit(self._run_scoring, submission_id)
+
+    def recover_queue(self):
+        for row in self.db.query("SELECT id FROM submissions WHERE status IN ('queued', 'running')"):
+            self.db.execute("UPDATE submissions SET status = 'queued' WHERE id = ?", (row["id"],))
+            self.enqueue_scoring(row["id"])
+
+    def _run_scoring(self, submission_id):
+        row = self.db.one("SELECT * FROM submissions WHERE id = ?", (submission_id,))
+        if not row or row["status"] not in ("queued", "running"):
+            return
+        self.db.execute("UPDATE submissions SET status = 'running' WHERE id = ?", (submission_id,))
+        started = time.time()
+        try:
+            result = self.scorer(row["round_no"], Path(row["path"]).read_bytes())
+            outcome = ("scored", dumps(result), None)
+        except Exception as error:  # a scoring crash must never take the server down
+            outcome = ("error", None, "%s: %s" % (type(error).__name__, error))
+        with self.db.tx():
+            self.db.execute("UPDATE submissions SET status = ?, result = ?, error = ?, scored_at = ?, duration = ?, runner = ? WHERE id = ?",
+                            (outcome[0], outcome[1], outcome[2], self.now(), round(time.time() - started, 2), self.runner_name, submission_id))
+            self.db.audit("system", "submission_" + outcome[0], row["team_id"], {"id": submission_id, "round": row["round_no"], "error": outcome[2]})
+            if outcome[0] == "scored":
+                self.recompute_scores(row["round_no"])
+        self.touch()
+
+    def queue_stats(self):
+        rows = self.db.query("SELECT status, COUNT(*) AS n FROM submissions GROUP BY status")
+        return {r["status"]: r["n"] for r in rows}
+
+    def backup_to(self, *directories):
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.now()))
+        try:
+            for directory in directories:
+                directory = Path(directory)
+                directory.mkdir(parents=True, exist_ok=True)
+                self.db.backup(directory / "event-latest.sqlite")
+            self.backup_status = {"last": self.now(), "error": None, "stamp": stamp}
+        except Exception as error:
+            self.backup_status = {"last": self.backup_status.get("last"), "error": str(error)}
+        return self.backup_status
+
+    def snapshot(self, name):
+        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "event"
+        self.db.backup(self.data_dir / "snapshots" / (safe + ".sqlite"))
+        self.db.audit("admin", "snapshot", safe)
+        return safe
+
+    def restore_snapshot(self, name):
+        """Put the database back to a saved snapshot (e.g. after the dry round) without restarting."""
+        import sqlite3
+        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_")
+        path = self.data_dir / "snapshots" / (safe + ".sqlite")
+        if not path.exists():
+            raise GameError("No snapshot called %r." % name, 404)
+        source = sqlite3.connect(str(path))
+        try:
+            with self.db.lock:
+                source.backup(self.db.conn)
+        finally:
+            source.close()
+        self.db.audit("admin", "snapshot_restored", safe)
+        self.touch()

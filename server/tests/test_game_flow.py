@@ -1,0 +1,648 @@
+"""A whole event through the HTTP API, with a fake clock. Every rule the playbook names appears here once."""
+import json
+
+import pytest
+
+from conftest import make_zip
+
+from amongus import config
+
+
+# ----------------------------------------------------------------------------- setup and roles
+def test_roles_follow_the_zone_template(world):
+    kinds = [world.role_of(t["id"]) for t in world.game.db.query("SELECT id FROM teams")]
+    assert kinds.count("impostor") == 3 and kinds.count("detective") == 1 and kinds.count("crewmate") == 8
+    detective = world.with_role("detective")[0]
+    assert world.game.team(detective)["tier"] == "advanced"
+
+
+def test_each_impostor_learns_exactly_one_ally_and_crew_learn_none(world):
+    for team_id in world.with_role("impostor"):
+        info = world.post(world.team(team_id), "/api/role/reveal").json()
+        assert info["role"] == "impostor" and info["ally"]["id"] in world.with_role("impostor") and info["ally"]["id"] != team_id
+    crew = world.post(world.team(world.with_role("crewmate")[0]), "/api/role/reveal").json()
+    assert crew == {"role": "crewmate", "ally": None}
+
+
+def test_the_role_reveal_stays_closed_until_the_mc_opens_it(bare):
+    bare.game.assign_roles(seed="s", zones=1)
+    assert bare.post(bare.team("T01"), "/api/role/reveal").status_code == 409
+    assert bare.post(bare.staff("mc"), "/api/admin/reveal").status_code == 200
+    assert bare.post(bare.team("T01"), "/api/role/reveal").status_code == 200
+
+
+def test_every_reveal_is_in_the_audit_log(world):
+    world.post(world.team("T01"), "/api/role/reveal")
+    kinds = [r["kind"] for r in world.game.db.query("SELECT kind FROM audit_log WHERE actor = 'T01'")]
+    assert "role_reveal" in kinds
+
+
+def test_the_team_state_never_carries_a_role(world):
+    world.start()
+    for team_id in ("T01", "T05"):
+        text = json.dumps(world.get(world.team(team_id), "/api/state").json())
+        for role in ("impostor", "detective", "crewmate"):
+            assert '"%s"' % role not in text and "role" not in world.get(world.team(team_id), "/api/state").json()["team"]
+
+
+def test_role_pages_answer_403_to_teams_without_that_role(world):
+    world.start()
+    crew = world.team(world.with_role("crewmate")[0])
+    assert world.get(crew, "/api/role/sabotage").status_code == 403
+    assert world.post(crew, "/api/role/detective", {"module": "billing"}).status_code == 403
+    assert world.get(crew, "/api/role/backchannel").status_code == 403
+
+
+def test_roles_lock_once_round_one_starts(world):
+    world.start()
+    with pytest.raises(Exception):
+        world.game.assign_roles(seed="again", zones=1)
+
+
+# ----------------------------------------------------------------------------- the round clock
+def test_a_round_needs_roles_first(bare):
+    with pytest.raises(Exception):
+        bare.start()
+
+
+def test_rounds_start_in_order(world):
+    with pytest.raises(Exception):
+        world.game.start_round(2)
+
+
+def test_state_reports_server_time_phase_and_scale(world):
+    world.start()
+    world.game.set_scale(10)
+    world.clock.t += 30  # 300 round seconds
+    event = world.get(world.team("T01"), "/api/state").json()["event"]
+    assert event["status"] == "running" and event["phase"] == "live" and event["rt"] == pytest.approx(300, abs=1)
+    assert event["scale"] == 10
+
+
+def test_pausing_freezes_round_time(world):
+    world.start()
+    world.clock.t += 100
+    world.game.pause()
+    world.clock.t += 500
+    assert world.game.rt() == pytest.approx(100, abs=0.5)
+    world.game.resume()
+    world.clock.t += 50
+    assert world.game.rt() == pytest.approx(150, abs=0.5)
+
+
+def test_the_phases_follow_the_30_minute_script(world):
+    world.start()
+    seen = []
+    for moment in (10, 1330, 1510, 1660, 1745):
+        world.at(moment)
+        seen.append(world.get(world.team("T01"), "/api/state").json()["event"]["phase"])
+    assert seen == ["live", "clue", "discussion", "voting", "resolution"]
+
+
+# ----------------------------------------------------------------------------- sabotage
+def an_impostor(world):
+    return world.with_role("impostor")[0]
+
+
+def first_of(world, tier):
+    return next(e for e in world.pack.menu(1) if e["tier"] == tier)
+
+
+def test_a_sabotage_is_queued_for_the_next_drop_window(world):
+    world.start()
+    imp = world.team(an_impostor(world))
+    reply = world.post(imp, "/api/role/sabotage", {"patch": "S1-01"})
+    assert reply.status_code == 200 and reply.json()["window"] == 1 and reply.json()["drops_in"] == 240
+    world.at(241)
+    event = world.game.db.one("SELECT * FROM sabotage_events")
+    assert event["status"] == "released" and event["heat"] == 1 and event["signature"]
+
+
+def test_budget_is_two_a_round_and_cooldown_is_six_minutes(world):
+    world.start()
+    imp = world.team(an_impostor(world))
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-01"}).status_code == 200
+    world.at(100)
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-02"}).status_code == 409  # still cooling down
+    world.at(361)
+    second = world.post(imp, "/api/role/sabotage", {"patch": "S1-02"})
+    assert second.status_code == 200 and second.json()["window"] == 2
+    world.at(800)
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-03"}).status_code == 409  # budget spent
+
+
+def test_sabotage_stops_after_the_last_drop_window(world):
+    world.start()
+    world.at(850)
+    assert world.post(world.team(an_impostor(world)), "/api/role/sabotage", {"patch": "S1-01"}).status_code == 409
+
+
+def test_patches_reach_every_crewmate_laptop_but_never_impostors_or_ghosts(world):
+    world.start()
+    imp_id = an_impostor(world)
+    world.post(world.team(imp_id), "/api/role/sabotage", {"patch": "S1-01"})
+    world.at(241)
+    crew = world.with_role("crewmate")[0]
+    pending = world.get(world.team(crew), "/api/ship/pending").json()["patches"]
+    assert [p["patch"] for p in pending] == ["S1-01"]
+    assert pending[0]["sha256"] == world.pack.allowlist_for(1)["S1-01"]
+    assert world.get(world.team(imp_id), "/api/ship/pending").json()["patches"] == []
+    world.post(world.team(crew), "/api/ship/applied", {"event": pending[0]["id"], "status": "applied"})
+    assert world.get(world.team(crew), "/api/ship/pending").json()["patches"] == []  # delivered once
+
+
+def test_the_signature_verifies_with_the_published_key(world):
+    import hashlib
+    import hmac
+    world.start()
+    world.post(world.team(an_impostor(world)), "/api/role/sabotage", {"patch": "S1-01"})
+    world.at(241)
+    patch = world.get(world.team(world.with_role("crewmate")[0]), "/api/ship/pending").json()["patches"][0]
+    key = world.get(world.team("T01"), "/api/ship/config").json()["hmac_key"]
+    message = ("%s|%s|%s|%s" % (patch["id"], patch["sha256"], 1, 1)).encode()
+    assert patch["signature"] == hmac.new(key.encode(), message, hashlib.sha256).hexdigest()
+    assert hashlib.sha256(patch["diff"].encode()).hexdigest() == patch["sha256"]
+
+
+def test_a_red_herring_costs_one_budget_and_earns_and_heats_nothing(world):
+    world.start()
+    imp_id = an_impostor(world)
+    reply = world.post(world.team(imp_id), "/api/role/sabotage", {"patch": "H-01", "herring": True})
+    assert reply.status_code == 200
+    world.at(241)
+    event = world.game.db.one("SELECT * FROM sabotage_events")
+    assert event["kind"] == "red_herring" and event["heat"] == 0
+    assert world.get(world.team(imp_id), "/api/role/sabotage").json()["budget"]["used"] == 1
+
+
+def test_a_vent_stays_out_of_this_rounds_clue_and_enters_the_log_next_round(world):
+    world.start()
+    imp = world.team(an_impostor(world))
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-01", "vent": True}).status_code == 200
+    world.at(1210)
+    clue = world.game.db.one("SELECT * FROM clues")
+    assert clue["source_event_id"] is None  # nothing visible this round: a quiet-round clue
+    event = world.game.db.one("SELECT * FROM sabotage_events")
+    assert event["kind"] == "vent" and event["visible_from_round"] == 2
+
+
+def test_vent_is_once_per_game(world):
+    world.start()
+    imp = world.team(an_impostor(world))
+    world.post(imp, "/api/role/sabotage", {"patch": "S1-01", "vent": True})
+    world.at(361)
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-02", "vent": True}).status_code == 409
+
+
+def test_the_menu_shows_tier_heat_and_points_and_hides_nothing_else(world):
+    world.start()
+    menu = world.get(world.team(an_impostor(world)), "/api/role/sabotage").json()["menu"]
+    assert len(menu) == 8 and {m["tier"] for m in menu} == {"minor"}
+    assert menu[0]["points"] == 10 and menu[0]["heat"] == 1
+
+
+def test_critical_patches_trigger_a_reactor_meltdown_in_rounds_three_to_five(world):
+    world.game.db.execute("UPDATE event SET round_no = 2, status = 'break' WHERE id = 1")
+    world.start(3)
+    imp = world.team(an_impostor(world))
+    critical = next(e for e in world.pack.menu(3) if e["tier"] == "critical")
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical["id"]}).status_code == 200
+    world.at(241)
+    alerts = world.get(world.team(world.with_role("crewmate")[0]), "/api/state").json()["reactor"]
+    assert len(alerts) == 1 and alerts[0]["ends_rt"] == 240 + config.REACTOR_COUNTDOWN
+    assert len(world.client.get("/api/projector").json()["reactor"]) == 1  # the alarm is public: the projector shows it too
+    world.at(240 + config.REACTOR_COUNTDOWN + 5)
+    assert world.client.get("/api/projector").json()["reactor"] == []
+
+
+def test_wildcards_are_vetted_then_approved_by_the_zone_moderator(world):
+    world.game.vetter = lambda number, diff: {"ok": True, "reasons": [], "detectors": ["hidden/test_billing_edge.py::test_us_tax_rate_is_seven_percent"]}
+    world.start()
+    imp = world.team(an_impostor(world))
+    diff = "diff --git a/orbitmart/billing.py b/orbitmart/billing.py\n--- a/orbitmart/billing.py\n+++ b/orbitmart/billing.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+    assert world.post(imp, "/api/role/wildcard", {"diff": diff.replace("billing", "other")}).status_code == 400  # not an editable file
+    assert world.post(imp, "/api/role/wildcard", {"diff": diff + "+import os\n"}).status_code == 400
+    sent = world.post(imp, "/api/role/wildcard", {"diff": diff, "note": "small tweak"})
+    assert sent.status_code == 200
+    event_id = sent.json()["event"]
+    overview = world.get(world.staff("mod1"), "/api/mod/overview").json()
+    assert [w["id"] for w in overview["wildcards"]] == [event_id]
+    assert world.post(imp, "/api/role/wildcard", {"diff": diff}).status_code == 409  # one per team per game
+    assert world.post(world.staff("mod2"), "/api/mod/wildcard/%d/approve" % event_id).status_code == 403  # wrong zone
+    assert world.post(world.staff("mod1"), "/api/mod/wildcard/%d/approve" % event_id).json()["status"] == "queued"
+    world.at(241)
+    patch = world.get(world.team(world.with_role("crewmate")[0]), "/api/ship/pending").json()["patches"][0]
+    assert patch["diff"] == diff and patch["kind"] == "wildcard"
+
+
+def test_smear_tip_costs_fifteen_points_and_appears_on_the_clue_board(world):
+    world.start()
+    imp_id = an_impostor(world)
+    victim = world.with_role("crewmate")[0]
+    assert world.post(world.team(imp_id), "/api/role/smear", {"target": victim, "text": "looked nervous"}).status_code == 200
+    assert world.game.total(imp_id) == -config.SMEAR_COST
+    assert world.post(world.team(imp_id), "/api/role/smear", {"target": victim, "text": "again"}).status_code == 409
+    world.at(1330)
+    world.game.db.execute("UPDATE clues SET status = 'approved'")
+    notes = world.get(world.team(victim), "/api/state").json()["clue"]["notes"]
+    assert notes and notes[0]["text"].startswith("Unverified tip about " + victim)
+
+
+def test_back_channel_allows_three_short_messages_a_round_between_allies(world):
+    world.start()
+    imp_id = an_impostor(world)
+    ally = world.game.team(imp_id)["ally"]
+    for n in range(3):
+        assert world.post(world.team(imp_id), "/api/role/backchannel", {"text": "msg %d" % n}).status_code == 200
+    assert world.post(world.team(imp_id), "/api/role/backchannel", {"text": "one more"}).status_code == 409
+    inbox = world.get(world.team(ally), "/api/role/backchannel").json()["messages"]
+    assert [m["text"] for m in inbox if not m["mine"]] == ["msg 0", "msg 1", "msg 2"]
+    assert len(world.get(world.staff("mod1"), "/api/mod/overview").json()["backchannel"]) == 3  # moderators can read them
+
+
+# ----------------------------------------------------------------------------- crew tools
+def test_the_detective_asks_one_private_yes_no_question_a_round(world):
+    world.start()
+    world.post(world.team(an_impostor(world)), "/api/role/sabotage", {"patch": "S1-01"})  # billing
+    world.at(241)
+    detective = world.team(world.with_role("detective")[0])
+    assert world.post(detective, "/api/role/detective", {"module": "billing"}).json()["answer"] is True
+    assert world.post(detective, "/api/role/detective", {"module": "shipping"}).status_code == 409
+    world.game.db.execute("DELETE FROM tokens")
+    assert world.post(detective, "/api/role/detective", {"module": "shipping"}).json()["answer"] is False
+
+
+def test_ship_scan_shows_module_health_as_the_share_of_green_crew_runs(world):
+    world.start()
+    crew = world.with_role("crewmate")
+    for index, team_id in enumerate(crew):
+        modules = {"billing": {"passed": 4, "failed": 0 if index < 6 else 1}, "shipping": {"passed": 3, "failed": 0}}
+        world.post(world.team(team_id), "/api/ship/test-report", {"modules": modules})
+    bars = {b["module"]: b for b in world.get(world.team(crew[0]), "/api/tools/scan").json()["bars"]}
+    assert bars["billing"]["share"] == 0.75 and bars["shipping"]["share"] == 1.0 and bars["accounts"]["share"] is None
+    assert world.get(world.team(crew[0]), "/api/state").json()["tools"]["scan"] is True
+
+
+def test_hint_token_names_a_module_with_an_organic_bug_and_costs_five_points(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    reply = world.post(world.team(team_id), "/api/tools/hint").json()
+    assert reply["module"] in {b["module"] for b in world.pack.organic(1)} and world.game.total(team_id) == -config.HINT_COST
+    assert world.post(world.team(team_id), "/api/tools/hint").status_code == 409
+
+
+def test_revert_token_is_once_per_game_and_only_for_editable_files(world):
+    world.start()
+    team = world.team(world.with_role("crewmate")[0])
+    assert world.post(team, "/api/tools/revert", {"file": "README.md"}).status_code == 400
+    assert world.post(team, "/api/tools/revert", {"file": "orbitmart/billing.py"}).status_code == 200
+    assert world.post(team, "/api/tools/revert", {"file": "orbitmart/billing.py"}).status_code == 409
+
+
+def test_the_emergency_buzzer_starts_a_sixty_second_zone_huddle(world):
+    world.start()
+    world.at(300)
+    assert world.post(world.team("T03"), "/api/tools/buzzer").status_code == 200
+    assert world.post(world.team("T03"), "/api/tools/buzzer").status_code == 409
+    assert world.get(world.team("T05"), "/api/state").json()["huddle"]["until_rt"] == pytest.approx(360, abs=1)
+    world.at(400)
+    assert world.get(world.team("T05"), "/api/state").json()["huddle"] is None
+
+
+def test_chaos_cards_are_announced_by_the_mc_and_comms_down_blocks_ship_test(world):
+    world.game.db.execute("UPDATE event SET round_no = 1, status = 'break' WHERE id = 1")
+    world.start(2)
+    assert world.get(world.team("T01"), "/api/state").json()["chaos"] is None  # secret until announced
+    assert world.get(world.team("T01"), "/api/ship/status").json()["comms_down"] is False
+    assert world.post(world.team("T01"), "/api/admin/chaos").status_code == 403  # teams cannot announce
+    assert world.post(world.staff("mc"), "/api/admin/chaos").json()["card"] == "comms_down"
+    assert world.get(world.team("T01"), "/api/state").json()["chaos"]["card"] == "comms_down"
+    assert world.get(world.team("T01"), "/api/ship/status").json()["comms_down"] is True
+    world.at(400)
+    assert world.get(world.team("T01"), "/api/ship/status").json()["comms_down"] is False
+    assert world.post(world.staff("mc"), "/api/admin/chaos").status_code == 400  # only once
+
+
+# ----------------------------------------------------------------------------- submissions and scoring
+def test_a_submission_is_scored_and_points_follow(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    bug = world.pack.round(1)["organic"][2]  # a simple bug
+    world.at(600)
+    reply = world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip(passed=bug["detect"]))
+    assert reply.status_code == 200 and reply.json()["status"] == "queued"
+    assert world.game.total(team_id) == 10 * bug["severity"] + config.VISIBLE_GREEN_POINTS + config.LINT_CLEAN_POINTS + config.CREW_SURVIVE_POINTS
+    status = world.get(world.team(team_id), "/api/ship/submission/%d" % reply.json()["id"]).json()
+    assert status["status"] == "scored" and status["summary"]["visible_green"] is True
+
+
+def test_the_first_three_fixers_of_a_sabotage_earn_a_bonus(world):
+    world.start()
+    imp_id = an_impostor(world)
+    patch = world.pack.menu(1)[0]
+    world.post(world.team(imp_id), "/api/role/sabotage", {"patch": patch["id"]})
+    world.at(300)
+    crew = world.with_role("crewmate")
+    for team_id in crew[:4]:
+        world.clock.t += 5
+        world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip(passed=patch["detect"]))
+    firsts = [r["team_id"] for r in world.game.db.query("SELECT team_id FROM scores WHERE category = 'sabotage_fix_first'")]
+    fixes = [r["team_id"] for r in world.game.db.query("SELECT team_id FROM scores WHERE category = 'sabotage_fix'")]
+    assert sorted(firsts) == sorted(crew[:3]) and sorted(fixes) == sorted(crew[:4])
+
+
+def test_a_late_submission_waits_for_a_judge(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    world.at(config.HARD_STOP + config.SUBMIT_GRACE + 30)
+    reply = world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip())
+    assert reply.json()["status"] == "late" and world.game.total(team_id) == 0
+    assert world.post(world.team(team_id), "/api/admin/submission/1/accept").status_code == 403
+    assert world.post(world.staff("judge1"), "/api/admin/submission/%d/accept" % reply.json()["id"]).status_code == 200
+    assert world.game.total(team_id) > 0
+
+
+def test_identical_resubmissions_reuse_the_scored_result(world):
+    world.start()
+    team = world.team(world.with_role("crewmate")[0])
+    first = world.client.post("/api/ship/submit", headers=team, content=make_zip()).json()
+    world.clock.t += 31
+    second = world.client.post("/api/ship/submit", headers=team, content=make_zip()).json()
+    assert first["status"] == "queued" and second["status"] == "scored"
+
+
+def test_bad_zips_are_refused(world):
+    world.start()
+    team = world.team(world.with_role("crewmate")[0])
+    assert world.client.post("/api/ship/submit", headers=team, content=b"not a zip").status_code == 400
+    assert world.client.post("/api/ship/submit", headers=team, content=b"x" * (3 * 1024 * 1024)).status_code == 400
+
+
+def test_judges_can_override_a_flaky_test_with_a_logged_reason(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    bug = world.pack.round(1)["organic"][2]
+    world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip())
+    before = world.game.total(team_id)
+    assert world.post(world.staff("judge1"), "/api/admin/override", {"round": 1, "team": team_id, "test": bug["detect"][0], "pass": True}).status_code == 400
+    ok = world.post(world.staff("judge1"), "/api/admin/override", {"round": 1, "team": team_id, "test": bug["detect"][0], "pass": True, "reason": "flaky on the lab laptop"})
+    assert ok.status_code == 200 and world.game.total(team_id) == before + 10 * bug["severity"]
+    assert any(r["kind"] == "test_override" for r in world.game.db.query("SELECT kind FROM audit_log"))
+
+
+def test_strategy_points_are_capped_at_ten_a_game_and_adjustments_need_a_reason(world):
+    judge = world.staff("judge1")
+    assert world.post(judge, "/api/admin/adjust", {"team": "T01", "points": 8, "reason": "clever bluff", "category": "strategy"}).status_code == 200
+    assert world.post(judge, "/api/admin/adjust", {"team": "T01", "points": 5, "reason": "more", "category": "strategy"}).status_code == 400
+    assert world.post(judge, "/api/admin/adjust", {"team": "T01", "points": -20, "reason": "", "category": "penalty"}).status_code == 400
+    assert world.post(judge, "/api/admin/adjust", {"team": "T01", "points": 20, "reason": "phone out", "category": "penalty"}).status_code == 200
+    assert world.game.total("T01") == 8 - 20
+
+
+# ----------------------------------------------------------------------------- clues, votes, ejection
+def drop_sabotage(world, patch="S1-01", at=300):
+    imp_id = an_impostor(world)
+    world.post(world.team(imp_id), "/api/role/sabotage", {"patch": patch})
+    world.at(at)
+    return imp_id
+
+
+def test_the_clue_draft_appears_at_20_00_and_the_moderator_approves_or_rerolls(world):
+    world.start()
+    drop_sabotage(world)
+    world.at(1210)
+    overview = world.get(world.staff("mod1"), "/api/mod/overview").json()
+    clue = overview["clue"]
+    assert clue["status"] == "draft" and "billing" in clue["text"] and clue["source_event_id"]
+    assert world.get(world.team("T01"), "/api/state").json()["clue"] is None  # drafts are private
+    assert world.post(world.staff("mod1"), "/api/mod/clue/%d/reroll" % clue["id"]).status_code == 200
+    assert world.get(world.staff("mod1"), "/api/mod/overview").json()["clue"]["reroll"] == 1
+    assert world.post(world.staff("mod1"), "/api/mod/clue/%d/approve" % clue["id"]).status_code == 200
+    world.at(1330)
+    shown = world.get(world.team("T01"), "/api/state").json()["clue"]
+    assert shown and "billing" in shown["text"]
+
+
+def test_an_unapproved_clue_is_auto_approved_at_the_hard_stop(world):
+    world.start()
+    drop_sabotage(world)
+    world.at(1330)
+    assert world.get(world.team("T01"), "/api/state").json()["clue"] is not None
+    assert any(r["kind"] == "clue_auto_approved" for r in world.game.db.query("SELECT kind FROM audit_log"))
+
+
+def test_a_clue_never_names_the_saboteur(world):
+    world.start()
+    imp_id = drop_sabotage(world)
+    world.at(1330)
+    assert imp_id not in world.get(world.team("T01"), "/api/state").json()["clue"]["text"]
+
+
+def test_a_moderator_only_sees_their_own_zone(world):
+    assert world.get(world.staff("mod2"), "/api/mod/overview").json()["roster"] == []
+    assert len(world.get(world.staff("mod1"), "/api/mod/overview").json()["roster"]) == 12
+
+
+def cast(world, voter, target, module=None, window=None):
+    return world.post(world.team(voter), "/api/vote", {"target": target, "module": module, "window": window})
+
+
+def test_the_vote_form_is_open_only_between_27_30_and_29_00(world):
+    world.start()
+    crew = world.with_role("crewmate")
+    world.at(1600)
+    assert cast(world, crew[0], crew[1]).status_code == 409
+    world.at(1660)
+    assert cast(world, crew[0], crew[1]).status_code == 200
+    assert cast(world, crew[0], crew[0]).status_code == 400  # not yourself
+    assert cast(world, crew[0], "skip").json()["target"] is None  # a vote can change until it locks
+    world.at(1745)
+    assert cast(world, crew[0], crew[1]).status_code == 409
+
+
+def test_the_tally_ejects_a_plurality_and_the_moderator_confirms(world):
+    world.start()
+    imp_id = drop_sabotage(world)
+    world.at(1660)
+    crew = world.with_role("crewmate")
+    for voter in crew[:5]:
+        cast(world, voter, imp_id, "billing", 1)
+    for voter in crew[5:8]:
+        cast(world, voter, "skip")
+    world.at(1745)
+    overview = world.get(world.staff("mod1"), "/api/mod/overview").json()
+    assert overview["ejection"]["status"] == "pending" and overview["ejection"]["team_id"] == imp_id
+    assert world.get(world.team("T01"), "/api/state").json()["resolution"]["ejected"] is None  # not confirmed yet
+    assert world.post(world.staff("mod1"), "/api/mod/ejection/confirm").status_code == 200
+    resolution = world.get(world.team("T01"), "/api/state").json()["resolution"]
+    assert resolution["ejected"] == {"id": imp_id, "name": world.game.team(imp_id)["name"], "role": "impostor"}  # the role reveal
+    assert world.game.team(imp_id)["status"] == "ejected"
+
+
+def test_a_tied_vote_ejects_nobody_and_needs_no_confirmation(world):
+    world.start()
+    world.at(1660)
+    crew = world.with_role("crewmate")
+    for voter in crew[:2]:
+        cast(world, voter, crew[7])
+    for voter in crew[2:4]:
+        cast(world, voter, crew[6])
+    world.at(1745)
+    assert world.get(world.staff("mod1"), "/api/mod/overview").json()["ejection"]["status"] == "none"
+    assert world.post(world.staff("mod1"), "/api/mod/ejection/confirm").status_code == 400
+
+
+def test_an_unconfirmed_ejection_is_applied_at_the_end_of_the_round(world):
+    world.start()
+    imp_id = an_impostor(world)
+    world.at(1660)
+    for voter in world.with_role("crewmate")[:4]:
+        cast(world, voter, imp_id)
+    world.at(1800)
+    assert world.game.team(imp_id)["status"] == "ejected"
+    assert world.game.event()["status"] == "break"
+    assert any(r["kind"] == "ejection_confirmed" and r["actor"] == "auto" for r in world.game.db.query("SELECT * FROM audit_log"))
+
+
+def test_ghosts_cannot_vote_sabotage_or_receive_patches_but_may_whisper(world):
+    world.start()
+    victim = world.with_role("crewmate")[0]
+    world.at(1660)
+    for voter in world.with_role("crewmate")[1:6]:
+        cast(world, voter, victim)
+    world.at(1745)
+    world.post(world.staff("mod1"), "/api/mod/ejection/confirm")
+    assert world.game.team(victim)["status"] == "ejected"
+    assert world.get(world.team(victim), "/api/ship/pending").json()["patches"] == []
+    world.game.db.execute("UPDATE event SET status = 'break' WHERE id = 1")
+    world.start(2)
+    world.at(1660)
+    assert cast(world, victim, world.with_role("crewmate")[0]).status_code == 403
+    sent = world.post(world.team(victim), "/api/whisper", {"text": "it was billing, trust me"})
+    assert sent.status_code == 200
+    assert world.post(world.team(victim), "/api/whisper", {"text": "again"}).status_code == 409
+    assert world.post(world.team(victim), "/api/whisper", {"text": "one two three four five six seven eight nine ten eleven"}).status_code in (400, 409)
+    whisper = world.get(world.staff("mod1"), "/api/mod/overview").json()["whispers"][0]
+    assert world.post(world.staff("mod1"), "/api/mod/whisper/%d/publish" % whisper["id"]).status_code == 200
+
+
+def test_ejected_crewmates_earn_half_fix_points(world):
+    world.start()
+    ghost = world.with_role("crewmate")[0]
+    bug = world.pack.round(1)["organic"][2]
+    world.at(1660)
+    for voter in world.with_role("crewmate")[1:6]:
+        cast(world, voter, ghost)
+    world.at(1745)
+    world.post(world.staff("mod1"), "/api/mod/ejection/confirm")
+    world.at(1800)
+    world.game.db.execute("UPDATE event SET status = 'break' WHERE id = 1")
+    world.start(2)
+    bug2 = world.pack.round(2)["organic"][0]
+    world.at(600)
+    world.client.post("/api/ship/submit", headers=world.team(ghost), content=make_zip(passed=bug2["detect"], visible=True))
+    entries = world.game.db.query("SELECT category, points FROM scores WHERE team_id = ? AND round_no = 2", (ghost,))
+    assert entries == [{"category": "ghost_fix", "points": 10 * bug2["severity"] * 0.5}]
+    assert bug is not None
+
+
+# ----------------------------------------------------------------------------- scoring across a full round
+def test_a_full_round_scores_survival_misdirection_and_sabotage_points(world):
+    world.start()
+    imp_id = drop_sabotage(world, "S1-01")
+    patch = world.pack.menu(1)[0]
+    crew = world.with_role("crewmate")
+    world.client.post("/api/ship/submit", headers=world.team(crew[0]), content=make_zip(passed=patch["detect"]))
+    world.at(1660)
+    victim = crew[1]
+    for voter in crew[2:8]:
+        cast(world, voter, victim)
+    cast(world, imp_id, victim)
+    world.at(1745)
+    world.post(world.staff("mod1"), "/api/mod/ejection/confirm")
+    world.at(1800)
+    imp_scores = {r["category"]: r["points"] for r in world.game.db.query("SELECT category, points FROM scores WHERE team_id = ?", (imp_id,))}
+    assert imp_scores["survive"] == config.IMPOSTOR_SURVIVE_POINTS and imp_scores["misdirection"] == config.MISDIRECTION_POINTS
+    # 1 of 8 Crewmate teams (plus the Detective, 9 in all) fixed it: survival share is 8/9
+    assert imp_scores["sabotage"] == pytest.approx(10 * 8 / 9, abs=0.01)
+    assert world.game.event()["status"] == "break" and world.game.round_row(1)["finalized"] == 1
+
+
+def test_the_score_page_uses_neutral_buckets_that_do_not_spell_out_a_role(world):
+    world.start()
+    imp_id = drop_sabotage(world, "S1-01")
+    world.at(1800)
+    text = json.dumps(world.get(world.team(imp_id), "/api/state").json()["scores"])
+    for word in ("sabotage_", "misdirection", "cover", "impostor"):
+        assert word not in text
+
+
+def test_the_final_round_ends_the_event_and_computes_prizes(world):
+    world.game.db.execute("UPDATE event SET round_no = 4, status = 'break' WHERE id = 1")
+    world.game.db.execute("INSERT OR IGNORE INTO rounds (round_no, started_at, finalized) VALUES (4, 0, 1)")
+    world.start(5)
+    world.at(1800)
+    assert world.game.event()["status"] == "finished"
+    results = world.get(world.staff("admin"), "/api/admin/results").json()
+    assert results["final"] is True and results["survival_share"] == 1.0 and results["band"][0] == "impostor:1"
+    assert [p["amount"] for p in results["prizes"]] == [5000, 3000, 2000] and results["best_detective"]
+
+
+# ----------------------------------------------------------------------------- security and records
+def test_team_tokens_cannot_use_staff_routes_and_staff_roles_are_enforced(world):
+    assert world.get(world.team("T01"), "/api/admin/overview").status_code == 403
+    assert world.get(world.staff("mod1"), "/api/admin/overview").status_code == 403
+    assert world.get(world.staff("admin"), "/api/admin/overview").status_code == 200
+    assert world.client.get("/api/state").status_code == 401
+    assert world.post(world.staff("mod1"), "/api/admin/round/start").status_code == 403
+
+
+def test_wrong_pins_are_throttled(world):
+    for _ in range(8):
+        assert world.client.post("/api/login", json={"code": "T01", "pin": "0000"}).status_code == 401
+    assert world.client.post("/api/login", json={"code": "T01", "pin": "0000"}).status_code == 429
+
+
+def test_the_audit_log_is_append_only(world):
+    world.post(world.team("T01"), "/api/role/reveal")
+    with pytest.raises(Exception):
+        world.game.db.execute("UPDATE audit_log SET actor = 'x'")
+    with pytest.raises(Exception):
+        world.game.db.execute("DELETE FROM audit_log")
+
+
+def test_staff_can_export_csv_but_teams_cannot(world):
+    world.start()
+    assert world.get(world.team("T01"), "/api/admin/export/totals.csv").status_code == 403
+    reply = world.get(world.staff("judge1"), "/api/admin/export/audit.csv")
+    assert reply.status_code == 200 and reply.text.startswith("id,ts,actor,kind")
+    assert world.get(world.staff("judge1"), "/api/admin/export/nope.csv").status_code == 404
+
+
+def test_printable_cards_list_every_team_code_and_pin(world):
+    html = world.client.get("/api/admin/cards", headers=world.staff("admin")).text
+    assert "T01" in html and "1001" in html and "Paper ballot" in html
+
+
+def test_snapshots_restore_the_event_after_a_dry_round(world):
+    world.post(world.staff("admin"), "/api/admin/snapshot", {"name": "event"})
+    world.start()
+    world.at(300)
+    assert world.game.event()["round_no"] == 1
+    world.post(world.staff("admin"), "/api/admin/restore", {"name": "event"})
+    assert world.game.event()["round_no"] == 0 and world.game.event()["status"] == "setup"
+
+
+def test_the_projector_is_public_and_shows_no_roles(world):
+    world.start()
+    text = world.client.get("/api/projector").text
+    assert "impostor" not in text and "crewmate" not in text and '"leaderboard"' in text
+
+
+def test_the_finale_reveals_every_role_and_replays_sabotage_with_authors(world):
+    world.start()
+    imp_id = drop_sabotage(world)
+    world.post(world.staff("mc"), "/api/admin/finale")
+    finale = world.client.get("/api/projector").json()["finale"]
+    assert {t["id"]: t["role"] for t in finale["teams"]}[imp_id] == "impostor"
+    assert finale["replay"]["1"][0]["team"] == imp_id

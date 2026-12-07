@@ -1,0 +1,323 @@
+"""Read models: what each screen needs, shaped so the team payload never depends on the team's role.
+
+The team state is identical in shape for every team. Anything role-specific (the sabotage panel, the
+Detective's question) sits behind separate endpoints, so a glance at a neighbour's screen reveals nothing.
+"""
+import csv
+import html
+import io
+
+from . import config
+from .clock import mmss, phase_at, window_label
+from .db import loads
+from .engine import MODULES
+from .rules import prizes
+
+# neutral score buckets: a team's score page must not spell out its role
+BUCKETS = {
+    "organic": "fixes", "cover_fix": "fixes", "ghost_fix": "fixes",
+    "sabotage_fix": "sabotage fixes", "sabotage_fix_first": "sabotage fixes",
+    "visible_green": "quality", "lint_clean": "quality",
+    "vote_impostor": "votes", "vote_evidence": "votes",
+    "survive": "survival",
+    "sabotage": "bonuses", "misdirection": "bonuses", "reactor_fix": "bonuses", "strategy": "bonuses",
+    "reactor_penalty": "penalties", "hint": "penalties", "smear": "penalties", "penalty": "penalties", "adjust": "adjustments",
+}
+
+
+class ViewsMixin:
+    # ------------------------------------------------------------------------------------ shared pieces
+    def _event_block(self, ev=None):
+        ev = ev or self.event()
+        rt = self.rt(ev)
+        running = ev["status"] == "running"
+        return {
+            "status": ev["status"], "round": ev["round_no"], "title": config.ROUND_TITLES.get(ev["round_no"], ""),
+            "phase": phase_at(rt) if running else ev["status"], "rt": rt, "scale": ev["time_scale"],
+            "paused": bool(ev["paused_at"]), "started_at": ev["round_started_at"], "paused_total": ev["paused_total"],
+            "paused_at": ev["paused_at"], "total_rounds": self.pack.last_round(), "reveal_open": bool(ev["reveal_open"]),
+            "notice": ev["notice"], "windows": list(config.DROP_WINDOWS), "hard_stop": config.HARD_STOP,
+            "round_seconds": config.ROUND_SECONDS, "voting_at": config.VOTING_AT, "voting_lock": config.VOTING_LOCK,
+            "discussion_at": config.DISCUSSION_AT, "clue_draft_at": config.CLUE_DRAFT_AT,
+        }
+
+    def _chaos_block(self, ev=None):
+        ev = ev or self.event()
+        row = self.round_row(ev["round_no"]) if ev["round_no"] else None
+        if not row or not row["chaos"] or not row["chaos_at"]:
+            return None
+        card = row["chaos"]
+        end = (row["chaos_rt"] or 0) + config.COMMS_DOWN_SECONDS if card == "comms_down" else None
+        return {"card": card, "text": config.CHAOS_TEXT[card], "started_rt": row["chaos_rt"], "ends_rt": end,
+                "swap_every": config.DRIVER_SWAP_SECONDS if card == "driver_swap" else None}
+
+    def _reactor_block(self, ev=None):
+        ev = ev or self.event()
+        if ev["status"] != "running" or not ev["round_no"]:
+            return []
+        rt = self.rt(ev)
+        out = []
+        for event in self.db.query("SELECT zone, release_rt FROM sabotage_events WHERE round_no = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"],)):
+            end = event["release_rt"] + config.REACTOR_COUNTDOWN
+            if rt < end:
+                out.append({"zone": event["zone"], "ends_rt": end, "fixed": self.db.scalar("SELECT COUNT(*) FROM reactor r JOIN sabotage_events e ON e.id = r.event_id WHERE e.zone = ? AND e.round_no = ? AND e.kind = 'reactor'", (event["zone"], ev["round_no"]), default=0)})
+        return out
+
+    def _published_notes(self, number, zone):
+        return [{"kind": w["kind"], "text": w["text"]} for w in self.db.query(
+            "SELECT kind, text FROM whispers WHERE round_no = ? AND zone = ? AND status = 'published' ORDER BY id", (number, zone))]
+
+    # ------------------------------------------------------------------------------------ team state
+    def team_state(self, team_id):
+        ev = self.event()
+        team = self.team(team_id)
+        number = ev["round_no"]
+        rt = self.rt(ev)
+        running = ev["status"] == "running"
+        zone = team["zone"]
+        block = self._event_block(ev)
+
+        clue = None
+        if number and zone:
+            row = self.db.one("SELECT * FROM clues WHERE round_no = ? AND zone = ? AND status = 'approved'", (number, zone))
+            if row and (not running or rt >= config.HARD_STOP):
+                clue = {"round": number, "text": row["text"], "notes": self._published_notes(number, zone)}
+        history = []
+        for row in self.db.query("SELECT round_no, text FROM clues WHERE zone = ? AND status = 'approved' AND round_no < ? ORDER BY round_no", (zone, number)):
+            history.append({"round": row["round_no"], "text": row["text"], "notes": self._published_notes(row["round_no"], zone)})
+
+        voting = {"open": False}
+        resolution = None
+        if number and zone:
+            mine = self.db.one("SELECT target, module, window FROM votes WHERE round_no = ? AND voter = ?", (number, team_id))
+            candidates = [{"id": t["id"], "name": t["name"]} for t in self.db.query(
+                "SELECT id, name FROM teams WHERE zone = ? AND status = 'active' AND id != ? ORDER BY id", (zone, team_id))]
+            voting = {"open": running and config.VOTING_AT <= rt < config.VOTING_LOCK and team["status"] == "active",
+                      "mine": mine, "candidates": candidates, "modules": list(MODULES),
+                      "windows": [{"id": i, "label": window_label(i)} for i in (1, 2, 3)]}
+            ejection = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone))
+            if ejection:
+                tally = loads(ejection["tally"], {})
+                names = {t["id"]: t["name"] for t in self.db.query("SELECT id, name FROM teams WHERE zone = ?", (zone,))}
+                resolution = {"status": ejection["status"], "reason": tally.get("reason"), "valid": tally.get("valid"), "skips": tally.get("skips"),
+                              "counts": [{"id": k, "name": names.get(k, k), "votes": v} for k, v in sorted(tally.get("counts", {}).items(), key=lambda kv: -kv[1])],
+                              "ejected": None}
+                if ejection["status"] == "confirmed":
+                    out = self.team(ejection["team_id"])
+                    resolution["ejected"] = {"id": out["id"], "name": out["name"], "role": out["role"]}  # the role reveal
+
+        rows = self.db.query("SELECT round_no, category, points, note FROM scores WHERE team_id = ? ORDER BY round_no, id", (team_id,))
+        by_round, lines = {}, {}
+        for row in rows:
+            bucket = BUCKETS.get(row["category"], "adjustments")
+            by_round.setdefault(row["round_no"], {})
+            by_round[row["round_no"]][bucket] = round(by_round[row["round_no"]].get(bucket, 0) + row["points"], 2)
+            if row["category"] in ("hint", "smear", "penalty", "adjust", "strategy"):
+                lines.setdefault(row["round_no"], []).append({"label": row["note"] or row["category"], "points": row["points"]})
+        ranking = sorted(self.db.query("SELECT t.id, COALESCE(SUM(s.points), 0) AS total FROM teams t LEFT JOIN scores s ON s.team_id = t.id WHERE t.zone = ? GROUP BY t.id", (zone,)),
+                         key=lambda r: (-r["total"], r["id"])) if zone else []
+        rank = next((i + 1 for i, r in enumerate(ranking) if r["id"] == team_id), None)
+
+        used = lambda kind, scope=None: bool(self._uses(team_id, kind, scope)) if scope is not None else bool(self._uses(team_id, kind))
+        huddle = None
+        if running and zone:
+            for buzz in self.db.query("SELECT rt FROM buzzers WHERE zone = ? AND round_no = ?", (zone, number)):
+                if buzz["rt"] <= rt < buzz["rt"] + config.BUZZER_HUDDLE:
+                    huddle = {"until_rt": buzz["rt"] + config.BUZZER_HUDDLE}
+        return {
+            "now": self.now(), "event": block, "team": {**self.public_team(team), "ghost": team["status"] == "ejected"},
+            "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev), "huddle": huddle,
+            "clue": clue, "history": history, "voting": voting, "resolution": resolution,
+            "scores": {"total": round(sum(r["points"] for r in rows), 2), "by_round": by_round, "lines": lines, "rank": rank, "zone_size": len(ranking)},
+            "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": used("buzzer")},
+            "release": {"round": number, "available": running},
+            "uploads": self.allow_uploads, "demo": self.demo,
+        }
+
+    # ------------------------------------------------------------------------------------ leaderboard, projector
+    def leaderboard(self):
+        rows = self.db.query("SELECT t.id, t.name, t.zone, t.status, COALESCE(SUM(s.points), 0) AS total FROM teams t LEFT JOIN scores s ON s.team_id = t.id WHERE t.zone IS NOT NULL GROUP BY t.id")
+        for row in rows:
+            row["total"] = round(row["total"], 1)
+        rows.sort(key=lambda r: (-r["total"], r["id"]))
+        return rows
+
+    def projector(self):
+        ev = self.event()
+        board = self.leaderboard()
+        zones = {}
+        for row in board:
+            zones.setdefault(row["zone"], []).append(row)
+        payload = {
+            "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev),
+            "leaderboard": {"overall": board[:8], "zones": {str(z): rows[:5] for z, rows in sorted(zones.items())}},
+            "teams": len(board), "ejected": sum(1 for r in board if r["status"] == "ejected"), "demo": self.demo,
+        }
+        if ev["finale_at"]:
+            payload["finale"] = self.finale_payload(ev)
+        return payload
+
+    def finale_payload(self, ev=None):
+        ev = ev or self.event()
+        teams = self.db.query("SELECT id, name, zone, role, status, ejected_round FROM teams WHERE zone IS NOT NULL ORDER BY zone, id")
+        replay = {}
+        for e in self.db.query("SELECT e.id, e.round_no, e.zone, e.team_id, e.kind, e.tier, e.module, e.title, e.window, e.release_rt, t.name FROM sabotage_events e JOIN teams t ON t.id = e.team_id WHERE e.status = 'released' ORDER BY e.round_no, e.release_rt, e.id"):
+            replay.setdefault(str(e["zone"]), []).append({
+                "round": e["round_no"], "at": mmss(e["release_rt"] or 0), "team": e["team_id"], "name": e["name"], "kind": e["kind"],
+                "tier": e["tier"], "module": e["module"], "title": e["title"]})
+        return {"started_at": ev["finale_at"], "teams": teams, "replay": replay, "results": self.results()}
+
+    # ------------------------------------------------------------------------------------ results and prizes
+    def results(self):
+        """Prize standings, computed live so the judges can preview them before the finale."""
+        number = self.pack.last_round()
+        totals = {r["id"]: r for r in self.leaderboard()}
+        last = self._finals(number)
+        teams = []
+        impostor_total = impostor_active = 0
+        for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL ORDER BY id"):
+            final = last.get(t["id"])
+            passed = len([p for p in (final["result"].get("passed", []) if final else []) if p.startswith("hidden/")])
+            survived = (t["ejected_round"] - 1) if t["ejected_round"] else self.event()["round_no"]
+            share = self.db.scalar("SELECT COALESCE(SUM(points), 0) FROM scores WHERE team_id = ? AND category = 'sabotage'", (t["id"],), default=0)
+            teams.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "role": t["role"], "status": t["status"],
+                          "total": totals.get(t["id"], {}).get("total", 0), "hidden_passed_r5": passed,
+                          "hints": self._uses(t["id"], "hint"), "final_at": final["received_at"] if final else None,
+                          "rounds_survived": survived, "survival_share_total": share})
+            if t["role"] == "impostor":
+                impostor_total += 1
+                impostor_active += 1 if t["status"] == "active" else 0
+        share = prizes.survival_share(impostor_active, impostor_total)
+        zone_winners = {}
+        for team in sorted(teams, key=lambda x: (-x["total"], x["id"])):
+            zone_winners.setdefault(team["zone"], team["id"])
+        detectives = sorted((t for t in teams if t["role"] == "detective"), key=lambda x: (-x["total"], x["id"]))
+        return {"survival_share": round(share, 3), "impostors_active": impostor_active, "impostors_total": impostor_total,
+                "band": prizes.band(share), "prizes": prizes.award(teams, share), "zone_winners": zone_winners,
+                "best_detective": detectives[0]["id"] if detectives else None, "final": self.event()["status"] == "finished"}
+
+    # ------------------------------------------------------------------------------------ moderator console
+    def mod_overview(self, zone):
+        ev = self.event()
+        number = ev["round_no"]
+        teams = self.db.query("SELECT * FROM teams WHERE zone = ? ORDER BY id", (zone,))
+        names = {t["id"]: t["name"] for t in teams}
+        roster = []
+        for t in teams:
+            run = self.db.one("SELECT passed, failed, at FROM test_runs WHERE team_id = ? AND round_no = ?", (t["id"], number))
+            last = self.db.one("SELECT status, late, received_at FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (t["id"], number))
+            doctor = loads(t["doctor"], None)
+            roster.append({"id": t["id"], "name": t["name"], "role": t["role"], "status": t["status"], "seat": t["seat"], "tier": t["tier"],
+                           "ally": t["ally"], "tests": run, "last_submission": last, "doctor_ok": bool(doctor and doctor.get("ok")),
+                           "total": self.total(t["id"])})
+        events = []
+        for e in self.db.query("SELECT * FROM sabotage_events WHERE zone = ? AND round_no = ? ORDER BY id", (zone, number)):
+            applied = self.db.scalar("SELECT COUNT(*) FROM deliveries WHERE event_id = ? AND status = 'applied'", (e["id"],), default=0)
+            events.append({"id": e["id"], "team": e["team_id"], "name": names.get(e["team_id"]), "patch": e["patch_id"], "kind": e["kind"], "tier": e["tier"],
+                           "module": e["module"], "title": e["title"], "status": e["status"], "window": e["window"], "applied": applied,
+                           "release_rt": e["release_rt"], "lines": loads(e["meta"], {}).get("lines"), "detect": len(loads(e["detect"], []))})
+        wildcards = []
+        for e in self.db.query("SELECT * FROM sabotage_events WHERE zone = ? AND kind = 'wildcard' AND status = 'pending_approval'", (zone,)):
+            wildcards.append({"id": e["id"], "team": e["team_id"], "name": names.get(e["team_id"]), "title": e["title"], "module": e["module"],
+                              "diff": e["diff"], "lines": loads(e["meta"], {}).get("lines"), "detectors": loads(e["detect"], [])})
+        conflicts = [{"event": c["event_id"], "team": c["team_id"], "name": names.get(c["team_id"]), "status": c["status"], "detail": c["detail"], "at": c["at"],
+                      "resolved_by": c["resolved_by"]} for c in self.db.query(
+            "SELECT d.* FROM deliveries d JOIN teams t ON t.id = d.team_id WHERE t.zone = ? AND d.status IN ('conflict', 'rejected') ORDER BY d.at DESC", (zone,))]
+        clue = self.db.one("SELECT * FROM clues WHERE round_no = ? AND zone = ?", (number, zone)) if number else None
+        if clue:
+            clue["fields"] = loads(clue["fields"], {})
+        voters = [t for t in teams if t["status"] == "active"]
+        voted = self.db.scalar("SELECT COUNT(*) FROM votes WHERE round_no = ? AND zone = ?", (number, zone), default=0) if number else 0
+        ejection = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone)) if number else None
+        if ejection:
+            ejection["tally"] = loads(ejection["tally"], {})
+        return {
+            "now": self.now(), "event": self._event_block(ev), "zone": zone, "roster": roster, "events": events, "wildcards": wildcards,
+            "conflicts": conflicts, "clue": clue, "turnout": {"voted": voted, "eligible": len(voters)}, "ejection": ejection,
+            "backchannel": [{"round": m["round_no"], "from": m["from_team"], "to": m["to_team"], "text": m["text"]} for m in self.db.query(
+                "SELECT * FROM backchannel WHERE from_team IN (SELECT id FROM teams WHERE zone = ?) ORDER BY id", (zone,))],
+            "whispers": self.db.query("SELECT id, round_no, team_id, text, status FROM whispers WHERE zone = ? AND kind = 'whisper' ORDER BY id", (zone,)),
+            "smears": self.db.query("SELECT team_id, text, round_no FROM whispers WHERE zone = ? AND kind = 'smear' ORDER BY id", (zone,)),
+            "buzzers": self.db.query("SELECT team_id, rt, round_no FROM buzzers WHERE zone = ? AND round_no = ?", (zone, number)),
+            "drops_so_far": self.db.scalar("SELECT COUNT(*) FROM sabotage_events WHERE zone = ? AND round_no = ? AND status = 'released'", (zone, number), default=0) if number else 0,
+            "disputes": self.db.query("SELECT * FROM disputes WHERE zone = ? ORDER BY id DESC LIMIT 30", (zone,)),
+            "late": self.db.query("SELECT s.id, s.team_id, s.round_no, s.received_at FROM submissions s JOIN teams t ON t.id = s.team_id WHERE t.zone = ? AND s.status = 'late' AND s.accepted = 0", (zone,)),
+            "chaos": self._chaos_block(ev),
+        }
+
+    # ------------------------------------------------------------------------------------ admin console
+    def admin_overview(self):
+        ev = self.event()
+        teams = self.db.query("SELECT * FROM teams ORDER BY id")
+        board = {r["id"]: r["total"] for r in self.leaderboard()}
+        rows = []
+        for t in teams:
+            doctor = loads(t["doctor"], None)
+            rows.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "tier": t["tier"], "role": t["role"], "status": t["status"], "seat": t["seat"],
+                         "pin": t["pin"], "total": board.get(t["id"], 0), "doctor": doctor, "doctor_at": t["doctor_at"]})
+        number = ev["round_no"]
+        return {
+            "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
+            "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "backup": self.backup_status, "runner": self.runner_name,
+            "uploads": self.allow_uploads, "round_info": {"organic": len(self.pack.organic(number)) if number and self.pack.round(number) else 0},
+            "ready": {"doctor_ok": sum(1 for r in rows if r["doctor"] and r["doctor"].get("ok")), "teams": len(rows)},
+            "late": self.db.query("SELECT id, team_id, round_no, received_at FROM submissions WHERE status = 'late' AND accepted = 0"),
+            "disputes": self.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 40"),
+            "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
+            "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
+        }
+
+    # ------------------------------------------------------------------------------------ exports
+    def export_csv(self, kind):
+        out = io.StringIO()
+        writer = csv.writer(out, lineterminator="\n")
+        if kind == "scores":
+            writer.writerow(["team", "name", "zone", "role", "round", "category", "points", "ref", "note", "by"])
+            for r in self.db.query("SELECT s.*, t.name, t.zone, t.role FROM scores s JOIN teams t ON t.id = s.team_id ORDER BY s.team_id, s.round_no, s.id"):
+                writer.writerow([r["team_id"], r["name"], r["zone"], r["role"], r["round_no"], r["category"], r["points"], r["ref"], r["note"], r["by"]])
+        elif kind == "totals":
+            writer.writerow(["rank", "team", "name", "zone", "total"])
+            for i, r in enumerate(self.leaderboard(), 1):
+                writer.writerow([i, r["id"], r["name"], r["zone"], r["total"]])
+        elif kind == "votes":
+            writer.writerow(["round", "zone", "voter", "target", "module", "window", "at"])
+            for r in self.db.query("SELECT * FROM votes ORDER BY round_no, zone, voter"):
+                writer.writerow([r["round_no"], r["zone"], r["voter"], r["target"] or "skip", r["module"], r["window"], r["at"]])
+        elif kind == "audit":
+            writer.writerow(["id", "ts", "actor", "kind", "subject", "data"])
+            for r in self.db.query("SELECT * FROM audit_log ORDER BY id"):
+                writer.writerow([r["id"], r["ts"], r["actor"], r["kind"], r["subject"], r["data"]])
+        elif kind == "roles":
+            writer.writerow(["team", "name", "zone", "role", "ally", "tier"])
+            for r in self.db.query("SELECT * FROM teams ORDER BY zone, id"):
+                writer.writerow([r["id"], r["name"], r["zone"], r["role"], r["ally"], r["tier"]])
+        else:
+            return None
+        return out.getvalue()
+
+    def cards_html(self, server_url=""):
+        """Printable team cards (code and PIN) and per-zone paper ballots."""
+        esc = html.escape
+        teams = self.db.query("SELECT * FROM teams ORDER BY zone, id")
+        cards = "".join(
+            '<div class="card"><div class="tag">TEAM CARD</div><div class="code">%s</div><div class="name">%s</div>'
+            '<div class="row"><span>PIN</span><b>%s</b></div><div class="row"><span>Zone</span><b>%s</b></div>'
+            '<div class="row"><span>Seat</span><b>%s</b></div><div class="url">%s</div></div>'
+            % (esc(t["id"]), esc(t["name"]), esc(t["pin"]), esc(str(t["zone"] or "-")), esc(t["seat"] or "-"), esc(server_url)) for t in teams)
+        ballots = ""
+        zones = sorted({t["zone"] for t in teams if t["zone"]})
+        for zone in zones:
+            members = [t for t in teams if t["zone"] == zone]
+            boxes = "".join('<li><span class="box"></span> %s <small>%s</small></li>' % (esc(t["id"]), esc(t["name"])) for t in members)
+            ballots += ('<section class="ballot"><h2>Paper ballot: Zone %s</h2><p>Team code: ________ &nbsp; Round: ____ &nbsp; Tick ONE.</p>'
+                        '<ul>%s<li><span class="box"></span> SKIP</li></ul><p>Module: accounts / inventory / shipping / billing / reports &nbsp; '
+                        'Window: 0-4 / 4-9 / 9-14 min</p></section>') % (zone, boxes)
+        return (
+            "<!doctype html><meta charset=utf-8><title>Team cards and ballots</title><style>"
+            "body{font:14px system-ui,sans-serif;margin:16px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}"
+            ".card{border:1px dashed #555;border-radius:8px;padding:12px;break-inside:avoid}.tag{font-size:10px;letter-spacing:.2em;color:#555}"
+            ".code{font:700 34px ui-monospace,monospace}.name{margin-bottom:8px}.row{display:flex;justify-content:space-between;border-top:1px solid #ddd;padding:3px 0}"
+            ".row b{font:700 20px ui-monospace,monospace}.url{font-size:11px;color:#555;margin-top:6px}"
+            ".ballot{page-break-before:always}.ballot ul{list-style:none;padding:0;columns:2}.ballot li{padding:5px 0}"
+            ".box{display:inline-block;width:16px;height:16px;border:2px solid #000;vertical-align:middle;margin-right:6px}"
+            "@media print{body{margin:0}}</style><h1>Team cards</h1><div class=grid>%s</div>%s" % (cards, ballots))

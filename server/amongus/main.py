@@ -1,0 +1,139 @@
+"""App factory: wires the pack, sandbox, game and routes, and runs the one tick loop."""
+import asyncio
+import json
+import os
+import secrets as pysecrets
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+
+from . import config, sandbox
+from .api import build_router, install_error_handlers, spa_response
+from .db import Database
+from .game import Game
+from .hub import Hub
+from .pack import Pack
+
+REPO = Path(__file__).resolve().parents[2]
+STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None), "judge2": ("judge", None)}
+
+
+def load_secrets(data_dir, demo):
+    """Event secrets live in data/secrets.json, which is git-ignored. Created on first start."""
+    path = Path(data_dir) / "secrets.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    make = (lambda: "demo") if demo else (lambda: pysecrets.token_urlsafe(6))
+    staff = {name: make() for name in STAFF}
+    staff.update({"mod%d" % z: make() for z in range(1, config.ZONES + 1)})
+    data = {"hmac_key": pysecrets.token_hex(16), "staff": staff}
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return data
+
+
+def staff_accounts(secret_staff):
+    accounts = {name: (role, None, secret_staff[name]) for name, (role, _zone) in STAFF.items()}
+    for zone in range(1, config.ZONES + 1):
+        accounts["mod%d" % zone] = ("moderator", zone, secret_staff["mod%d" % zone])
+    return accounts
+
+
+def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True):
+    data_dir = Path(data_dir or config.env("DATA", REPO / "data"))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    demo = bool(config.env("DEMO") == "1") if demo is None else demo
+    pack = Pack(pack_dir or config.env("PACK", REPO / "pack"))
+    secrets = load_secrets(data_dir, demo)
+    db = Database(data_dir / "event.sqlite", now=now)
+    if scorer is None:
+        runner = sandbox.select_runner()
+        scorer = sandbox.make_scorer(pack, runner)
+        runner_name = runner.name
+    else:
+        runner, runner_name = sandbox.LocalRunner(), "custom"
+    uploads = config.env("UPLOADS", "0" if demo and config.env("PUBLIC") == "1" else "1") == "1"
+    game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
+                runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
+    game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)
+    game.ensure_staff(staff_accounts(secrets["staff"]))
+    hub = Hub()
+    dist = Path(config.env("UI", REPO / "portal" / "dist"))
+    standby = config.env("STANDBY_DIR")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        tasks = []
+        if start_loops:
+            game.recover_queue()
+            tasks.append(asyncio.create_task(tick_loop()))
+            tasks.append(asyncio.create_task(backup_loop()))
+        yield
+        for task in tasks:
+            task.cancel()
+        game.pool.shutdown(wait=False, cancel_futures=True)
+
+    async def tick_loop():
+        last_beat = 0.0
+        while True:
+            try:
+                await run_in_threadpool(game.tick)
+                dirty, version = game.drain_dirty()
+                stamp = game.now()
+                if dirty:
+                    await hub.broadcast({"t": "v", "v": version, "now": stamp})
+                elif stamp - last_beat >= 2.0:
+                    last_beat = stamp
+                    await hub.broadcast({"t": "beat", "v": version, "now": stamp})
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # the clock must keep running whatever one tick hits
+                print("tick error:", repr(error))
+            await asyncio.sleep(0.5)
+
+    async def backup_loop():
+        while True:
+            await asyncio.sleep(config.BACKUP_SECONDS)
+            targets = [data_dir / "backups"] + ([standby] if standby else [])
+            await run_in_threadpool(game.backup_to, *targets)
+
+    app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    install_error_handlers(app)
+    app.include_router(build_router(game))
+    app.state.game = game
+    app.state.hub = hub
+    app.state.secrets = secrets
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket, token: str = ""):
+        found = game.session(token) if token else None
+        await hub.connect(websocket, {"kind": found["kind"] if found else "public", "subject": found["subject"] if found else None})
+        await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
+        try:
+            while True:
+                message = await websocket.receive_text()
+                if message == "ping":
+                    await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            hub.remove(websocket)
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def portal(path: str):
+        if path.startswith("api/"):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"error": "Not found."}, status_code=404)
+        return spa_response(dist, path)
+
+    return app
+
+
+def app_from_env():
+    """uvicorn amongus.main:app_from_env --factory"""
+    return create_app()
+
+
+__all__ = ["create_app", "app_from_env", "os"]

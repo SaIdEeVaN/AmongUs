@@ -181,7 +181,10 @@ def module_of(text):
             if match:
                 counts[match.group(1)] += 1
     best = max(counts, key=counts.get)
-    return best if counts[best] else None
+    if counts[best]:
+        return best
+    mentions = re.findall(r"\b(accounts|inventory|shipping|billing|reports)\.", text)
+    return mentions[-1] if mentions else None  # no assert named a module: the last one called
 
 
 def build(out=DEFAULT_OUT, verbose=True):
@@ -411,7 +414,7 @@ def build(out=DEFAULT_OUT, verbose=True):
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no,
                 "zip": "releases/R%d.zip" % round_no, "zip_sha256": sha256(archive), "bytes": len(archive),
-                "visible_dir": "visible/R%d" % round_no, "visible_tests": len(visible_ids),
+                "visible_dir": "visible/R%d" % round_no, "visible_tests": len(visible_ids), "visible_ids": visible_ids,
                 "visible_red_at_start": visible_red, "lint_baseline": start_lint,
                 "hidden_suite": suite, "regression": regression,
                 "organic": organic_entries, "sabotage": sabotage_entries, "herring": herring_entries,

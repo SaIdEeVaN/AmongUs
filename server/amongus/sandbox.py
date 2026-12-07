@@ -1,0 +1,305 @@
+"""Scoring sandbox. Hidden tests live only here.
+
+Defences, in order:
+  1. only the five allowlisted source files are copied out of a submission; a team-supplied
+     conftest.py, pytest.ini or sitecustomize can never reach the test run;
+  2. pristine hidden and visible tests and our own pytest.ini are overlaid;
+  3. production runs inside Docker with no network, 256 MB, 1 CPU, 128 pids; the local runner
+     (development and the public demo) applies rlimits but is NOT a security boundary;
+  4. every submission runs three times and the median result counts, so a flaky test cannot decide a round.
+"""
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+from . import config
+
+PYTEST_INI = "[pytest]\npythonpath = .\naddopts = -p no:cacheprovider --import-mode=importlib -q\n"
+MAX_ZIP_BYTES = 2 * 1024 * 1024
+MAX_UNPACKED_BYTES = 6 * 1024 * 1024
+MAX_MEMBERS = 400
+
+
+class SubmissionError(Exception):
+    pass
+
+
+def inspect_zip(data):
+    """Reject anything that is not a modest, well-formed zip; returns the ZipFile."""
+    if len(data) > MAX_ZIP_BYTES:
+        raise SubmissionError("zip is larger than %d KB" % (MAX_ZIP_BYTES // 1024))
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise SubmissionError("not a zip file")
+    infos = archive.infolist()
+    if len(infos) > MAX_MEMBERS:
+        raise SubmissionError("too many files in the zip")
+    if sum(info.file_size for info in infos) > MAX_UNPACKED_BYTES:
+        raise SubmissionError("zip unpacks to more than %d MB" % (MAX_UNPACKED_BYTES // (1024 * 1024)))
+    for info in infos:
+        name = info.filename
+        if name.startswith("/") or ".." in name.replace("\\", "/").split("/") or ":" in name.split("/")[0]:
+            raise SubmissionError("unsafe path in zip: %r" % name)
+    return archive
+
+
+def read_member(archive, name):
+    names = {info.filename.replace("\\", "/"): info for info in archive.infolist()}
+    info = names.get(name)
+    if info is None or info.is_dir():
+        return None
+    return archive.read(info)
+
+
+def build_tree(pack, round_no, submission_zip, destination):
+    """Assemble the tree the hidden tests run against. Returns the list of files taken from the team."""
+    destination = Path(destination)
+    release = zipfile.ZipFile(io.BytesIO(pack.release_zip(round_no)))
+    team = inspect_zip(submission_zip) if submission_zip else None
+    (destination / "orbitmart").mkdir(parents=True, exist_ok=True)
+    shutil.copy(pack.clean_dir / "orbitmart" / "__init__.py", destination / "orbitmart" / "__init__.py")
+    taken = []
+    for name in pack.editable:
+        data = read_member(team, name) if team else None
+        if data is None:
+            data = release.read(name)  # a deleted file falls back to the release's own copy
+        else:
+            taken.append(name)
+        (destination / name).write_bytes(data)
+    shutil.copytree(pack.visible_dir(round_no), destination, dirs_exist_ok=True)
+    shutil.copytree(pack.hidden_dir, destination / "hidden", dirs_exist_ok=True)
+    (destination / "pytest.ini").write_text(PYTEST_INI, encoding="utf-8")
+    return taken
+
+
+def parse_junit(path):
+    results = {}
+    path = Path(path)
+    if not path.exists():
+        return results
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError:
+        return results
+    for case in root.iter("testcase"):
+        classname = case.get("classname") or ""
+        name = case.get("name") or ""
+        node = classname.replace(".", "/") + ".py::" + name if classname else name
+        failed = case.find("failure") is not None or case.find("error") is not None
+        results[node] = not failed and case.find("skipped") is None
+    return results
+
+
+def _clean_env():
+    keep = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "LANG", "LC_ALL")
+    env = {key: value for key, value in os.environ.items() if key in keep}
+    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONHASHSEED": "0", "HOME": tempfile.gettempdir()})
+    return env
+
+
+def _limits():  # POSIX only; skipped on Windows
+    try:
+        import resource
+    except ImportError:
+        return None
+
+    def apply():
+        os.setsid()
+        resource.setrlimit(resource.RLIMIT_CPU, (config.SANDBOX_TIMEOUT + 5, config.SANDBOX_TIMEOUT + 5))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
+        resource.setrlimit(resource.RLIMIT_AS, (1536 * 1024 * 1024, 1536 * 1024 * 1024))
+    return apply
+
+
+class LocalRunner:
+    """Development and demo runner. Not isolated from the network or the machine."""
+
+    name = "local"
+
+    def run(self, tree, targets, timeout=None):
+        timeout = timeout or config.SANDBOX_TIMEOUT
+        junit = Path(tree) / ".junit.xml"
+        command = [sys.executable, "-m", "pytest", "--continue-on-collection-errors", "--junitxml", str(junit), *targets]
+        if _has_timeout_plugin():
+            command += ["-o", "timeout=%d" % max(2, timeout // 2)]
+        kwargs = {"cwd": tree, "env": _clean_env(), "capture_output": True, "timeout": timeout}
+        if os.name == "posix":
+            kwargs["preexec_fn"] = _limits()
+        try:
+            subprocess.run(command, **kwargs)
+        except subprocess.TimeoutExpired:
+            pass  # whatever finished is in the junit file; the rest counts as failed
+        return parse_junit(junit)
+
+    def lint(self, tree):
+        try:
+            done = subprocess.run([sys.executable, "-m", "pyflakes", "orbitmart"], cwd=tree, env=_clean_env(),
+                                  capture_output=True, text=True, timeout=30)
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+        if "No module named pyflakes" in done.stderr:
+            return None
+        return len([line for line in (done.stdout + done.stderr).splitlines() if line.strip()])
+
+
+class DockerRunner:
+    """Production runner: no network, 256 MB, 1 CPU, 128 pids, read-only code mount."""
+
+    name = "docker"
+
+    def __init__(self, image=None):
+        self.image = image or config.env("SANDBOX_IMAGE", "amongus-sandbox:latest")
+
+    def _docker(self, tree, inner, timeout):
+        name = "amongus-" + uuid.uuid4().hex[:12]
+        command = [
+            "docker", "run", "--rm", "--name", name, "--network", "none",
+            "--memory", "%dm" % config.SANDBOX_MEMORY_MB, "--cpus", "1", "--pids-limit", "128",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "-v", "%s:/work" % tree, "-w", "/work", self.image, *inner,
+        ]
+        try:
+            return subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
+        except subprocess.TimeoutExpired:
+            subprocess.run(["docker", "kill", name], capture_output=True)
+            return None
+
+    def run(self, tree, targets, timeout=None):
+        timeout = timeout or config.SANDBOX_TIMEOUT
+        inner = ["python", "-m", "pytest", "--continue-on-collection-errors", "--junitxml", "/work/.junit.xml",
+                 "-o", "timeout=%d" % max(2, timeout // 2), *targets]
+        self._docker(str(tree), inner, timeout)
+        return parse_junit(Path(tree) / ".junit.xml")
+
+    def lint(self, tree):
+        done = self._docker(str(tree), ["python", "-m", "pyflakes", "orbitmart"], 30)
+        if done is None:
+            return None
+        return len([line for line in (done.stdout + done.stderr).splitlines() if line.strip()])
+
+    @staticmethod
+    def available(image=None):
+        image = image or config.env("SANDBOX_IMAGE", "amongus-sandbox:latest")
+        try:
+            done = subprocess.run(["docker", "image", "inspect", image], capture_output=True, timeout=15)
+            return done.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+
+
+_TIMEOUT_PLUGIN = []
+
+
+def _has_timeout_plugin():
+    if not _TIMEOUT_PLUGIN:
+        try:
+            import importlib.util
+            _TIMEOUT_PLUGIN.append(importlib.util.find_spec("pytest_timeout") is not None)
+        except ImportError:
+            _TIMEOUT_PLUGIN.append(False)
+    return _TIMEOUT_PLUGIN[0]
+
+
+def select_runner(mode=None):
+    mode = (mode or config.env("RUNNER", "auto")).lower()
+    if mode == "docker":
+        return DockerRunner()
+    if mode == "local":
+        return LocalRunner()
+    return DockerRunner() if DockerRunner.available() else LocalRunner()
+
+
+def median_results(runs, known):
+    """Majority vote per test across runs; a test that never ran counts as failed."""
+    outcome = {}
+    need = len(runs) // 2 + 1
+    for test in known:
+        outcome[test] = sum(1 for run in runs if run.get(test, False)) >= need
+    return outcome
+
+
+def make_scorer(pack, runner, runs=None):
+    """Returns scorer(round_no, zip_bytes, only=None) -> result dict."""
+    runs = runs or int(config.env("RUNS", config.RUNS_PER_SUBMISSION))
+
+    def scorer(round_no, zip_bytes, only=None):
+        info = pack.round(round_no)
+        hidden = info["hidden_suite"]
+        with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
+            tree = Path(temp)
+            build_tree(pack, round_no, zip_bytes, tree)
+            if only is not None:
+                targets, known, repeat = list(only), list(only), 1
+            else:
+                targets, known, repeat = ["tests"] + list(hidden), None, runs
+            collected = []
+            for _ in range(repeat):
+                junit = tree / ".junit.xml"
+                if junit.exists():
+                    junit.unlink()
+                collected.append(runner.run(tree, targets))
+            if known is None:
+                known = list(hidden) + list(info["visible_ids"])
+            median = median_results(collected, known)
+            lint = runner.lint(tree) if only is None else None
+        passed = sorted(test for test, ok in median.items() if ok)
+        failed = sorted(test for test, ok in median.items() if not ok)
+        visible = [test for test in known if test.startswith("tests/")]
+        return {
+            "passed": passed, "failed": failed, "runs": repeat, "runner": runner.name,
+            "visible_green": bool(visible) and all(median[test] for test in visible),
+            "lint": lint, "lint_clean": lint == 0,
+        }
+
+    return scorer
+
+
+def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
+    """Prove a wildcard applies to the clean release, still compiles and has an effect the tests can see.
+
+    Detectors are the suite tests that pass on the release and fail with the patch; they decide the
+    survival share, so a patch nobody can detect is refused (it would be free points).
+    """
+    info = pack.round(round_no)
+    suite = ["tests"] + list(info["hidden_suite"])
+    env = {key: value for key, value in os.environ.items() if key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME")}
+    env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+
+    def git(args, cwd, stdin=None):
+        return subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *args], cwd=cwd, env=env,
+                              input=stdin, capture_output=True)
+
+    with tempfile.TemporaryDirectory(prefix="amongus-vet-") as temp:
+        tree = Path(temp)
+        build_tree(pack, round_no, None, tree)
+        try:
+            git(["init", "-q"], tree)
+        except OSError:
+            return {"ok": False, "reasons": ["git is not installed on the server"], "detectors": []}
+        git(["add", "-A"], tree)
+        git(["-c", "user.name=vet", "-c", "user.email=vet@example.invalid", "commit", "-q", "-m", "release"], tree)
+        check = git(["apply", "--check", "-"], tree, stdin=diff_text.encode("utf-8"))
+        if check.returncode != 0:
+            return {"ok": False, "reasons": ["the patch does not apply to the clean release: " + check.stderr.decode("utf-8", "replace").strip()[:160]], "detectors": []}
+        before = runner.run(tree, suite)
+        git(["apply", "-"], tree, stdin=diff_text.encode("utf-8"))
+        for name in pack.editable:
+            try:
+                compile((tree / name).read_text(encoding="utf-8"), name, "exec")
+            except SyntaxError as error:
+                return {"ok": False, "reasons": ["the patch breaks %s: %s" % (name, error.msg)], "detectors": []}
+        after = runner.run(tree, suite)
+    detectors = sorted(test for test, ok in before.items() if ok and not after.get(test, False))
+    if not detectors:
+        return {"ok": False, "reasons": ["no test can see the change, so it cannot be scored"], "detectors": []}
+    if len(detectors) > max_detectors:
+        return {"ok": False, "reasons": ["the change breaks %d tests; wildcards must be small and subtle" % len(detectors)], "detectors": detectors}
+    return {"ok": True, "reasons": [], "detectors": detectors}

@@ -1,0 +1,194 @@
+"""SQLite in WAL mode behind one lock. One process serves 60 clients, so a single connection is plenty
+and keeps every read-modify-write trivially atomic. The audit log is append-only, enforced by triggers.
+"""
+import json
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS event (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  status TEXT NOT NULL DEFAULT 'setup',          -- setup | running | break | finished
+  round_no INTEGER NOT NULL DEFAULT 0,
+  round_started_at REAL, paused_at REAL, paused_total REAL NOT NULL DEFAULT 0,
+  time_scale REAL NOT NULL DEFAULT 1.0,
+  finale_at REAL, notice TEXT, seed TEXT, roles_sealed INTEGER NOT NULL DEFAULT 0,
+  reveal_open INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS teams (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL DEFAULT '[]', contact TEXT NOT NULL DEFAULT '',
+  tier TEXT NOT NULL DEFAULT 'intermediate', zone INTEGER, pin TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'crewmate', ally TEXT, status TEXT NOT NULL DEFAULT 'active',
+  ejected_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
+);
+CREATE TABLE IF NOT EXISTS staff (
+  username TEXT PRIMARY KEY, role TEXT NOT NULL, zone INTEGER, pw_hash TEXT NOT NULL, salt TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, role TEXT NOT NULL, zone INTEGER, created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rounds (
+  round_no INTEGER PRIMARY KEY, started_at REAL, ended_at REAL, windows_released INTEGER NOT NULL DEFAULT 0,
+  clues_drafted INTEGER NOT NULL DEFAULT 0, hard_stopped INTEGER NOT NULL DEFAULT 0,
+  tallied INTEGER NOT NULL DEFAULT 0, finalized INTEGER NOT NULL DEFAULT 0,
+  chaos TEXT, chaos_at REAL, chaos_rt REAL, double_test TEXT
+);
+CREATE TABLE IF NOT EXISTS sabotage_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER NOT NULL, zone INTEGER NOT NULL, team_id TEXT NOT NULL,
+  patch_id TEXT, kind TEXT NOT NULL,              -- sabotage | wildcard | vent | reactor | red_herring
+  tier TEXT, heat INTEGER NOT NULL DEFAULT 0, module TEXT, pattern TEXT, title TEXT,
+  window INTEGER, status TEXT NOT NULL,           -- pending_approval | queued | released | rejected
+  queued_at REAL, queued_rt REAL, release_rt REAL, released_at REAL, visible_from_round INTEGER,
+  detect TEXT NOT NULL DEFAULT '[]', sha256 TEXT, diff TEXT, signature TEXT,
+  budget_cost INTEGER NOT NULL DEFAULT 1, points_scale REAL NOT NULL DEFAULT 1.0,
+  last_stand INTEGER NOT NULL DEFAULT 0, settled INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_events_round ON sabotage_events (round_no, zone, status);
+CREATE TABLE IF NOT EXISTS deliveries (
+  event_id INTEGER NOT NULL, team_id TEXT NOT NULL, status TEXT NOT NULL, detail TEXT, at REAL,
+  resolved_by TEXT, PRIMARY KEY (event_id, team_id)
+);
+CREATE TABLE IF NOT EXISTS clues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER NOT NULL, zone INTEGER NOT NULL, text TEXT NOT NULL,
+  level INTEGER NOT NULL DEFAULT 0, source_event_id INTEGER, fields TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'draft',           -- draft | approved
+  reroll INTEGER NOT NULL DEFAULT 0, created_at REAL, approved_at REAL, approved_by TEXT
+);
+CREATE TABLE IF NOT EXISTS votes (
+  round_no INTEGER NOT NULL, voter TEXT NOT NULL, zone INTEGER NOT NULL, target TEXT, module TEXT, window INTEGER, at REAL,
+  PRIMARY KEY (round_no, voter)
+);
+CREATE TABLE IF NOT EXISTS ejections (
+  round_no INTEGER NOT NULL, zone INTEGER NOT NULL, team_id TEXT, status TEXT NOT NULL,   -- pending | confirmed | none
+  tally TEXT NOT NULL DEFAULT '{}', confirmed_by TEXT, at REAL, PRIMARY KEY (round_no, zone)
+);
+CREATE TABLE IF NOT EXISTS submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, round_no INTEGER NOT NULL, kind TEXT NOT NULL,
+  received_at REAL NOT NULL, rt REAL, path TEXT, sha256 TEXT, size INTEGER, status TEXT NOT NULL,   -- queued | running | scored | error | late
+  late INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, result TEXT, scored_at REAL, runner TEXT, duration REAL, error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sub_team ON submissions (team_id, round_no, status);
+CREATE TABLE IF NOT EXISTS scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, round_no INTEGER NOT NULL, category TEXT NOT NULL,
+  points REAL NOT NULL, ref TEXT, auto INTEGER NOT NULL DEFAULT 1, note TEXT, by TEXT, at REAL
+);
+CREATE INDEX IF NOT EXISTS idx_scores_team ON scores (team_id, round_no);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT, data TEXT
+);
+CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+CREATE TABLE IF NOT EXISTS tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, kind TEXT NOT NULL, round_no INTEGER NOT NULL, at REAL, data TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tokens ON tokens (team_id, kind);
+CREATE TABLE IF NOT EXISTS backchannel (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER NOT NULL, from_team TEXT NOT NULL, to_team TEXT NOT NULL, text TEXT NOT NULL, at REAL
+);
+CREATE TABLE IF NOT EXISTS whispers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER NOT NULL, zone INTEGER NOT NULL, team_id TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'whisper', text TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', at REAL  -- pending | published | rejected
+);
+CREATE TABLE IF NOT EXISTS test_runs (
+  team_id TEXT NOT NULL, round_no INTEGER NOT NULL, modules TEXT NOT NULL, passed INTEGER, failed INTEGER, at REAL,
+  PRIMARY KEY (team_id, round_no)
+);
+CREATE TABLE IF NOT EXISTS overrides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER NOT NULL, team_id TEXT, test_id TEXT NOT NULL,
+  forced INTEGER NOT NULL, reason TEXT NOT NULL, by TEXT, at REAL
+);
+CREATE TABLE IF NOT EXISTS reactor (
+  event_id INTEGER NOT NULL, team_id TEXT NOT NULL, passed_rt REAL NOT NULL, PRIMARY KEY (event_id, team_id)
+);
+CREATE TABLE IF NOT EXISTS buzzers (
+  round_no INTEGER NOT NULL, team_id TEXT NOT NULL, zone INTEGER NOT NULL, at REAL, rt REAL, PRIMARY KEY (team_id)
+);
+CREATE TABLE IF NOT EXISTS disputes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER, team_id TEXT, zone INTEGER, text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open', ruling TEXT, logged_by TEXT, at REAL, ruled_by TEXT, ruled_at REAL
+);
+"""
+
+
+def dumps(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def loads(text, default=None):
+    if text in (None, ""):
+        return default
+    return json.loads(text)
+
+
+class Database:
+    def __init__(self, path, now=time.time):
+        self.path = str(path)
+        self.now = now
+        self.lock = threading.RLock()
+        self._depth = 0
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
+        self.conn.row_factory = sqlite3.Row
+        with self.lock:
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            self.conn.execute("PRAGMA synchronous=NORMAL")
+            self.conn.execute("PRAGMA foreign_keys=ON")
+            self.conn.executescript(SCHEMA)
+            self.conn.execute("INSERT OR IGNORE INTO event (id) VALUES (1)")
+
+    def execute(self, sql, params=()):
+        with self.lock:
+            return self.conn.execute(sql, params)
+
+    def query(self, sql, params=()):
+        with self.lock:
+            return [dict(row) for row in self.conn.execute(sql, params).fetchall()]
+
+    def one(self, sql, params=()):
+        with self.lock:
+            row = self.conn.execute(sql, params).fetchone()
+            return dict(row) if row else None
+
+    def scalar(self, sql, params=(), default=None):
+        with self.lock:
+            row = self.conn.execute(sql, params).fetchone()
+            return row[0] if row and row[0] is not None else default
+
+    @contextmanager
+    def tx(self):
+        """Atomic block; nested use joins the outer transaction."""
+        with self.lock:
+            if self._depth == 0:
+                self.conn.execute("BEGIN IMMEDIATE")
+            self._depth += 1
+            try:
+                yield self
+            except BaseException:
+                self._depth -= 1
+                if self._depth == 0:
+                    self.conn.execute("ROLLBACK")
+                raise
+            else:
+                self._depth -= 1
+                if self._depth == 0:
+                    self.conn.execute("COMMIT")
+
+    def audit(self, actor, kind, subject=None, data=None):
+        self.execute(
+            "INSERT INTO audit_log (ts, actor, kind, subject, data) VALUES (?, ?, ?, ?, ?)",
+            (self.now(), actor, kind, subject, dumps(data) if data is not None else None),
+        )
+
+    def backup(self, destination):
+        """Consistent online copy: safe while the server is running."""
+        target = sqlite3.connect(str(destination))
+        try:
+            with self.lock:
+                self.conn.backup(target)
+        finally:
+            target.close()
+
+    def close(self):
+        with self.lock:
+            self.conn.close()
