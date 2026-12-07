@@ -18,7 +18,7 @@ function Stage({ children }) {
   }, [])
   return (
     <div style={{ width: '100vw', height: '100vh', overflow: 'hidden', background: '#0A0F1E' }}>
-      <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left' }} className="box-border flex flex-col gap-7 overflow-hidden px-16 py-11 text-ink">{children}</div>
+      <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left' }} className="box-border flex flex-col gap-6 overflow-hidden px-16 py-10 text-ink">{children}</div>
     </div>
   )
 }
@@ -41,9 +41,12 @@ function Main({ data, now }) {
   const big = ev.status === 'running' ? (phase === 'live' ? mmss(rt) : mmss(next ? next[0] - rt : 0)) : '--:--'
   const bigLabel = ev.status === 'running' ? (phase === 'live' ? 'Round time' : next?.[1] || 'Round ends in') : 'The clock has not started'
   const nextDrop = ev.status === 'running' && phase === 'live' ? (ev.windows || []).find((w) => w > rt) : null
-  const board = data.leaderboard.overall.slice(0, 6)
-  const top = board[0]?.total || 1
+  const alarm = data.reactor.length > 0
+  const compact = alarm || !!ev.notice
+  const rows = data.leaderboard.overall.slice(0, compact ? 5 : 6)
+  const top = data.leaderboard.overall[0]?.total || 1
   const zones = Object.entries(data.leaderboard.zones)
+  const soonest = alarm ? Math.min(...data.reactor.map((r) => r.ends_rt)) : 0
   return (
     <>
       <header className="flex items-center justify-between">
@@ -56,56 +59,62 @@ function Main({ data, now }) {
         </div>
         <span className="rounded-full px-7 py-3 text-2xl font-semibold uppercase tracking-wider" style={{ color, background: bg }}>{label}{ev.paused ? ' · paused' : ''}</span>
       </header>
-      {ev.notice && <div className="rounded-2xl border-2 border-amber bg-gold px-8 py-4 text-3xl font-semibold text-amber">{ev.notice}</div>}
-      {data.reactor.map((r) => (
-        <section key={r.zone} aria-label="Reactor alert" className="alarm flex items-center gap-7 rounded-3xl border-[3px] border-coral bg-alarm px-9 py-4">
-          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#FF6B7A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4M12 17.5v.01" /></svg>
-          <div className="flex-1 font-display text-5xl font-bold tracking-wide text-[#FFB3BB]">REACTOR MELTDOWN · ZONE {r.zone}</div>
-          <Mono className="text-[84px] font-bold leading-none text-coral">{mmss(r.ends_rt - rt)}</Mono>
+      {ev.notice && <div className="rounded-2xl border-2 border-amber bg-gold px-8 py-3 text-3xl font-semibold text-amber">{ev.notice}</div>}
+      {alarm && (
+        <section aria-label="Reactor alert" className="alarm flex items-center gap-7 rounded-3xl border-[3px] border-coral bg-alarm px-9 py-3">
+          <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#FF6B7A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4M12 17.5v.01" /></svg>
+          <div className="flex-1 font-display text-5xl font-bold tracking-wide text-[#FFB3BB]">
+            REACTOR MELTDOWN · {data.reactor.length === 1 ? 'ZONE' : 'ZONES'} {data.reactor.map((r) => r.zone).join(' · ')}
+            {data.reactor.some((r) => r.count > 1) && <span className="ml-4 text-3xl text-coral">×{Math.max(...data.reactor.map((r) => r.count))} simultaneous</span>}
+          </div>
+          <Mono className="text-[76px] font-bold leading-none text-coral">{mmss(soonest - rt)}</Mono>
         </section>
-      ))}
+      )}
       <div className="flex min-h-0 flex-1 gap-10">
-        <section aria-label="Round clock" className="flex flex-col justify-center gap-5" style={{ flex: '0 0 820px' }}>
+        <section aria-label="Round clock" className="flex min-w-0 flex-col justify-center gap-4" style={{ flex: '0 0 820px' }}>
           <div className="text-[26px] font-semibold uppercase tracking-widest text-muted">{bigLabel}</div>
-          <Mono className="text-[220px] font-bold leading-[.9] tracking-tight">{big}</Mono>
+          <Mono className={`${compact ? 'text-[160px]' : 'text-[220px]'} font-bold leading-[.9] tracking-tight`}>{big}</Mono>
           {ev.status === 'running' && (
             <div>
               <div className="h-5 overflow-hidden rounded-full bg-line"><div className="h-full bg-cyan" style={{ width: `${(rt / ev.round_seconds) * 100}%` }} /></div>
-              <div className="relative h-11 font-mono text-2xl text-muted">
+              <div className="relative h-10 font-mono text-2xl text-muted">
                 {[[0, '00'], ...ev.windows.map((w) => [w, String(w / 60).padStart(2, '0')]), [ev.hard_stop, '22 stop'], [ev.round_seconds, '30']].map(([s, l]) => (
-                  <span key={l} className={`absolute top-2.5 ${s === ev.hard_stop ? 'text-amber' : ''}`} style={{ left: `${(s / ev.round_seconds) * 100}%`, transform: s === 0 ? 'none' : s === ev.round_seconds ? 'translateX(-100%)' : 'translateX(-50%)' }}>{l}</span>))}
+                  <span key={l} className={`absolute top-2 ${s === ev.hard_stop ? 'text-amber' : ''}`} style={{ left: `${(s / ev.round_seconds) * 100}%`, transform: s === 0 ? 'none' : s === ev.round_seconds ? 'translateX(-100%)' : 'translateX(-50%)' }}>{l}</span>))}
               </div>
             </div>
           )}
           {nextDrop && <div className="text-3xl text-muted">Next patch drop in <Mono className="font-bold text-cyan">{mmss(nextDrop - rt)}</Mono></div>}
           {data.chaos && (
-            <div className="flex items-center gap-6 rounded-2xl border-2 border-amber bg-gold px-7 py-4">
-              <span className="text-[22px] font-bold uppercase tracking-wider text-amber">Chaos card</span>
-              <span className="font-display text-4xl font-bold">{data.chaos.text.split(':')[0]}</span>
-              <span className="text-[26px] text-[#E8D9A8]">{data.chaos.text.split(':').slice(1).join(':').trim()}</span>
+            <div className="rounded-2xl border-2 border-amber bg-gold px-7 py-3">
+              <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+                <span className="whitespace-nowrap text-[22px] font-bold uppercase tracking-wider text-amber">Chaos card</span>
+                <span className="whitespace-nowrap font-display text-4xl font-bold">{data.chaos.text.split(':')[0]}</span>
+                <span className="min-w-0 flex-1 text-[24px] leading-snug text-[#E8D9A8]">{data.chaos.text.split(':').slice(1).join(':').trim()}</span>
+              </div>
             </div>
           )}
         </section>
-        <section aria-label="Leaderboard" className="flex min-w-0 flex-1 flex-col gap-2 rounded-3xl border border-line bg-panel px-9 py-7">
+        <section aria-label="Leaderboard" className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-3xl border border-line bg-panel px-9 py-6">
           <div className="flex items-baseline justify-between"><h2 className="m-0 font-display text-[38px] font-bold">Leaderboard</h2><span className="text-2xl text-muted">{data.teams} teams · {data.ejected} ghosts</span></div>
-          {board.length === 0 && <div className="m-auto text-3xl text-muted">Scores appear as submissions are marked.</div>}
-          {board.map((t, i) => (
+          {rows.length === 0 && <div className="m-auto text-3xl text-muted">Scores appear as submissions are marked.</div>}
+          {rows.map((t, i) => (
             <div key={t.id} className="flex h-14 items-center gap-5">
               <Mono className="w-10 text-right text-[28px] text-muted">{i + 1}</Mono>
               <Mono className="w-24 text-3xl font-bold text-cyan">{t.id}</Mono>
-              <span className="flex-1 truncate text-3xl font-medium">{t.name}<span className="text-[22px] text-muted"> · zone {t.zone}{t.status === 'ejected' ? ' · ghost' : ''}</span></span>
-              <div className="h-3.5 w-56 overflow-hidden rounded-full bg-line"><div className="h-full bg-cyan" style={{ width: `${Math.max(2, (t.total / top) * 100)}%` }} /></div>
+              <span className="min-w-0 flex-1 truncate text-3xl font-medium">{t.name}</span>
+              <Mono className="w-28 text-[22px] text-muted">Z{t.zone}{t.status === 'ejected' ? ' · out' : ''}</Mono>
+              <div className="h-3.5 w-44 shrink-0 overflow-hidden rounded-full bg-line"><div className="h-full bg-cyan" style={{ width: `${Math.max(2, (t.total / top) * 100)}%` }} /></div>
               <Mono className="w-24 text-right text-[32px] font-bold">{Math.round(t.total)}</Mono>
             </div>
           ))}
         </section>
       </div>
       <footer className="flex gap-4">
-        {zones.map(([z, rows]) => (
-          <div key={z} className="flex-1 rounded-2xl border border-line bg-panel px-5 py-3.5">
+        {zones.map(([z, list]) => (
+          <div key={z} className="min-w-0 flex-1 rounded-2xl border border-line bg-panel px-5 py-3">
             <div className="text-[22px] text-muted">Zone {z}</div>
-            <div className="mt-1 text-3xl font-bold"><Mono className="text-cyan">{rows[0]?.id}</Mono> leads</div>
-            <div className="text-[22px] text-muted">{Math.round(rows[0]?.total || 0)} points</div>
+            <div className="mt-0.5 text-3xl font-bold"><Mono className="text-cyan">{list[0]?.id}</Mono> leads</div>
+            <div className="text-[22px] text-muted">{Math.round(list[0]?.total || 0)} points</div>
           </div>
         ))}
       </footer>
@@ -116,45 +125,52 @@ function Main({ data, now }) {
 // ----------------------------------------------------------------------------------------------- finale
 const ROLE = { impostor: ['#FF6B7A', '#3A1420', 'IMPOSTOR'], detective: ['#A99BFF', '#17223D', 'DETECTIVE'], crewmate: ['#4FE3A1', '#0F2A22', 'CREW'] }
 const STEP = 0.32
+const REPLAY_SECONDS = 10
 
 function Finale({ data, now }) {
   const f = data.finale
   const t = now - f.started_at
   const teams = f.teams
-  const revealEnd = teams.length * STEP + 2
+  const revealEnd = teams.length * STEP + 2.5
   const zones = Object.keys(f.replay).sort()
-  const replayEnd = revealEnd + Math.max(1, zones.length) * 9
+  const replayEnd = revealEnd + Math.max(1, zones.length) * REPLAY_SECONDS
   const stage = t < revealEnd ? 'reveal' : t < replayEnd ? 'replay' : 'results'
   return (
     <>
       <header className="flex items-center gap-6">
-        <Badge size={72} />
+        <Badge size={64} />
         <h1 className="m-0 font-display text-[52px] font-bold tracking-tight">{stage === 'reveal' ? 'The roles' : stage === 'replay' ? 'The sabotage, replayed' : 'The results'}</h1>
       </header>
       {stage === 'reveal' && <RevealWall teams={teams} t={t} />}
-      {stage === 'replay' && <Replay f={f} zone={zones[Math.min(zones.length - 1, Math.floor((t - revealEnd) / 9))]} />}
-      {stage === 'results' && <Results r={f.results} teams={teams} board={data.leaderboard.overall} />}
+      {stage === 'replay' && <Replay f={f} zone={zones[Math.min(zones.length - 1, Math.floor((t - revealEnd) / REPLAY_SECONDS))]} />}
+      {stage === 'results' && <Results r={f.results} teams={teams} />}
     </>
   )
 }
 
 function RevealWall({ teams, t }) {
   const zones = [...new Set(teams.map((x) => x.zone))]
+  const cols = zones.length >= 4 ? 1 : zones.length === 3 ? 2 : zones.length === 2 ? 3 : 4
   return (
-    <div className="grid flex-1 gap-5" style={{ gridTemplateColumns: `repeat(${Math.max(1, zones.length)}, minmax(0, 1fr))` }}>
+    <div className="grid flex-1 content-start gap-6" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(zones.length, 5))}, minmax(0, 1fr))` }}>
       {zones.map((z) => (
         <div key={z} className="flex flex-col gap-2">
           <div className="text-2xl font-semibold uppercase tracking-widest text-muted">Zone {z}</div>
-          {teams.filter((x) => x.zone === z).map((team) => {
-            const index = teams.indexOf(team)
-            const shown = t > index * STEP
-            const [color, bg, name] = ROLE[team.role] || ROLE.crewmate
-            return shown ? (
-              <div key={team.id} className="flip-in flex items-center justify-between rounded-xl border-2 px-4 py-2" style={{ borderColor: color, background: bg }}>
-                <Mono className="text-2xl font-bold">{team.id}</Mono><span className="text-xl font-bold tracking-wider" style={{ color }}>{name}{team.status === 'ejected' ? ' · R' + team.ejected_round : ''}</span>
-              </div>
-            ) : <div key={team.id} className="flex items-center rounded-xl border border-line bg-panel px-4 py-2"><Mono className="text-2xl text-muted">{team.id}</Mono></div>
-          })}
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {teams.filter((x) => x.zone === z).map((team) => {
+              const shown = t > teams.indexOf(team) * STEP
+              const [color, bg, name] = ROLE[team.role] || ROLE.crewmate
+              return shown ? (
+                <div key={team.id} className="flip-in flex flex-col gap-1 rounded-xl border-2 px-4 py-3" style={{ borderColor: color, background: bg }}>
+                  <Mono className="text-3xl font-bold">{team.id}</Mono>
+                  <span className="truncate text-xl text-muted">{team.name}</span>
+                  <span className="text-xl font-bold tracking-wider" style={{ color }}>{name}{team.status === 'ejected' ? ` · out R${team.ejected_round}` : ''}</span>
+                </div>
+              ) : (
+                <div key={team.id} className="flex flex-col gap-1 rounded-xl border border-line bg-panel px-4 py-3"><Mono className="text-3xl text-muted">{team.id}</Mono><span className="text-xl text-transparent">.</span><span className="text-xl text-transparent">.</span></div>
+              )
+            })}
+          </div>
         </div>
       ))}
     </div>
@@ -162,28 +178,40 @@ function RevealWall({ teams, t }) {
 }
 
 function Replay({ f, zone }) {
-  const rows = f.replay[zone] || []
-  const color = { minor: '#4FE3A1', major: '#FFC247', critical: '#FF6B7A' }
+  const events = f.replay[zone] || []
+  const tone = { minor: '#4FE3A1', major: '#FFC247', critical: '#FF6B7A', herring: '#9FB0D6' }
+  const rounds = [1, 2, 3, 4, 5]
   return (
-    <section className="flex flex-1 flex-col gap-3 overflow-hidden rounded-3xl border border-line bg-panel px-10 py-8">
-      <h2 className="m-0 font-display text-4xl font-bold">Zone {zone}</h2>
-      {rows.length === 0 && <div className="text-3xl text-muted">No sabotage was dropped here. A very quiet zone.</div>}
-      <div className="flex flex-col gap-2 overflow-hidden">
-        {rows.slice(0, 11).map((e, i) => (
-          <div key={i} className="flip-in flex items-center gap-6 text-[28px]" style={{ animationDelay: `${i * 0.25}s` }}>
-            <Mono className="w-24 text-muted">R{e.round} {e.at}</Mono>
-            <Mono className="w-24 font-bold text-coral">{e.team}</Mono>
-            <span className="w-40 rounded-md px-3 py-0.5 text-center text-xl font-bold uppercase" style={{ color: color[e.tier] || '#9FB0D6' }}>{e.kind === 'red_herring' ? 'herring' : e.kind === 'reactor' ? 'meltdown' : e.tier}</span>
-            <span className="flex-1 truncate">{e.title}</span><span className="text-muted">{e.module}</span>
-          </div>
-        ))}
+    <section className="flex flex-1 flex-col gap-3 overflow-hidden">
+      <h2 className="m-0 font-display text-4xl font-bold">Zone {zone} <span className="text-2xl font-medium text-muted">every drop, with its author</span></h2>
+      {events.length === 0 && <div className="text-3xl text-muted">No sabotage was dropped here. A very quiet zone.</div>}
+      <div className="grid flex-1 gap-3 overflow-hidden" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+        {rounds.map((r) => {
+          const list = events.filter((e) => e.round === r)
+          return (
+            <div key={r} className="flex min-w-0 flex-col gap-2 overflow-hidden rounded-2xl border border-line bg-panel p-3">
+              <div className="font-mono text-xl font-bold text-muted">ROUND {r}</div>
+              {list.length === 0 && <div className="text-xl text-muted">quiet</div>}
+              {list.slice(0, 8).map((e, i) => {
+                const kind = e.kind === 'red_herring' ? 'herring' : e.kind === 'reactor' ? 'critical' : e.tier
+                return (
+                  <div key={i} className="flip-in rounded-xl bg-panel2 px-3 py-2" style={{ animationDelay: `${(r * 8 + i) * 0.04}s` }}>
+                    <div className="flex items-center justify-between gap-2"><Mono className="text-xl font-bold text-coral">{e.team}</Mono><Mono className="text-lg text-muted">{e.at}</Mono><span className="text-base font-bold uppercase" style={{ color: tone[kind] || '#9FB0D6' }}>{e.kind === 'reactor' ? 'meltdown' : kind}</span></div>
+                    <div className="mt-0.5 text-[19px] leading-snug">{e.title}</div>
+                  </div>
+                )
+              })}
+              {list.length > 8 && <div className="text-lg text-muted">+{list.length - 8} more</div>}
+            </div>
+          )
+        })}
       </div>
     </section>
   )
 }
 
-function Results({ r, teams, board }) {
-  const nameOf = (id) => board.find((b) => b.id === id)?.name || teams.find((t) => t.id === id)?.id || id
+function Results({ r, teams }) {
+  const nameOf = (id) => teams.find((t) => t.id === id)?.name || id
   const slot = { 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }
   return (
     <div className="flex flex-1 flex-col gap-6">

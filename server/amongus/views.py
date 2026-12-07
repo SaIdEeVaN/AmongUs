@@ -56,12 +56,16 @@ class ViewsMixin:
         if ev["status"] != "running" or not ev["round_no"]:
             return []
         rt = self.rt(ev)
-        out = []
+        zones = {}
         for event in self.db.query("SELECT zone, release_rt FROM sabotage_events WHERE round_no = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"],)):
             end = event["release_rt"] + config.REACTOR_COUNTDOWN
-            if rt < end:
-                out.append({"zone": event["zone"], "ends_rt": end, "fixed": self.db.scalar("SELECT COUNT(*) FROM reactor r JOIN sabotage_events e ON e.id = r.event_id WHERE e.zone = ? AND e.round_no = ? AND e.kind = 'reactor'", (event["zone"], ev["round_no"]), default=0)})
-        return out
+            if rt < end:  # two Impostors can melt down one zone at once: one alarm, the most urgent clock
+                alert = zones.setdefault(event["zone"], {"zone": event["zone"], "ends_rt": end, "count": 0})
+                alert["ends_rt"] = min(alert["ends_rt"], end)
+                alert["count"] += 1
+        for alert in zones.values():
+            alert["fixed"] = self.db.scalar("SELECT COUNT(*) FROM reactor r JOIN sabotage_events e ON e.id = r.event_id WHERE e.zone = ? AND e.round_no = ? AND e.kind = 'reactor'", (alert["zone"], ev["round_no"]), default=0)
+        return sorted(zones.values(), key=lambda a: a["zone"])
 
     def _published_notes(self, number, zone):
         return [{"kind": w["kind"], "text": w["text"]} for w in self.db.query(
