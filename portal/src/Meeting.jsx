@@ -1,140 +1,192 @@
 import { useEffect, useState } from 'react'
 import { Crew } from './crew.jsx'
-import { Btn, Field, Mono, inputClass } from './ui.jsx'
+import { ClueBoard } from './ClueBoard.jsx'
 
-/** The vote board. Props are the whole contract: the live server feeds `voting`, `clue` and `ghost`; `onSubmit` locks the vote in. */
+const LIFT = 'shadow-[0_4px_0_var(--color-outline)]'
+const PICKED = 'bg-gold shadow-[0_4px_0_var(--color-outline),inset_0_0_0_3px_var(--color-amber)] -translate-y-0.5'
+const PRESS = 'transition-transform duration-75 active:translate-y-[3px] motion-reduce:transition-none'
+
 export default function EmergencyMeeting({ zone, round, teamId, clue, clueAt = '22:00', voting, ghost, locksAt = '29:00', onSubmit }) {
   return (
-    <div className="flex flex-col gap-5">
-      <MeetingHeader zone={zone} round={round} locksAt={locksAt} />
-      <Transmission clue={clue} clueAt={clueAt} round={round} />
-      {ghost ? <GhostPanel teamId={teamId} /> : voting.open ? <Ballot voting={voting} locksAt={locksAt} onSubmit={onSubmit} /> : <Closed mine={voting.mine} />}
+    <div className="flex flex-col gap-6">
+      <header className="hull hull-alarm flex items-end justify-between gap-3 overflow-hidden px-4 pb-4 pt-7">
+        <div aria-hidden="true" className="hazard-red absolute inset-x-0 top-0 h-3 border-b-[3px] border-outline" />
+        <div className="flex flex-col gap-1.5">
+          <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-coral">Zone {zone} · Round {round}</p>
+          <h1 className="outlined m-0 text-3xl leading-none text-balance">Emergency meeting</h1>
+        </div>
+        <p className="screen m-0 flex shrink-0 flex-col items-center px-3 py-1.5">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted">Vote locks</span>
+          <time className="font-mono text-2xl leading-tight text-amber">{locksAt}</time>
+        </p>
+      </header>
+
+      <ClueBoard zone={zone} round={round} clue={clue} clueAt={clueAt} />
+
+      {ghost ? <Ejected teamId={teamId} /> : voting.open ? <Ballot voting={voting} locksAt={locksAt} onSubmit={onSubmit} /> : <Closed voting={voting} />}
     </div>
   )
 }
 
-function MeetingHeader({ zone, round, locksAt }) {
+function Sticker() {
   return (
-    <header className="hull relative overflow-hidden px-5 pb-4 pt-6">
-      <div className="hazard-red absolute inset-x-0 top-0 h-2.5" />
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-extrabold uppercase tracking-[.18em] text-coral">Zone {zone} · round {round}</div>
-          <h2 className="outlined m-0 text-[30px] leading-none">Emergency meeting</h2>
-        </div>
-        <div className="screen px-3 py-1.5 text-center">
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-muted">Votes lock</div>
-          <Mono className="text-xl font-bold text-[#ff8a8a]">{locksAt}</Mono>
-        </div>
-      </div>
-    </header>
+    <span aria-hidden="true" className={`pop absolute -right-1.5 -top-3 z-10 rotate-[8deg] rounded-[14px] border-[3px] border-outline bg-amber px-2 font-display text-sm font-bold tracking-wider text-gold ${LIFT}`}>
+      VOTED
+    </span>
   )
 }
 
-/** The clue: a note pinned to the board, not an info card. Whispers and smear tips hang under it. */
-function Transmission({ clue, clueAt, round }) {
-  if (!clue) {
-    return (
-      <section className="screen px-5 py-4" aria-label="Clue">
-        <div className="text-xs font-extrabold uppercase tracking-widest text-muted">Incoming transmission</div>
-        <div className="mt-1 font-display text-xl">Nothing on the board yet. The clue lands at <Mono className="font-bold text-cyan">{clueAt}</Mono>, after your moderator approves it.</div>
-      </section>
-    )
-  }
+function Seat({ team, picked, onPick }) {
   return (
-    <section aria-label="Clue" className="paper relative -rotate-[0.6deg] px-5 pb-5 pt-7">
-      <span className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-[3px] border-outline bg-[#e03232]" style={{ boxShadow: '0 3px 0 #04050c, inset 3px 3px 0 rgba(255,255,255,.35)' }} aria-hidden="true" />
-      <div className="flex flex-wrap justify-between gap-x-3 text-[11px] font-extrabold uppercase tracking-widest text-[#475a85]">
-        <span>Transmission · round {clue.round ?? round}</span><span>Approved by your moderator</span>
+    <button type="button" aria-pressed={picked} onClick={() => onPick(team.id)}
+      className={`relative flex min-h-[76px] items-center gap-2.5 rounded-[16px] border-[3px] border-outline p-2 text-left text-ink ${PRESS} ${picked ? PICKED : `bg-hull2 ${LIFT}`}`}>
+      {picked && <Sticker />}
+      <span className={`shrink-0 transition-transform motion-reduce:transition-none ${picked ? 'scale-[1.18] -rotate-6' : ''}`}>
+        <Crew id={team.id} size={44} ring={picked ? '#ffd23f' : null} title="" />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="font-display text-[15px] font-semibold leading-tight">{team.name}</span>
+        <span className="font-mono text-xs text-muted">{team.id}</span>
+      </span>
+    </button>
+  )
+}
+
+function SkipSeat({ picked, onPick }) {
+  return (
+    <button type="button" aria-pressed={picked} onClick={() => onPick('skip')}
+      className={`relative col-span-2 flex min-h-16 items-center gap-3 rounded-[16px] border-[3px] px-3 text-left text-ink ${PRESS} ${picked ? `border-solid border-outline ${PICKED}` : 'border-dashed border-rim bg-ground'}`}>
+      {picked && <Sticker />}
+      <span aria-hidden="true" className="relative grid size-11 shrink-0 place-items-center rounded-full border-[3px] border-dashed border-rim">
+        <span className="h-[3px] w-7 -rotate-45 rounded-full bg-rim" />
+      </span>
+      <span className="flex flex-col">
+        <span className="font-display text-xl font-semibold leading-none tracking-wide">Skip</span>
+        <span className="text-sm text-muted">Counts as a vote. Cannot eject anyone.</span>
+      </span>
+    </button>
+  )
+}
+
+function Pick({ legend, name, options, value, onChange }) {
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
+      <legend className="mb-2 p-0 text-xs font-extrabold uppercase tracking-wider text-muted">{legend}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <label key={o.value} className="cursor-pointer">
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
+            <span className="inline-flex min-h-11 items-center rounded-[14px] border-[3px] border-outline bg-ground px-3 font-display text-sm font-medium shadow-[inset_0_3px_0_rgba(0,0,0,.35)] peer-checked:-translate-y-0.5 peer-checked:bg-amber peer-checked:text-gold peer-checked:shadow-[0_4px_0_var(--color-outline)] peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan">
+              {o.label}
+            </span>
+          </label>
+        ))}
       </div>
-      <p className="m-0 mt-2 font-display text-[23px] font-medium leading-snug">{clue.text}</p>
-      {clue.notes.length > 0 && (
-        <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
-          {clue.notes.map((n, i) => (
-            <li key={i} className={`rounded-[12px] px-3 py-2 text-sm font-bold ${n.kind === 'smear' ? 'border-[3px] border-dashed border-[#b2842a] bg-[#f4e7b8]' : 'border-[3px] border-outline bg-[#d6c8f2]'}`}>
-              <span className="block text-[10px] font-extrabold uppercase tracking-widest text-[#4a3a7a]">{n.kind === 'smear' ? 'Unverified tip, treat with care' : 'Ghost whisper, screened'}</span>{n.text}
-            </li>
-          ))}
-        </ul>
+    </fieldset>
+  )
+}
+
+const fromMine = (mine) => ({
+  pick: mine ? mine.target ?? 'skip' : null,
+  mod: mine?.module ?? '',
+  win: mine?.window != null ? String(mine.window) : '',
+})
+
+function Ballot({ voting, locksAt, onSubmit }) {
+  const { mine, candidates, modules, windows } = voting
+  const [draft, setDraft] = useState(() => fromMine(mine))
+  useEffect(() => { if (mine) setDraft(fromMine(mine)) }, [mine?.target, mine?.module, mine?.window])
+  const set = (key) => (value) => setDraft((d) => ({ ...d, [key]: value }))
+
+  const saved = fromMine(mine)
+  const unchanged = mine && saved.pick === draft.pick && saved.mod === draft.mod && saved.win === draft.win
+  const pickLabel = draft.pick === 'skip' ? 'Skip' : draft.pick
+  const lock = () => onSubmit({ target: draft.pick === 'skip' ? null : draft.pick, module: draft.mod || null, window: draft.win ? Number(draft.win) : null })
+
+  return (
+    <section aria-labelledby="ballot-title" className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1 px-1">
+        <h2 id="ballot-title" className="m-0 font-display text-2xl font-semibold">Cast your vote</h2>
+        <p className="m-0 text-sm leading-relaxed text-muted text-pretty">
+          Most votes ejects, if it holds at least a third of the valid votes. A tie ejects nobody.
+        </p>
+      </div>
+
+      <div role="group" aria-labelledby="ballot-title" className="grid grid-cols-2 gap-x-2.5 gap-y-3.5">
+        {candidates.map((t) => <Seat key={t.id} team={t} picked={draft.pick === t.id} onPick={set('pick')} />)}
+        <SkipSeat picked={draft.pick === 'skip'} onPick={set('pick')} />
+      </div>
+
+      <section aria-labelledby="evidence-title" className="hull flex flex-col gap-4 px-4 pb-5 pt-4">
+        <div className="flex items-baseline justify-between gap-2 pl-4 pr-6">
+          <h3 id="evidence-title" className="m-0 font-display text-lg font-semibold">Evidence</h3>
+          <span className="text-xs font-extrabold uppercase tracking-wider text-muted">Optional</span>
+        </div>
+        <Pick legend="Module you suspect" name="module" value={draft.mod} onChange={set('mod')}
+          options={[{ value: '', label: 'Not sure' }, ...modules.map((m) => ({ value: m, label: m }))]} />
+        <Pick legend="Drop window" name="window" value={draft.win} onChange={set('win')}
+          options={[{ value: '', label: 'Not sure' }, ...windows.map((w) => ({ value: String(w.id), label: w.label }))]} />
+        <p className="m-0 text-sm leading-relaxed text-muted">
+          Correct suspect <strong className="text-ink">+20</strong>. Module and window both match <strong className="text-ink">+5</strong> more.
+        </p>
+      </section>
+
+      <div className="sticky bottom-0 z-10 flex flex-col gap-2 rounded-t-[18px] border-[3px] border-b-0 border-outline bg-ground px-3 pb-4 pt-3">
+        <p className="m-0 text-center text-sm text-muted" aria-live="polite">
+          {mine
+            ? <>Your vote is in: <span className="font-mono text-ink">{mine.target ?? 'Skip'}</span>. Change it until <span className="font-mono text-amber">{locksAt}</span>.</>
+            : <>Pick one seat or Skip. Locks at <span className="font-mono text-amber">{locksAt}</span>.</>}
+        </p>
+        <button type="button" onClick={lock} disabled={!draft.pick || unchanged}
+          className="btn btn-primary min-h-16! w-full text-xl! font-bold!">
+          {unchanged ? `Locked: ${pickLabel}` : draft.pick ? `Lock my vote: ${pickLabel}` : 'Lock my vote'}
+        </button>
+      </div>
+    </section>
+  )
+}
+
+function Closed({ voting }) {
+  const { mine, candidates, modules, windows } = voting
+  const target = mine?.target ? candidates.find((c) => c.id === mine.target) : null
+  const windowLabel = windows.find((w) => w.id === mine?.window)?.label
+  return (
+    <section aria-labelledby="closed-title" className="hull flex flex-col gap-4 overflow-hidden px-4 pb-5 pt-8">
+      <div aria-hidden="true" className="hazard absolute inset-x-0 top-0 h-3 border-b-[3px] border-outline" />
+      <h2 id="closed-title" className="m-0 font-display text-xl font-semibold">
+        {mine ? 'Your vote is in' : 'The vote form is not open right now'}
+      </h2>
+      {mine && (
+        <div className="relative flex items-center gap-3 rounded-[16px] border-[3px] border-outline bg-gold p-3 shadow-[inset_0_0_0_3px_var(--color-amber)]">
+          <Sticker />
+          {target
+            ? <Crew id={target.id} size={52} ring="#ffd23f" title="" />
+            : <span aria-hidden="true" className="size-[52px] shrink-0 rounded-full border-[3px] border-dashed border-rim" />}
+          <span className="flex flex-col">
+            <span className="font-display text-lg font-semibold leading-tight">{target ? target.name : 'Skip'}</span>
+            {target && <span className="font-mono text-xs text-muted">{target.id}</span>}
+          </span>
+        </div>
+      )}
+      {mine && (
+        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted">Module</dt><dd className="m-0">{modules.includes(mine.module) ? mine.module : 'Not sure'}</dd>
+          <dt className="text-muted">Drop window</dt><dd className="m-0">{windowLabel ?? 'Not sure'}</dd>
+        </dl>
       )}
     </section>
   )
 }
 
-function Sticker() {
-  return <span className="pop absolute -right-2 -top-3 rotate-6 rounded-[8px] border-[3px] border-outline bg-[#ffd23f] px-2 py-0.5 font-display text-xs font-bold tracking-wider text-[#2b2204]" style={{ boxShadow: '0 2px 0 #04050c' }}>VOTED</span>
-}
-
-function Ballot({ voting, locksAt, onSubmit }) {
-  const { candidates, mine, modules, windows } = voting
-  const [pick, setPick] = useState(undefined) // undefined: nothing chosen yet, 'skip', or a team id
-  const [mod, setMod] = useState('')
-  const [win, setWin] = useState('')
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { if (mine) { setPick(mine.target ?? 'skip'); setMod(mine.module || ''); setWin(mine.window ? String(mine.window) : '') } }, [mine?.target, mine?.module, mine?.window])
-  const lock = async () => { setBusy(true); try { await onSubmit({ target: pick === 'skip' ? null : pick, module: mod || null, window: win ? Number(win) : null }) } finally { setBusy(false) } }
-  const label = pick && pick !== 'skip' ? `Lock my vote: ${pick}` : pick === 'skip' ? 'Lock my vote: Skip' : 'Lock my vote'
+function Ejected({ teamId }) {
   return (
-    <>
-      <section className="hull px-4 pb-5 pt-6" aria-label="Cast your vote">
-        <h3 className="outlined m-0 text-2xl">Who is the Impostor?</h3>
-        <p className="m-0 mt-1 text-sm font-bold text-muted">Most votes wins if it holds at least a third of the valid votes. A tie ejects nobody.</p>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {candidates.map((c) => {
-            const on = pick === c.id
-            return (
-              <button key={c.id} type="button" aria-pressed={on} onClick={() => setPick(c.id)} data-candidate
-                className={`paper relative flex min-h-[64px] items-center gap-2.5 px-2.5 py-2 text-left transition-transform ${on ? '-translate-y-1' : ''}`}
-                style={on ? { outline: '4px solid #ffd23f', outlineOffset: 2 } : undefined}>
-                <span className={on ? 'pop shrink-0' : 'shrink-0'}><Crew id={c.id} size={on ? 46 : 42} /></span>
-                <span className="min-w-0"><Mono className="block text-[15px] font-bold leading-tight">{c.id}</Mono><span className="block truncate text-[13px] font-extrabold leading-tight text-[#3b4a6e]">{c.name}</span></span>
-                {on && <Sticker />}
-              </button>
-            )
-          })}
-        </div>
-        <button type="button" aria-pressed={pick === 'skip'} onClick={() => setPick('skip')}
-          className={`relative mt-3 flex min-h-[56px] w-full items-center justify-between gap-3 rounded-[14px] border-[3px] border-dashed px-4 text-left ${pick === 'skip' ? 'border-[#ffd23f] bg-[#4a3f18]' : 'border-[#6c7aa3] bg-[#1a2136]'}`}>
-          <span><span className="block font-display text-lg font-semibold">Skip</span><span className="block text-xs font-bold text-muted">counts as a vote, cannot eject</span></span>
-          {pick === 'skip' && <Sticker />}
-        </button>
-        <div className="mt-5 border-t-[3px] border-dashed border-[#0b0f1f] pt-4">
-          <div className="mb-2 font-display text-lg font-semibold">Evidence <span className="text-sm font-bold text-muted">(optional)</span></div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Module"><select className={inputClass} value={mod} onChange={(e) => setMod(e.target.value)}><option value="">Not sure</option>{modules.map((m) => <option key={m}>{m}</option>)}</select></Field>
-            <Field label="Drop window"><select className={inputClass} value={win} onChange={(e) => setWin(e.target.value)}><option value="">Not sure</option>{windows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></Field>
-          </div>
-          <p className="m-0 mt-3 text-xs font-bold text-muted">A correct suspect earns +20, plus +5 when your module and window match.</p>
-        </div>
-      </section>
-      <div className="sticky bottom-3 z-10 flex flex-col gap-1.5 rounded-[18px] border-[3px] border-outline bg-[#171d30] p-3" style={{ boxShadow: '0 5px 0 #04050c' }}>
-        <Btn disabled={pick === undefined || busy} onClick={lock} className="w-full !min-h-[52px] text-lg">{label}</Btn>
-        <div className="text-center text-xs font-extrabold uppercase tracking-wider text-muted">{mine ? `Your vote is in. Change it until ${locksAt}` : `You can change it until ${locksAt}`}</div>
-      </div>
-    </>
-  )
-}
-
-function Closed({ mine }) {
-  return (
-    <section className="hull flex items-center gap-4 px-5 py-5">
-      {mine?.target ? <Crew id={mine.target} size={56} /> : <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-[3px] border-dashed border-[#6c7aa3] font-display text-sm text-muted">skip</span>}
-      <div>
-        <div className="font-display text-xl font-semibold">{mine ? `Your vote is in: ${mine.target || 'Skip'}` : 'The ballot box is shut'}</div>
-        <div className="text-sm font-bold text-muted">{mine ? 'The tally runs when the vote locks.' : 'Voting opens at 27:30 and locks at 29:00.'}</div>
-      </div>
-    </section>
-  )
-}
-
-function GhostPanel({ teamId }) {
-  return (
-    <section className="hull hull-alarm flex items-center gap-4 px-5 py-5">
-      <Crew id={teamId} size={56} out />
-      <div>
-        <div className="outlined text-xl">You were ejected</div>
-        <div className="text-sm font-bold text-[#f6d0d4]">Ejected teams cannot vote. You can still fix bugs for half points and post one whisper a round.</div>
-      </div>
+    <section aria-labelledby="ejected-title" className="hull hull-alarm flex flex-col gap-3 overflow-hidden px-4 pb-5 pt-8">
+      <div aria-hidden="true" className="hazard-red absolute inset-x-0 top-0 h-3 border-b-[3px] border-outline" />
+      <div className="flex items-center gap-3"><Crew id={teamId} size={56} out title="" /><h2 id="ejected-title" className="outlined m-0 text-3xl">Ejected</h2></div>
+      <p className="m-0 font-display text-lg font-medium">Your team cannot vote.</p>
+      <p className="m-0 text-sm leading-relaxed text-muted text-pretty">
+        You can still fix bugs for half points and post one whisper a round.
+      </p>
     </section>
   )
 }

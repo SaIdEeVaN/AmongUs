@@ -1,51 +1,117 @@
+import { useSyncExternalStore } from 'react'
 import { Crew } from './crew.jsx'
-import { Btn, Mono } from './ui.jsx'
 
-const reduced = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const motionQuery = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+const subscribe = (cb) => { motionQuery?.addEventListener('change', cb); return () => motionQuery?.removeEventListener('change', cb) }
+function useReducedMotion() {
+  return useSyncExternalStore(subscribe, () => Boolean(motionQuery?.matches), () => false)
+}
 
-/** The hero interaction: a big round button. Holding fills it from the bottom with red hazard tape, and it trembles near the end. */
+function Band({ tone = 'hazard', at = 'top' }) {
+  const edge = at === 'top' ? 'top-0 border-b-[3px]' : 'bottom-0 border-t-[3px]'
+  return <div aria-hidden="true" className={`${tone} absolute inset-x-0 h-3 border-outline ${edge}`} />
+}
+
 export function HoldToReveal({ open, progress, handlers }) {
+  const still = useReducedMotion()
   const p = Math.max(0, Math.min(1, progress))
-  const amp = !reduced() && p > 0.55 ? (p - 0.55) * 9 : 0
-  const t = typeof performance !== 'undefined' ? performance.now() : 0
-  const shake = amp ? `translate(${(Math.sin(t / 22) * amp).toFixed(1)}px, ${(Math.cos(t / 17) * amp).toFixed(1)}px)` : undefined
+  const amp = still || p < 0.55 ? 0 : (p - 0.55) * 9
+  const holding = p > 0
+  const transform = [
+    holding ? 'translateY(4px)' : '',
+    amp ? `translate(${Math.sin(p * 90) * amp}px, ${Math.cos(p * 70) * amp * 0.5}px) rotate(${Math.sin(p * 60) * amp * 0.4}deg)` : '',
+  ].join(' ') || undefined
+
   return (
-    <button type="button" {...handlers} disabled={!open} aria-label="Hold to reveal your role"
-      className="relative grid h-[232px] w-[232px] select-none touch-none place-items-center overflow-hidden rounded-full border-[5px] border-outline"
-      style={{ background: open ? '#6e1620' : '#1b2236', boxShadow: p > 0 ? '0 3px 0 #04050c, inset 0 0 0 4px rgba(255,255,255,.12)' : '0 9px 0 #04050c, inset 0 5px 0 rgba(255,255,255,.2), inset 0 -8px 0 rgba(0,0,0,.25)', transform: shake || (p > 0 ? 'translateY(6px)' : undefined), transition: p > 0 ? 'none' : 'transform .12s, box-shadow .12s' }}>
-      <span className="hazard-red absolute inset-x-0 bottom-0" style={{ height: `${p * 100}%`, opacity: p > 0 ? 1 : 0 }} aria-hidden="true" />
-      <span className="outlined relative text-[26px] leading-tight">{open ? (p > 0 ? 'Keep holding' : 'Hold to reveal') : 'Not open yet'}</span>
-    </button>
+    <section aria-labelledby="role-title" className="hull flex flex-col gap-6 overflow-hidden px-5 pb-6 pt-8">
+      <Band />
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="role-title" className="m-0 font-display text-2xl font-semibold">Your role</h2>
+        <span className="text-xs font-extrabold uppercase tracking-wider text-muted">Eyes only</span>
+      </div>
+
+      <button
+        type="button"
+        disabled={!open}
+        aria-describedby="reveal-rules"
+        onContextMenu={(e) => e.preventDefault()}
+        {...handlers}
+        style={{ transform, boxShadow: holding ? '0 2px 0 var(--color-outline)' : '0 6px 0 var(--color-outline)' }}
+        className="relative mx-auto grid size-56 touch-none select-none place-items-center overflow-hidden rounded-full border-[4px] border-outline bg-hull2 text-ink [-webkit-touch-callout:none] [-webkit-user-select:none]"
+      >
+        <span aria-hidden="true" className="hazard absolute inset-x-0 bottom-0 border-t-[3px] border-outline" style={{ height: `${p * 100}%`, borderTopWidth: holding ? 3 : 0 }} />
+        <span aria-hidden="true" className="absolute inset-3 rounded-full border-[3px] border-dashed border-rim/70" />
+        <span className="relative flex flex-col items-center gap-1">
+          <span className="outlined text-5xl leading-none">{open ? 'Hold' : 'Locked'}</span>
+          <span className="outlined text-lg">{!open ? 'Not open yet' : holding ? 'Keep holding' : 'to reveal'}</span>
+        </span>
+      </button>
+
+      <ul id="reveal-rules" className="m-0 flex list-none flex-col gap-2.5 p-0 text-sm leading-relaxed text-muted">
+        {!open && <li className="font-display text-base font-medium text-amber">Waiting for the MC to open the reveal.</li>}
+        <li>Hold for under a second. It hides itself after a few idle seconds, so nobody can read it over your shoulder.</li>
+        <li><strong className="text-ink">Every reveal is written to the audit log.</strong> Never say your role aloud.</li>
+      </ul>
+    </section>
   )
 }
 
 const ROLES = {
-  impostor: { name: 'IMPOSTOR', ink: '#ff8a8a', line: 'Sabotage from the menu. Stay out of the clue.', hull: 'hull hull-alarm' },
-  crewmate: { name: 'CREWMATE', ink: '#7dffa0', line: 'Fix the bugs. Read every diff the server sends you.', hull: 'hull', rim: '#4ae26e' },
-  detective: { name: 'DETECTIVE', ink: '#cdbdff', line: 'You may ask the server one yes/no question a round. Share the answer, or lie.', hull: 'hull', rim: '#b9a3ff' },
+  impostor: {
+    word: 'Impostor', color: 'var(--color-coral)', className: 'hull hull-alarm', banded: true,
+  },
+  crewmate: {
+    word: 'Crewmate', color: 'var(--color-mint)', className: 'hull',
+    style: { background: 'var(--color-go)', boxShadow: '0 6px 0 var(--color-outline), inset 0 0 0 3px var(--color-mint)' },
+  },
+  detective: {
+    word: 'Detective', color: 'var(--color-violet)', className: 'hull',
+    style: { boxShadow: '0 6px 0 var(--color-outline), inset 0 0 0 3px var(--color-violet)' },
+  },
 }
 
-/** The splash after the hold. The role fills the card; an Impostor sees exactly one ally. */
 export function RoleCard({ info, onHide }) {
-  const r = ROLES[info.role] || ROLES.crewmate
-  const hot = info.role === 'impostor'
+  const r = ROLES[info.role] ?? ROLES.crewmate
   return (
-    <div className={`${r.hull} pop relative w-full overflow-hidden px-5 pb-5 pt-8 text-center`} style={r.rim ? { boxShadow: `0 6px 0 #04050c, inset 0 0 0 4px ${r.rim}` } : undefined}>
-      {hot && <><div className="hazard-red absolute inset-x-0 top-0 h-3" /><div className="hazard-red absolute inset-x-0 bottom-0 h-3" /></>}
-      <div className="text-xs font-extrabold uppercase tracking-[.25em] text-muted">You are</div>
-      <div className="outlined mt-1 text-[46px] leading-none" style={{ color: r.ink }}>{r.name}</div>
-      <p className="m-0 mt-3 text-sm font-bold text-[#e3e9fb]">{r.line}</p>
-      {info.ally && (
-        <div className="mt-4 flex items-center gap-3 rounded-[16px] border-[3px] border-outline bg-[#2a0b11] px-3 py-2.5 text-left" style={{ boxShadow: '0 3px 0 #04050c' }}>
-          <Crew id={info.ally.id} size={52} />
-          <div className="min-w-0">
-            <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#ff9a9a]">Your one ally</div>
-            <div className="truncate font-display text-lg font-semibold"><Mono>{info.ally.id}</Mono> {info.ally.name}</div>
-            <div className="text-xs font-bold text-muted">You do not know the third Impostor.</div>
-          </div>
-        </div>
+    <section aria-labelledby="role-word" aria-live="polite" style={r.style}
+      className={`${r.className} flip-in flex flex-col gap-5 overflow-hidden px-5 ${r.banded ? 'pb-9 pt-9' : 'pb-6 pt-7'}`}>
+      {r.banded && <Band tone="hazard-red" />}
+      {r.banded && <Band tone="hazard-red" at="bottom" />}
+
+      <div className="flex flex-col gap-1">
+        <p className="m-0 text-xs font-extrabold uppercase tracking-wider text-muted">You are</p>
+        <h2 id="role-word" className="outlined pop m-0 text-[52px] uppercase leading-none" style={{ color: r.color }}>{r.word}</h2>
+      </div>
+
+      {info.role === 'impostor' && <Ally ally={info.ally} />}
+      {info.role === 'crewmate' && (
+        <p className="m-0 font-display text-lg font-medium leading-snug text-pretty">Fix the bugs. Read the clue. Vote the Impostors off the ship.</p>
       )}
-      <Btn tone="ghost" onClick={onHide} className="mt-5 w-full">Hide now</Btn>
+      {info.role === 'detective' && (
+        <p className="m-0 font-display text-lg font-medium leading-snug text-pretty">
+          You may ask the server one yes/no question a round. Share the answer, or lie.
+        </p>
+      )}
+
+      <button type="button" onClick={onHide} className="btn btn-ghost min-h-14! w-full text-lg!">Hide now</button>
+      <p className="m-0 -mt-2 text-center text-xs text-muted">Hides itself after a few idle seconds.</p>
+    </section>
+  )
+}
+
+function Ally({ ally }) {
+  if (!ally) return <p className="m-0 text-sm leading-relaxed text-muted">You do not know the other Impostors.</p>
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-4">
+        <span className="bob shrink-0"><Crew id={ally.id} size={72} ring="#ff6262" title={`Team ${ally.id}`} /></span>
+        <span className="flex flex-col gap-0.5">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-muted">Your one ally</span>
+          <span className="font-display text-xl font-semibold leading-tight">{ally.name}</span>
+          <span className="font-mono text-sm text-ink">{ally.id}</span>
+        </span>
+      </div>
+      <p className="m-0 text-sm leading-relaxed text-muted">You do not know the third Impostor.</p>
     </div>
   )
 }

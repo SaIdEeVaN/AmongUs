@@ -155,11 +155,7 @@ function RoleTab({ state, toast }) {
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-12" onPointerDown={bump} onKeyDown={bump}>
       <section className="flex w-full flex-col items-center gap-4 self-start lg:col-span-5" aria-label="Role reveal">
         {!info ? (
-          <div className="hull flex w-full flex-col items-center gap-4 px-5 pb-6 pt-8">
-            <p className="m-0 text-center text-sm font-bold text-muted">Hold to reveal. It hides itself after a few idle seconds, so nobody can read it over your shoulder.</p>
-            <HoldToReveal open={state.event.reveal_open} progress={hold.progress} handlers={hold.handlers} />
-            <p className="m-0 text-center text-xs font-bold text-muted">Every reveal is written to the audit log. Never say your role aloud.</p>
-          </div>
+          <HoldToReveal open={state.event.reveal_open} progress={hold.progress} handlers={hold.handlers} />
         ) : <RoleCard info={info} onHide={() => setInfo(null)} />}
       </section>
       <div className="flex flex-col gap-5 lg:col-span-7">

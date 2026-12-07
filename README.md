@@ -75,6 +75,7 @@ team avatar for every team in one of twelve suit colours (T01 red, T02 blue, and
   not the game's character sprite, logo or fonts, which belong to their publisher (the playbook's own risk table says to use original
   crew icons and retitle posters if needed). If you hold a licence for other artwork, replace the body of `<Crew>` and keep its props.
 * The role wall, the replay and the podium on the projector, the vote board and the role reveal on the phones all use the same kit.
+* **Made with v0.** The phone vote board and role reveal (`Meeting.jsx`, `ClueBoard.jsx`, `RoleReveal.jsx`) were generated in v0 from this design system and a strict brief (no gradients-on-glass, no icon libraries, no stock copy), then reviewed and adapted by hand. The rest of the interface was built directly on the same kit.
 
 ## How a round works
 
