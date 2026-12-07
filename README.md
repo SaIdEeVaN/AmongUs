@@ -9,6 +9,9 @@ Every 30-minute round ends in a clue, a discussion and a vote.
 https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
+The same interface is also served from Vercel at https://amongus-titanium.vercel.app: static files there, with `/api`
+proxied to the server above (see [Hosting the interface on Vercel](#hosting-the-interface-on-vercel-optional)), so it
+shares the same wake-up delay.
 
 **Design:** the Claude Design canvas for the interface is
 https://claude.ai/artifact/LinWYHrTzKRRjrWF6ZAgNP (private to the owner).
