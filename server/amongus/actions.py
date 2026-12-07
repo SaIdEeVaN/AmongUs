@@ -189,6 +189,8 @@ class ActionsMixin:
         return {"event": event_id, "window": window, "label": window_label(window), "drops_in": max(0, int(release_at - rt))}
 
     def submit_wildcard(self, team_id, diff_text, note=""):
+        if not self.allow_uploads:
+            raise GameError("Wildcards run code during the vet, so they are switched off on this public demo.", 403)
         team, number, rt, _window = self._gate(team_id)
         if self._wildcard_event(team_id):
             raise GameError("You already have a wildcard in play. One per team per game.", 409)

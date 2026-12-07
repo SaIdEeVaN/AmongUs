@@ -79,20 +79,30 @@ def demo(args):
     while not server.started:
         time.sleep(0.1)
     sys.path.insert(0, str(REPO))
+    import shutil
     from sim.bots import run_event
+    data_dir = Path(args.data or REPO / "data")
+    game.snapshot("demo-start")
     print("  Bots are playing. Open the projector and watch. Ctrl-C to stop.\n")
     try:
-        stats = run_event("http://127.0.0.1:%d" % args.port, args.pack or str(REPO / "pack"), str(Path(args.data or REPO / "data")),
-                          scale=args.scale, loop=args.loop)
-        print("\n  Event finished. Bot activity: %s" % stats.counts)
-        final = getattr(stats, "final", None)
-        if final:
-            res = final["results"]
-            print("  Impostors still active: %d of %d (S = %.0f%%, prize band %s)" % (res["impostors_active"], res["impostors_total"], res["survival_share"] * 100, res["band"]))
-            for prize in res["prizes"]:
-                print("    place %d  Rs %-5d %s (%s)" % (prize["place"], prize["amount"], prize["team"], prize["kind"]))
-        if stats.errors:
-            print("  %d bot errors, first few:\n    %s" % (len(stats.errors), "\n    ".join(stats.errors[:8])))
+        while True:
+            stats = run_event("http://127.0.0.1:%d" % args.port, args.pack or str(REPO / "pack"), str(data_dir), scale=args.scale)
+            print("\n  Event finished. Bot activity: %s" % stats.counts)
+            final = getattr(stats, "final", None)
+            if final:
+                res = final["results"]
+                print("  Impostors still active: %d of %d (S = %.0f%%)" % (res["impostors_active"], res["impostors_total"], res["survival_share"] * 100))
+                for prize in res["prizes"]:
+                    print("    place %d  Rs %-5d %s (%s)" % (prize["place"], prize["amount"], prize["team"], prize["kind"]))
+            if stats.errors:
+                print("  %d bot errors, first few:\n    %s" % (len(stats.errors), "\n    ".join(stats.errors[:8])))
+            if not args.loop:
+                print("\n  The server stays up so you can watch the finale on the projector. Ctrl-C to stop.")
+                while True:
+                    time.sleep(3600)
+            time.sleep(args.dwell)  # let the finale play, then start a fresh event
+            game.restore_snapshot("demo-start")
+            shutil.rmtree(data_dir / "bots", ignore_errors=True)
     except KeyboardInterrupt:
         pass
     server.should_exit = True
@@ -134,7 +144,8 @@ def main(argv=None):
     m.add_argument("--port", type=int, default=8000)
     m.add_argument("--teams", type=int, default=60)
     m.add_argument("--scale", type=float, default=20.0, help="round seconds per real second (20 = a round in 90 s)")
-    m.add_argument("--loop", action="store_true", help="restart the whole event when it ends")
+    m.add_argument("--loop", action="store_true", help="restart a fresh event after each finale (a permanent demo)")
+    m.add_argument("--dwell", type=int, default=90, help="seconds to leave the finale on screen before a --loop restart")
     m.set_defaults(func=demo)
     c = sub.add_parser("credentials", help="print staff passwords")
     common(c)

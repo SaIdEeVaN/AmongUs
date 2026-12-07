@@ -16,6 +16,10 @@ def seed_demo(game, teams=60, seed="demo", zones=None):
     for n in range(1, teams + 1):
         game.add_team("T%02d" % n, team_name(n - 1), ["Member A%d" % n, "Member B%d" % n], "", tiers[n % 3], pin="%04d" % (1000 + n), seat="Z%d-%02d" % ((n - 1) % 5 + 1, n))
     info = game.assign_roles(seed=seed, zones=zones)
+    seats = {}
+    for row in game.db.query("SELECT id, zone FROM teams ORDER BY zone, id"):
+        seats[row["zone"]] = seats.get(row["zone"], 0) + 1
+        game.db.execute("UPDATE teams SET seat = ? WHERE id = ?", ("Z%d-%02d" % (row["zone"], seats[row["zone"]]), row["id"]))
     game.open_reveal("demo")
     return info
 
