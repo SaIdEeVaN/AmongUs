@@ -3,7 +3,7 @@
 
 PY ?= .venv/bin/python
 
-.PHONY: setup pack verify test ui run demo demo-lite sandbox-image clean
+.PHONY: setup pack verify test ui run demo demo-lite demo-fast sandbox-image clean
 
 setup:            ## create venv, install server + dev deps, install UI deps
 	python3 -m venv .venv
@@ -29,7 +29,10 @@ run:              ## start the game server on 0.0.0.0:8000
 demo:             ## bot teams through the REAL pipeline (git patches, pytest sandbox), everything on one machine
 	$(PY) -m amongus demo
 
-demo-lite:        ## 60 bot teams in-process, no code runs, loops forever (light enough for a laptop or a free host)
+demo-lite:        ## 60 bot teams in-process, REAL TIME (a round is 30 minutes), no code runs, loops forever
+	$(PY) -m amongus demo --lite --teams 60 --loop
+
+demo-fast:        ## the same, 20x speed (a round in 90 seconds) for a quick tour of every screen
 	$(PY) -m amongus demo --lite --teams 60 --scale 20 --loop
 
 sandbox-image:    ## build the scoring sandbox image, once, for AMONGUS_RUNNER=docker

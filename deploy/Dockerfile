@@ -20,5 +20,5 @@ USER demo
 ENV AMONGUS_DATA=/data AMONGUS_PACK=/app/pack AMONGUS_UI=/app/portal/dist AMONGUS_LITE=1 AMONGUS_PUBLIC=1
 EXPOSE 8000
 
-# A fresh event starts about every 14 minutes: 70 teams, one round in 2 minutes (scale 15).
-CMD ["sh", "-c", "python -m amongus demo --lite --loop --dwell 60 --teams 70 --scale 15 --host 0.0.0.0 --port ${PORT:-8000} --data /data --pack /app/pack"]
+# Real time (scale 1): a 30 minute round takes 30 minutes, all five rounds about 2h 40m, then a fresh event starts.
+CMD ["sh", "-c", "python -m amongus demo --lite --loop --dwell 60 --teams 70 --scale 1 --host 0.0.0.0 --port ${PORT:-8000} --data /data --pack /app/pack"]

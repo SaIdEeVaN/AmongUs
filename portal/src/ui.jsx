@@ -83,16 +83,16 @@ export function Ring({ value, size = 200, stroke = 14, color = '#4ae26e', childr
 /** Timeline of the 30-minute script with the drop windows, hard stop and vote marked, drawn as a task bar. */
 export function Timeline({ rt, total = 1800, windows = [240, 540, 840], stop = 1320, discussion = 1500, voting = 1650 }) {
   const pct = (s) => `${(s / total) * 100}%`
-  const marks = [[0, '00'], ...windows.map((w) => [w, String(w / 60).padStart(2, '0')]), [stop, '22 stop'], [discussion, '25'], [voting, '27:30']]
+  const marks = [[0, '00'], ...windows.map((w) => [w, String(w / 60).padStart(2, '0')]), [stop, '22'], [discussion, '25'], [voting, '27:30']]
   return (
     <div>
       <div className="taskbar relative" role="img" aria-label="Round timeline">
         <i style={{ width: pct(rt) }} />
         {marks.slice(1).map(([s, label]) => <b key={label} className="absolute inset-y-0 w-[3px] bg-outline" style={{ left: pct(s) }} />)}
       </div>
-      <div className="relative h-8 font-mono text-xs font-bold text-muted">
+      <div className="relative h-8 font-mono text-[11px] font-bold text-muted sm:text-xs">
         {marks.map(([s, label]) => (
-          <span key={label} className={`absolute top-2 ${s === stop ? 'text-amber' : ''}`} style={{ left: pct(s), transform: s === 0 ? 'none' : 'translateX(-50%)' }}>{label}</span>
+          <span key={label} className={`absolute top-2 ${s === stop ? 'text-amber' : ''} ${s === discussion ? 'hidden sm:inline' : ''}`} title={s === stop ? 'Hard stop' : undefined} style={{ left: pct(s), transform: s === 0 ? 'none' : 'translateX(-50%)' }}>{label}{s === stop && <span className="hidden sm:inline"> stop</span>}</span>
         ))}
       </div>
     </div>

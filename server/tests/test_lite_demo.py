@@ -88,3 +88,14 @@ def test_a_whole_lite_event_plays_to_the_finale_and_awards_prizes(tmp_path, caps
     assert scored >= 24 * 2 and scored + late >= 24 * 3
     assert game.db.scalar("SELECT COUNT(*) FROM ejections WHERE status = 'confirmed'", default=0) >= 3
     assert {"sabotage", "organic", "sabotage_fix"} <= {r["category"] for r in game.db.query("SELECT DISTINCT category FROM scores")}
+
+
+def test_the_demo_runs_in_real_time_unless_asked_otherwise(monkeypatch):
+    """A 30 minute round must take 30 minutes. Speeding the demo up is always an explicit --scale."""
+    from amongus import __main__ as cli
+    seen = {}
+    monkeypatch.setattr(cli, "demo", lambda args: seen.update(scale=args.scale, lite=args.lite))
+    cli.main(["demo", "--lite"])
+    assert seen == {"scale": 1.0, "lite": True}
+    cli.main(["demo", "--lite", "--scale", "20"])
+    assert seen["scale"] == 20.0

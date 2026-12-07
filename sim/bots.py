@@ -305,7 +305,7 @@ class Director(threading.Thread):
             self.stats.bump("finale")
 
 
-def run_event(url, pack_dir, data_dir, teams=None, scale=20.0, loop=False, report_every=15, seed=1):
+def run_event(url, pack_dir, data_dir, teams=None, scale=1.0, loop=False, report_every=15, seed=1):
     """Play a whole event. Returns the stats object once the event is finished."""
     data_dir = Path(data_dir)
     stats, stop = Stats(), threading.Event()
@@ -343,7 +343,7 @@ def main(argv=None):
     parser.add_argument("--pack", default=str(Path(__file__).resolve().parents[1] / "pack"))
     parser.add_argument("--data", default=str(Path(__file__).resolve().parents[1] / "data"))
     parser.add_argument("--teams", type=int, default=0)
-    parser.add_argument("--scale", type=float, default=20.0)
+    parser.add_argument("--scale", type=float, default=1.0, help="1 is real time")
     arguments = parser.parse_args(argv)
     stats = run_event(arguments.url, arguments.pack, arguments.data, arguments.teams or None, arguments.scale)
     print(json.dumps({"counts": stats.counts, "errors": stats.errors[:20]}, indent=2))

@@ -5,7 +5,7 @@ five zones, 60 to 70 teams, one LAN game server. Teams fix bugs in a small shop 
 ("Orbit Mart") while hidden **Impostor** teams drop sabotage patches into the **Crewmates'** code.
 Every 30-minute round ends in a clue, a discussion and a vote.
 
-**Live demo (free hosted instance, plays a whole 70-team event on a loop):**
+**Live demo (free hosted instance, plays a whole 70-team event on a loop, in real time: a round is 30 minutes):**
 https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
@@ -27,8 +27,9 @@ https://www.figma.com/board/dvonhhE25SWtDH8ZbhQmqW (private to the owner; the sa
 git clone https://github.com/SaIdEeVaN/AmongUs && cd AmongUs
 python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
 
-python -m amongus demo --lite --teams 70 --scale 20 --loop   # light: bots call the game directly
-python -m amongus demo --teams 24 --scale 30                 # the REAL pipeline: git patches + pytest sandbox
+python -m amongus demo --lite --teams 70 --scale 20 --loop   # light, bots call the game directly, 20x speed so a round takes 90 s
+python -m amongus demo --teams 24 --scale 30                 # the REAL pipeline (git patches + pytest sandbox), 30x speed
+python -m amongus demo --lite --teams 70 --loop              # no --scale means real time: 30 minutes a round, as on the day
 ```
 
 | Open | Who it is for |

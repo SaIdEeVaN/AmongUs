@@ -162,7 +162,6 @@ function RoleTab({ state, toast }) {
         {info?.role === 'impostor' && <Sabotage state={state} toast={toast} />}
         {info?.role === 'detective' && <Detective toast={toast} />}
         {info?.role === 'crewmate' && <Card title="Crewmate"><p className="m-0 text-sm text-muted">Fix the bugs, read every diff the server sends you, and watch the clue. Ship Scan, the Hint Token and your Revert Token are on the Tools tab.</p></Card>}
-        {!info && <Card title="Locked"><p className="m-0 text-sm text-muted">Everything role-specific stays hidden until you reveal. This page looks the same for every team.</p></Card>}
       </div>
     </div>
   )

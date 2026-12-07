@@ -76,7 +76,8 @@ def demo(args):
     game = app.state.game
     if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
         seed_demo(game, args.teams, "demo")
-        game.set_scale(args.scale, "demo")
+    if abs(float(game.event()["time_scale"] or 1.0) - args.scale) > 1e-9:
+        game.set_scale(args.scale, "demo")  # also when a database already exists: the flag always wins
     banner(app, args.port, demo=True)
     server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -158,7 +159,7 @@ def main(argv=None):
     m.add_argument("--host", default="0.0.0.0")
     m.add_argument("--port", type=int, default=8000)
     m.add_argument("--teams", type=int, default=60)
-    m.add_argument("--scale", type=float, default=20.0, help="round seconds per real second (20 = a round in 90 s)")
+    m.add_argument("--scale", type=float, default=1.0, help="round seconds per real second: 1 is real time (a 30 minute round takes 30 minutes); 20 shows a round in 90 s")
     m.add_argument("--lite", action="store_true", help="in-process bots with no git or pytest: light enough for a free hosted instance")
     m.add_argument("--loop", action="store_true", help="restart a fresh event after each finale (a permanent demo)")
     m.add_argument("--dwell", type=int, default=90, help="seconds to leave the results on screen, after the reveal wall and the replay, before a --loop restart")
