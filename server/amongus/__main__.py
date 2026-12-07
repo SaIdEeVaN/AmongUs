@@ -34,7 +34,9 @@ def banner(app, port, demo=False):
     print("  Moderator  http://%s:%d/mod      (mod1..mod5)" % (host, port))
     print("  Admin/MC   http://%s:%d/admin    (admin, mc, judge1, judge2)" % (host, port))
     print("  Staff passwords are in %s" % (Path(app.state.game.data_dir) / "secrets.json"))
-    if demo:
+    if demo and os.environ.get("AMONGUS_STAFF_PASSWORD"):
+        print("  DEMO: staff accounts use the AMONGUS_STAFF_PASSWORD you set; team T01 has PIN 1001, T02 1002, ...")
+    elif demo:
         print("  DEMO: every staff password is 'demo'; team T01 has PIN 1001, T02 1002, ...")
     else:
         print("  admin password: %s" % secrets["admin"])
