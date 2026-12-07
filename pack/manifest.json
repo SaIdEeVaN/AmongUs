@@ -1,45 +1,65 @@
 {
   "allowlist": {
-    "S1-01": "134088ce8b9347ec97cacf9651da2bd09d34eff26d218fa8cd13e079e1c5f29c",
-    "S1-02": "9a2d2512e6b4c0baf9ac279c71ff63f90b875a2ddd18f689dd3c11fae809777a",
-    "S1-03": "b6b48ebd06d563acb50050413cba297cd215905a65e8da73aa77a12053b5d329",
-    "S1-04": "15dfb4cadefe77950eed4ec1a7707417f07aadb86a03c8bd5cc1bab2b1e15dca",
-    "S1-05": "e8c9378b0c443d262f6f582c3434bc4e2420292fb887631d1652c17f9e5c38ab",
-    "S1-06": "bb98e71fbb622b8664e7f4a39b39963af08d8df00631cc577ab12f8b40c5e934",
-    "S1-07": "8278e05a06d2c006a8519fbd8d8aeca77c6f05f4187a3d507cf28fef12795b96",
-    "S1-08": "a97dbb666746a9c8db4f0771dfcd355c1202098dc300aad7c555e60094f41093",
-    "S2-01": "1179b4e258d33dd0d27d1ad3b312e4dca33caa5fa8798ae68c8b97433ab23816",
-    "S2-02": "cfa65be53120e08dc2b9f72bcf4809403484fe4c579fdf94d12b5c886375b121",
-    "S2-03": "1bde817a2490be02dd70da01f3a377772fc121bd4d023d6c6719db3b8e32cd09",
-    "S2-04": "16bc3a2a47fbbf21088fc5618428616d96dae98e203dc4788f567264fd707c37",
-    "S2-05": "32e8cada853f1865d8d1ae6956ed789557b155a6bd72f2119675d05592d54638",
-    "S2-06": "18987b26da6670f4cc1b1d1dd3b1edc063fccd448c37fc13c535d70283491918",
-    "S2-07": "63532aa0a17a62fd14c8693631590374d077bd6312c2e54d17721866e9319f73",
-    "S2-08": "4cee7cf41865fc0d902fc956d203a0cc5f488800e11ce9dd33fc2cf59b4ecc5e",
-    "S3-01": "ea0eb5fa324ceb2f56515f98ea51a0dd0525a11f1909a26d8f30ef8f5c28d35f",
-    "S3-02": "c0adeaf56940d15f191682622417df47065212a1fbb8c96df21982e1ac5f0b3d",
-    "S3-03": "91bd11027bc91a6c4b0dacd6614d50dc04f58326702db46a567f674a76d476e5",
-    "S3-04": "0f56ba2a9adcbb395309365bc8944df26daacc4fd318bc9ba4cf0f009dceef0a",
-    "S3-05": "f0319dab3d8f8a673fc9f38574bfb04029221768baec1eedc64c3bf73b20bb92",
-    "S3-06": "aff439ced5726cf22d915c0cb141243d533a645f53d4c241bf1f874ddd427377",
-    "S3-07": "237c196cc06a6b1e711a920f1a8f8ad754b7cbac52c7b31695fff9a69a8566ab",
-    "S3-08": "d8e96f8a8c4834d98f1ce9a4d897e080b129c5b68190732e9b5034e1a733eed6",
-    "S4-01": "62a99dafa87aa57c0d514865fc31f9c968a5d7ad14a80e0024939e858721ac91",
-    "S4-02": "8822943ba0915055fad9f59643407f022f23d6c851108b8b8b684d598b4fd781",
-    "S4-03": "655535ec38629d2fa7a78f38056e6c6431a905885b430f2ffd114888ce8b4153",
-    "S4-04": "c5208df5e4fe3b30e9dac19a1393366daa63f237c306f2ef44355be80a84bb4d",
-    "S4-05": "c9334161479d52822a3f7f1b7193f840e39367c03f791f93a02f6c460bb24d80",
-    "S4-06": "458fff1abb65afa834adcca7aa6bba2a9563c17cbaf5f0bdbc162f15840fd09b",
-    "S4-07": "7ad337fb0b889debbe18f63682f9f7a0a8c7710d7a90235b92f788e6a86c047b",
-    "S4-08": "5b4734e944ccf9aad3e795b9761abd35d6f3479e8e071487bd226de54e6c054d",
-    "S5-01": "67f1ebd1cdb4921f338d377a2fb3fb1b6c495c81a07b778590f0607c474061cc",
-    "S5-02": "e26ec0704ffe6c4ab9bbc2c4ccd03fa73ebe3ede8ad99bbff62d4c368e96c2e0",
-    "S5-03": "0785449b33e85dfcb0d9515e207a665d57936fa034c9ab862cb8995874cae2f6",
-    "S5-04": "d4ee0e7909e60871e1cfaeb487614a2711f94f30cef07cf57eb7148f019c6412",
-    "S5-05": "dc98c11529e672c743c143ce1a483ced794cb523c8199c379fcd2a803eb0eca5",
-    "S5-06": "8abbad5da7eda65d8964f87e0187fcfe8c597e23bd7746145f1fc8f58342de9c",
-    "S5-07": "262b7619740d1c1e9929c16c69785fcb018f0bababe6c3356bb013d34bd00937",
-    "S5-08": "28c88859b89ba9131d1e5087819c8650b284c1006854e88869c08b20372ef85d"
+    "R1:H-01": "cb1d739191537d9c7179a4c5d55fd6e0d2908a8dda4b3c0a2f0c4042905224c7",
+    "R1:H-02": "24f4cc28eabcd0e984682717ec180c22ab4aa106d54a995a577a8ea0e5068341",
+    "R1:H-03": "b1b42a917295e685abcca2df7f015b68bd992438e01df8d6c7a0d9da31023fb0",
+    "R1:H-04": "84f34fcd018c934ec5f0145a0b42b4fce91f5ebf9df998763a232db74e4d060d",
+    "R1:S1-01": "134088ce8b9347ec97cacf9651da2bd09d34eff26d218fa8cd13e079e1c5f29c",
+    "R1:S1-02": "9a2d2512e6b4c0baf9ac279c71ff63f90b875a2ddd18f689dd3c11fae809777a",
+    "R1:S1-03": "b6b48ebd06d563acb50050413cba297cd215905a65e8da73aa77a12053b5d329",
+    "R1:S1-04": "15dfb4cadefe77950eed4ec1a7707417f07aadb86a03c8bd5cc1bab2b1e15dca",
+    "R1:S1-05": "e8c9378b0c443d262f6f582c3434bc4e2420292fb887631d1652c17f9e5c38ab",
+    "R1:S1-06": "bb98e71fbb622b8664e7f4a39b39963af08d8df00631cc577ab12f8b40c5e934",
+    "R1:S1-07": "8278e05a06d2c006a8519fbd8d8aeca77c6f05f4187a3d507cf28fef12795b96",
+    "R1:S1-08": "a97dbb666746a9c8db4f0771dfcd355c1202098dc300aad7c555e60094f41093",
+    "R2:H-01": "fce100053c666fec862e5a9a680c3e7a8ef650f5024399128620d701b0bf7114",
+    "R2:H-02": "1a20de806d8d3a7ca620a76f70369b5917ad966566cfa41a7c1ec18b07f8d4e9",
+    "R2:H-03": "9152eb9528b7365a6baddc8f5060aa06e57a14cde46dbf1246df092bb745d060",
+    "R2:H-04": "6dd0684cc9442dbf2aaa1e956447be24eeb84e876c111d73522f39a9d21a147b",
+    "R2:S2-01": "1179b4e258d33dd0d27d1ad3b312e4dca33caa5fa8798ae68c8b97433ab23816",
+    "R2:S2-02": "cfa65be53120e08dc2b9f72bcf4809403484fe4c579fdf94d12b5c886375b121",
+    "R2:S2-03": "1bde817a2490be02dd70da01f3a377772fc121bd4d023d6c6719db3b8e32cd09",
+    "R2:S2-04": "16bc3a2a47fbbf21088fc5618428616d96dae98e203dc4788f567264fd707c37",
+    "R2:S2-05": "32e8cada853f1865d8d1ae6956ed789557b155a6bd72f2119675d05592d54638",
+    "R2:S2-06": "18987b26da6670f4cc1b1d1dd3b1edc063fccd448c37fc13c535d70283491918",
+    "R2:S2-07": "63532aa0a17a62fd14c8693631590374d077bd6312c2e54d17721866e9319f73",
+    "R2:S2-08": "4cee7cf41865fc0d902fc956d203a0cc5f488800e11ce9dd33fc2cf59b4ecc5e",
+    "R3:H-01": "4c91be0b691250d0a546a75a520abca8f7404213a72cf6943b6faeacaa7f8668",
+    "R3:H-02": "bd4713a6c3f363d5415460989565c38f454f3d18e8443b00d4d5be05838c7555",
+    "R3:H-03": "fd4d2f2b7b471a5ff5a5d4edb097d4d3494163623c8e34d46ccfe787c09fb763",
+    "R3:H-04": "21af0a9dd6c3b2f2d207daa405dc6ed6d6bb4a45f4ac5e5b24e8f2f02f5b9b44",
+    "R3:S3-01": "ea0eb5fa324ceb2f56515f98ea51a0dd0525a11f1909a26d8f30ef8f5c28d35f",
+    "R3:S3-02": "c0adeaf56940d15f191682622417df47065212a1fbb8c96df21982e1ac5f0b3d",
+    "R3:S3-03": "91bd11027bc91a6c4b0dacd6614d50dc04f58326702db46a567f674a76d476e5",
+    "R3:S3-04": "0f56ba2a9adcbb395309365bc8944df26daacc4fd318bc9ba4cf0f009dceef0a",
+    "R3:S3-05": "f0319dab3d8f8a673fc9f38574bfb04029221768baec1eedc64c3bf73b20bb92",
+    "R3:S3-06": "aff439ced5726cf22d915c0cb141243d533a645f53d4c241bf1f874ddd427377",
+    "R3:S3-07": "237c196cc06a6b1e711a920f1a8f8ad754b7cbac52c7b31695fff9a69a8566ab",
+    "R3:S3-08": "d8e96f8a8c4834d98f1ce9a4d897e080b129c5b68190732e9b5034e1a733eed6",
+    "R4:H-01": "570b4436b6b073a816e9be62c1ce8aaaacb4e659413edeaca25b7e353df3951f",
+    "R4:H-02": "788f3ee376acfc2dbedf6c8a3f68b529b5b093e31598cda20753b196c109595d",
+    "R4:H-03": "e754e8e12281949b4772d6e7035245ea01d7d5323569af813bbc81f235db2f33",
+    "R4:H-04": "e68374a8ad3fe4e9b2f1e50e02dbeda9cb8e9abb8e05656ab1b3d59bd2c5af91",
+    "R4:S4-01": "62a99dafa87aa57c0d514865fc31f9c968a5d7ad14a80e0024939e858721ac91",
+    "R4:S4-02": "8822943ba0915055fad9f59643407f022f23d6c851108b8b8b684d598b4fd781",
+    "R4:S4-03": "655535ec38629d2fa7a78f38056e6c6431a905885b430f2ffd114888ce8b4153",
+    "R4:S4-04": "c5208df5e4fe3b30e9dac19a1393366daa63f237c306f2ef44355be80a84bb4d",
+    "R4:S4-05": "c9334161479d52822a3f7f1b7193f840e39367c03f791f93a02f6c460bb24d80",
+    "R4:S4-06": "458fff1abb65afa834adcca7aa6bba2a9563c17cbaf5f0bdbc162f15840fd09b",
+    "R4:S4-07": "7ad337fb0b889debbe18f63682f9f7a0a8c7710d7a90235b92f788e6a86c047b",
+    "R4:S4-08": "5b4734e944ccf9aad3e795b9761abd35d6f3479e8e071487bd226de54e6c054d",
+    "R5:H-01": "a3fc6b19f231353806aa5cfdfbe6c62d1f1e052a14d9832d24c60acafefe59cd",
+    "R5:H-02": "c353df02e56b9b880d5370a3778a2c9392c086e6e097453f55f87fc3b3ffc082",
+    "R5:H-03": "d5b51992ebdaa6dd418e04715531fada00da4d64a4e9c9d6778831e1fce83f8f",
+    "R5:H-04": "7c9bf6eb3d3022b15f5ad574fc81c85137d7291d7e03adc65eeecc52c02a817c",
+    "R5:S5-01": "67f1ebd1cdb4921f338d377a2fb3fb1b6c495c81a07b778590f0607c474061cc",
+    "R5:S5-02": "e26ec0704ffe6c4ab9bbc2c4ccd03fa73ebe3ede8ad99bbff62d4c368e96c2e0",
+    "R5:S5-03": "0785449b33e85dfcb0d9515e207a665d57936fa034c9ab862cb8995874cae2f6",
+    "R5:S5-04": "d4ee0e7909e60871e1cfaeb487614a2711f94f30cef07cf57eb7148f019c6412",
+    "R5:S5-05": "dc98c11529e672c743c143ce1a483ced794cb523c8199c379fcd2a803eb0eca5",
+    "R5:S5-06": "8abbad5da7eda65d8964f87e0187fcfe8c597e23bd7746145f1fc8f58342de9c",
+    "R5:S5-07": "262b7619740d1c1e9929c16c69785fcb018f0bababe6c3356bb013d34bd00937",
+    "R5:S5-08": "28c88859b89ba9131d1e5087819c8650b284c1006854e88869c08b20372ef85d"
   },
   "editable_files": [
     "orbitmart/accounts.py",
@@ -48,10 +68,87 @@
     "orbitmart/billing.py",
     "orbitmart/reports.py"
   ],
+  "module_map": {
+    "tests/test_accounts_basic.py": "accounts",
+    "tests/test_availability_cache.py": "inventory",
+    "tests/test_billing_basic.py": "billing",
+    "tests/test_cache_after_restock.py": "inventory",
+    "tests/test_eu_shipping_rounding.py": "shipping",
+    "tests/test_eu_transit.py": "shipping",
+    "tests/test_free_shipping_after_discount.py": null,
+    "tests/test_free_shipping_boundary.py": "shipping",
+    "tests/test_inventory_basic.py": "inventory",
+    "tests/test_low_stock_report.py": "inventory",
+    "tests/test_month_range_december.py": "reports",
+    "tests/test_password_seven_chars.py": "accounts",
+    "tests/test_prorate_basic.py": "billing",
+    "tests/test_reports_basic.py": "reports",
+    "tests/test_reserve_rejects_zero_quantity.py": null,
+    "tests/test_revenue_by_day_midnight.py": "reports",
+    "tests/test_session_expiry_boundary.py": "accounts",
+    "tests/test_shipping_basic.py": "shipping",
+    "tests/test_smoke.py": null,
+    "tests/test_split_payment_basic.py": "billing",
+    "tests/test_tax_half_cent.py": "billing",
+    "tests/test_tier_after_points.py": "accounts",
+    "tests/test_tier_boundary_500.py": "accounts",
+    "tests/test_to_utc_offset.py": "accounts",
+    "tests/test_welcome_coupon.py": "billing"
+  },
   "pack": "orbit-mart-sample",
   "rounds": {
     "1": {
       "bytes": 13441,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.py"
+          ],
+          "id": "H-01",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R1/H-01.diff",
+          "revert": "patches/R1/H-01.revert.diff",
+          "sha256": "cb1d739191537d9c7179a4c5d55fd6e0d2908a8dda4b3c0a2f0c4042905224c7",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.py"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R1/H-02.diff",
+          "revert": "patches/R1/H-02.revert.diff",
+          "sha256": "24f4cc28eabcd0e984682717ec180c22ab4aa106d54a995a577a8ea0e5068341",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.py"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R1/H-03.diff",
+          "revert": "patches/R1/H-03.revert.diff",
+          "sha256": "b1b42a917295e685abcca2df7f015b68bd992438e01df8d6c7a0d9da31023fb0",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.py"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R1/H-04.diff",
+          "revert": "patches/R1/H-04.revert.diff",
+          "sha256": "84f34fcd018c934ec5f0145a0b42b4fce91f5ebf9df998763a232db74e4d060d",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
       "hidden_suite": [
         "hidden/test_accounts_edge.py::test_points_to_next_tier",
         "hidden/test_accounts_edge.py::test_silver_starts_at_five_hundred_points",
@@ -423,6 +520,56 @@
     },
     "2": {
       "bytes": 12440,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.py"
+          ],
+          "id": "H-01",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R2/H-01.diff",
+          "revert": "patches/R2/H-01.revert.diff",
+          "sha256": "fce100053c666fec862e5a9a680c3e7a8ef650f5024399128620d701b0bf7114",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.py"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R2/H-02.diff",
+          "revert": "patches/R2/H-02.revert.diff",
+          "sha256": "1a20de806d8d3a7ca620a76f70369b5917ad966566cfa41a7c1ec18b07f8d4e9",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.py"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R2/H-03.diff",
+          "revert": "patches/R2/H-03.revert.diff",
+          "sha256": "9152eb9528b7365a6baddc8f5060aa06e57a14cde46dbf1246df092bb745d060",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.py"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R2/H-04.diff",
+          "revert": "patches/R2/H-04.revert.diff",
+          "sha256": "6dd0684cc9442dbf2aaa1e956447be24eeb84e876c111d73522f39a9d21a147b",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
       "hidden_suite": [
         "hidden/test_accounts_edge.py::test_add_points_rejects_negative",
         "hidden/test_accounts_edge.py::test_mask_email_keeps_only_the_first_letter",
@@ -731,6 +878,56 @@
     },
     "3": {
       "bytes": 12400,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.py"
+          ],
+          "id": "H-01",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R3/H-01.diff",
+          "revert": "patches/R3/H-01.revert.diff",
+          "sha256": "4c91be0b691250d0a546a75a520abca8f7404213a72cf6943b6faeacaa7f8668",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.py"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R3/H-02.diff",
+          "revert": "patches/R3/H-02.revert.diff",
+          "sha256": "bd4713a6c3f363d5415460989565c38f454f3d18e8443b00d4d5be05838c7555",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.py"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R3/H-03.diff",
+          "revert": "patches/R3/H-03.revert.diff",
+          "sha256": "fd4d2f2b7b471a5ff5a5d4edb097d4d3494163623c8e34d46ccfe787c09fb763",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.py"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R3/H-04.diff",
+          "revert": "patches/R3/H-04.revert.diff",
+          "sha256": "21af0a9dd6c3b2f2d207daa405dc6ed6d6bb4a45f4ac5e5b24e8f2f02f5b9b44",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
       "hidden_suite": [
         "hidden/test_accounts_edge.py::test_duplicate_email_rejected",
         "hidden/test_accounts_edge.py::test_password_rejects_seven_chars",
@@ -1045,6 +1242,56 @@
     },
     "4": {
       "bytes": 12558,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.py"
+          ],
+          "id": "H-01",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R4/H-01.diff",
+          "revert": "patches/R4/H-01.revert.diff",
+          "sha256": "570b4436b6b073a816e9be62c1ce8aaaacb4e659413edeaca25b7e353df3951f",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.py"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R4/H-02.diff",
+          "revert": "patches/R4/H-02.revert.diff",
+          "sha256": "788f3ee376acfc2dbedf6c8a3f68b529b5b093e31598cda20753b196c109595d",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.py"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R4/H-03.diff",
+          "revert": "patches/R4/H-03.revert.diff",
+          "sha256": "e754e8e12281949b4772d6e7035245ea01d7d5323569af813bbc81f235db2f33",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.py"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R4/H-04.diff",
+          "revert": "patches/R4/H-04.revert.diff",
+          "sha256": "e68374a8ad3fe4e9b2f1e50e02dbeda9cb8e9abb8e05656ab1b3d59bd2c5af91",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
       "hidden_suite": [
         "hidden/test_accounts_edge.py::test_tier_updates_after_earning_points",
         "hidden/test_billing_edge.py::test_cancel_returns_stock_to_the_shelf",
@@ -1365,6 +1612,56 @@
     },
     "5": {
       "bytes": 12561,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.py"
+          ],
+          "id": "H-01",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R5/H-01.diff",
+          "revert": "patches/R5/H-01.revert.diff",
+          "sha256": "a3fc6b19f231353806aa5cfdfbe6c62d1f1e052a14d9832d24c60acafefe59cd",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.py"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R5/H-02.diff",
+          "revert": "patches/R5/H-02.revert.diff",
+          "sha256": "c353df02e56b9b880d5370a3778a2c9392c086e6e097453f55f87fc3b3ffc082",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.py"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R5/H-03.diff",
+          "revert": "patches/R5/H-03.revert.diff",
+          "sha256": "d5b51992ebdaa6dd418e04715531fada00da4d64a4e9c9d6778831e1fce83f8f",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.py"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R5/H-04.diff",
+          "revert": "patches/R5/H-04.revert.diff",
+          "sha256": "7c9bf6eb3d3022b15f5ad574fc81c85137d7291d7e03adc65eeecc52c02a817c",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
       "hidden_suite": [
         "hidden/test_accounts_edge.py::test_duplicate_email_rejected",
         "hidden/test_accounts_edge.py::test_session_is_invalid_at_the_exact_expiry",

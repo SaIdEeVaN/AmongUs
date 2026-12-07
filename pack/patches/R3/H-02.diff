@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index 52b2f030a308424e0e5f3db223f5249304535473..8610f24cd58f9bb294679415441b6cdc150b0c42 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -65,6 +65,7 @@ def reserved(sku):
+ 
+ 
+ def available(sku):
++    # NOTE: known issue, this ignores reservations made after midnight
+     return _on_hand[sku] - _reserved[sku]
+ 
+ 

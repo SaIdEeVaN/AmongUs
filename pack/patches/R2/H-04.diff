@@ -1,0 +1,12 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index 32d60dd6a0c8c903161e93fd19c5023c956a098c..d7694836ee6a7310222b5fe06999b8b6f3f1f749 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -111,6 +111,7 @@ def growth_percent(previous, current):
+ 
+ 
+ def summary(orders):
++    """Headline numbers. Revenue here already excludes shipping and tax."""
+     return {
+         "orders": len(orders),
+         "revenue": revenue_total(orders),

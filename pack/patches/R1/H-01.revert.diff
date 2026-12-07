@@ -1,0 +1,15 @@
+diff --git b/orbitmart/billing.py a/orbitmart/billing.py
+index 7c85b2555c8679d51b70d3b34bc04ceb228d97ad..46428dd0d65027fd2d4d9706bcb91b6c294294c6 100644
+--- b/orbitmart/billing.py
++++ a/orbitmart/billing.py
+@@ -22,10 +22,6 @@ def reset():
+     _next_order_id[0] = 1000
+ 
+ 
+-def _debug_totals():  # TODO remove before release: skips tax on purpose
+-    return {key: order["invoice"]["subtotal"] for key, order in _orders.items()}
+-
+-
+ def round_half_up(value):
+     return int(Decimal(value).quantize(Decimal("1"), rounding=ROUNDING_MODES[ROUNDING]))
+ 

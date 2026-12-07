@@ -155,12 +155,12 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
             start_repo(pack / info["zip"], release)
             base = snapshot(release)
             compilable = [name for name in EDITABLE if compiles(base[name].decode("utf-8"), name)]
-            patches = {entry["id"]: (pack / entry["patch"]).read_bytes() for entry in info["sabotage"]}
-            reverts = {entry["id"]: (pack / entry["revert"]).read_bytes() for entry in info["sabotage"]}
+            patches = {entry["id"]: (pack / entry["patch"]).read_bytes() for entry in info["sabotage"] + info["herring"]}
+            reverts = {entry["id"]: (pack / entry["revert"]).read_bytes() for entry in info["sabotage"] + info["herring"]}
             fixes = {entry["id"]: (pack / entry["fix"]).read_bytes() for entry in info["organic"]}
 
             # 2. clean apply and revert, no tests needed
-            for entry in info["sabotage"]:
+            for entry in info["sabotage"] + info["herring"]:
                 fresh = work / ("clean-%s" % entry["id"])
                 shutil.copytree(release, fresh)
                 ok, detail = safe_apply(fresh, patches[entry["id"]])
@@ -191,7 +191,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                 if not_green:
                     failures.append("R%d is not fully green after every solution: %s" % (round_no, not_green[:4]))
                 fixed_snapshot = snapshot(fixed)
-                for entry in info["sabotage"]:
+                for entry in info["sabotage"] + info["herring"]:
                     probe = work / ("probe-%s" % entry["id"])
                     shutil.copytree(fixed, probe)
                     ok, detail = safe_apply(probe, patches[entry["id"]])
@@ -199,7 +199,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                         failures.append("%s does not apply to the fixed tree: %s" % (entry["id"], detail))
                         continue
                     result = run_tests(probe)
-                    for node in entry["detect"] + entry["visible_failing"]:
+                    for node in entry.get("detect", []) + entry.get("visible_failing", []):
                         if result.get(node, False):
                             failures.append("%s: %s still passes after the patch" % (entry["id"], node))
                     ok, detail = safe_apply(probe, reverts[entry["id"]])
@@ -211,7 +211,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
 
             # 4. edited copies
             avoid = {}
-            for entry in info["sabotage"]:
+            for entry in info["sabotage"] + info["herring"]:
                 text = patches[entry["id"]].decode("utf-8")
                 for file_name in entry["files"]:
                     avoid.setdefault(file_name, []).extend(hunk_ranges(text))

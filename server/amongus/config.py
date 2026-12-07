@@ -1,0 +1,95 @@
+"""Every number from the Implementation Playbook, in one place.
+
+Times inside a round are "round seconds" (0-1800). The server clock maps real time onto
+round seconds through a time scale, so the whole 30-minute script can run in minutes for demos.
+"""
+import os
+
+# ---------------------------------------------------------------- the 30-minute round script
+ROUND_SECONDS = 1800
+DROP_WINDOWS = (240, 540, 840)  # minutes 4, 9, 14: queued patches are released
+CLUE_DRAFT_AT = 1200  # 20:00 clue draft appears for the moderator
+HARD_STOP = 1320  # 22:00 auto-submit, sandbox scoring, clue reveal starts
+DISCUSSION_AT = 1500  # 25:00
+VOTING_AT = 1650  # 27:30
+VOTING_LOCK = 1740  # 29:00 vote form locks, tally runs
+SUBMIT_GRACE = 60  # seconds after the hard stop before a final submission is flagged late
+
+PHASES = (
+    ("live", 0, HARD_STOP),
+    ("clue", HARD_STOP, DISCUSSION_AT),
+    ("discussion", DISCUSSION_AT, VOTING_AT),
+    ("voting", VOTING_AT, VOTING_LOCK),
+    ("resolution", VOTING_LOCK, ROUND_SECONDS),
+)
+
+ROUND_TITLES = {1: "System Boot", 2: "Hidden Sabotage", 3: "Suspicion Rising", 4: "Critical Breakdown", 5: "Final Showdown"}
+CHAOS_CARDS = {2: "comms_down", 3: "driver_swap", 4: "radio_silence", 5: "double_time"}
+CHAOS_TEXT = {
+    "comms_down": "Comms Down: ship test is disabled for 5 minutes.",
+    "driver_swap": "Driver Swap: the typist switches every 7 minutes.",
+    "radio_silence": "Radio Silence: no talking between teams.",
+    "double_time": "Double Time: one hidden test counts double.",
+}
+COMMS_DOWN_SECONDS = 300
+DRIVER_SWAP_SECONDS = 420
+
+# ---------------------------------------------------------------- roles per zone
+IMPOSTORS_PER_ZONE = 3
+DETECTIVES_PER_ZONE = 1
+ZONES = 5
+
+# ---------------------------------------------------------------- sabotage
+TIER_POINTS = {"minor": 10, "major": 20, "critical": 35}
+TIER_HEAT = {"minor": 1, "major": 2, "critical": 3}
+SABOTAGE_BUDGET = 2  # per round
+SABOTAGE_COOLDOWN = 360  # 6 minutes
+WILDCARD_TIER = "major"
+WILDCARD_MAX_LINES = 15
+REACTOR_COUNTDOWN = 240  # 4 minutes
+REACTOR_ROUNDS = (3, 4, 5)
+REACTOR_PENALTY = 10
+REACTOR_FIX_BONUS = 10
+REACTOR_FIRST_N = 3
+VENT_ROUND_DELAY = 1
+RED_HERRING_COST = 1
+LAST_STAND_ROUND = 5
+SMEAR_COST = 15
+BACKCHANNEL_PER_ROUND = 3
+WHISPER_WORDS = 10
+BUZZER_HUDDLE = 60
+
+# ---------------------------------------------------------------- scoring
+ORGANIC_POINTS_PER_SEVERITY = 10
+SABOTAGE_FIX_POINTS = 15
+SABOTAGE_FIRST_FIXERS = 3
+SABOTAGE_FIRST_FIX_BONUS = 5
+VISIBLE_GREEN_POINTS = 5
+LINT_CLEAN_POINTS = 5
+VOTE_IMPOSTOR_POINTS = 20
+VOTE_EVIDENCE_BONUS = 5
+CREW_SURVIVE_POINTS = 5
+IMPOSTOR_SURVIVE_POINTS = 20
+MISDIRECTION_POINTS = 15
+MIN_SURVIVAL_SHARE = 0.3
+COVER_FIX_WEIGHT = 0.5
+GHOST_FIX_WEIGHT = 0.5
+HINT_COST = 5
+STRATEGY_MAX = 10
+VOTE_FLOOR_NUMERATOR, VOTE_FLOOR_DENOMINATOR = 1, 3
+
+PRIZES = (5000, 3000, 2000)  # rupees
+PRIZE_POOL = sum(PRIZES)
+
+# ---------------------------------------------------------------- operations
+RUNS_PER_SUBMISSION = 3  # the median of three runs ignores flaky results
+SANDBOX_WORKERS = 4
+SANDBOX_TIMEOUT = 20
+SANDBOX_MEMORY_MB = 256
+SHIP_POLL_SECONDS = 10
+BACKUP_SECONDS = 60
+PENALTY_LADDER = ("warning", "20-point penalty", "disqualification")
+
+
+def env(name, default=None):
+    return os.environ.get("AMONGUS_" + name, default)

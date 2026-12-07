@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 from .catalogue.model import MODULE_FILES, apply_edits
+from .catalogue.herring import HERRINGS
 from .catalogue.organic import ORGANIC
 from .catalogue.sabotage import SABOTAGE
 from .runner import PYTEST_INI, failed_ids, lint_warnings, run_tests
@@ -167,6 +169,21 @@ def shipped_visible(round_no, base, extra):
     return ["tests/" + name for name in sorted(names)] + ["tests/conftest.py"]
 
 
+def module_of(text):
+    """The orbitmart module a visible test file mostly exercises (None for the import smoke test).
+
+    Counts the outermost module in each assert line, e.g. `reports` in `assert reports.x(billing.y())`.
+    """
+    counts = {name: 0 for name in ("accounts", "inventory", "shipping", "billing", "reports")}
+    for line in text.splitlines():
+        if line.strip().startswith(("assert", "with pytest.raises")):
+            match = re.search(r"\b(accounts|inventory|shipping|billing|reports)\.", line)
+            if match:
+                counts[match.group(1)] += 1
+    best = max(counts, key=counts.get)
+    return best if counts[best] else None
+
+
 def build(out=DEFAULT_OUT, verbose=True):
     out = Path(out)
     say = print if verbose else (lambda *a, **k: None)
@@ -258,6 +275,15 @@ def build(out=DEFAULT_OUT, verbose=True):
                 if sabotage_info[sabotage.id]["failed"].intersection(bug.detect):
                     problems.add("sabotage %s also breaks the detector of organic %s" % (sabotage.id, bug.id))
 
+        problems.raise_if_any()
+        say("      red herrings must change no test result ...")
+        for herring in HERRINGS:
+            results, lint = run_variant(apply_edits(clean, herring["edits"]), "herring")
+            broke = sorted(failed_ids(clean_results, results))
+            if broke:
+                problems.add("red herring %s changes test results: %s" % (herring["id"], broke[:3]))
+            if lint > clean_lint:
+                problems.add("red herring %s adds a pyflakes finding" % herring["id"])
         problems.raise_if_any()
         say("[4/5] releases, patches, solutions ...")
         if out.exists():
@@ -370,13 +396,25 @@ def build(out=DEFAULT_OUT, verbose=True):
                     "sha256": sha256(forward), "visible": bool(shipped_failing), "visible_failing": shipped_failing,
                 })
 
+            herring_entries = []
+            for herring in HERRINGS:
+                forward, revert = git_patches(release_files, herring["edits"])
+                files, lines = patch_stats(forward)
+                (round_dir / (herring["id"] + ".diff")).write_bytes(forward)
+                (round_dir / (herring["id"] + ".revert.diff")).write_bytes(revert)
+                herring_entries.append({
+                    "id": herring["id"], "module": herring["module"], "title": herring["title"], "files": files,
+                    "lines": lines, "patch": "patches/R%d/%s.diff" % (round_no, herring["id"]),
+                    "revert": "patches/R%d/%s.revert.diff" % (round_no, herring["id"]), "sha256": sha256(forward),
+                })
+
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no,
                 "zip": "releases/R%d.zip" % round_no, "zip_sha256": sha256(archive), "bytes": len(archive),
                 "visible_dir": "visible/R%d" % round_no, "visible_tests": len(visible_ids),
                 "visible_red_at_start": visible_red, "lint_baseline": start_lint,
                 "hidden_suite": suite, "regression": regression,
-                "organic": organic_entries, "sabotage": sabotage_entries,
+                "organic": organic_entries, "sabotage": sabotage_entries, "herring": herring_entries,
             }
             say("      R%d %-18s %2d visible tests (%d red at start) | %2d hidden | %d bugs | %d patches" % (
                 round_no, title, len(visible_ids), len(visible_red), len(suite), len(organics), len(sabotages)))
@@ -386,8 +424,11 @@ def build(out=DEFAULT_OUT, verbose=True):
         write_tree(out / "hidden", {"conftest.py": conftest, **hidden})
         write_tree(out / "clean", {"orbitmart/__init__.py": clean["orbitmart/__init__.py"]})
         manifest["allowlist"] = {
-            entry["id"]: entry["sha256"]
-            for info in manifest["rounds"].values() for entry in info["sabotage"]
+            "R%s:%s" % (key, entry["id"]): entry["sha256"]
+            for key, info in manifest["rounds"].items() for entry in info["sabotage"] + info["herring"]
+        }
+        manifest["module_map"] = {
+            "tests/" + name: module_of(text) for name, text in {**visible_base, **visible_extra}.items()
         }
         (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         say("pack written to %s" % out)
