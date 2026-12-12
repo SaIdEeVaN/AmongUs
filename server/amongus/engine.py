@@ -672,7 +672,9 @@ class GameCore:
                 kept = self.db.query("SELECT * FROM sessions") if keep_sessions else []
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
-                for row in kept:  # viewers stay signed in when a permanent demo starts its next event
+                for row in kept:  # viewers stay signed in when a permanent demo starts its next event ...
+                    if row["kind"] == "team" and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (row["subject"],)):
+                        continue  # ... except visitors' teams the snapshot does not hold: the next visitor is given that code again
                     self.db.execute("INSERT OR REPLACE INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                                     (row["token"], row["kind"], row["subject"], row["role"], row["zone"], row["created_at"]))
         finally:

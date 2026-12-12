@@ -5,6 +5,7 @@ import { DemoNav, PortalButton, TopBar } from './shell.jsx'
 import { Link, navigate } from './router.jsx'
 import { Btn, Field, Icon, inputClass, useToast } from './ui.jsx'
 import { api, session } from './api.js'
+import { usePreview } from './preview.js'
 import { audio } from './audio.js'
 
 const EMPTY = { name: '', tier: '', zone_pref: '', m1: '', m2: '', e1: '', e2: '', college: '', phone: '', consent: false }
@@ -16,6 +17,7 @@ export default function Register({ health }) {
   const [error, setError] = useState('')
   const [done, setDone] = useState(null)
   const [toast, toastView] = useToast()
+  const preview = usePreview()
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const open = health.registration !== false
 
@@ -29,7 +31,7 @@ export default function Register({ health }) {
       toast(`Assigned ID ${r.team.id}${r.zone ? ` in zone ${r.zone}` : ''}`, 'ok', 'SQUAD ENROLLED!')
     } catch (err) { setError(err.message); audio.play('err') } finally { setBusy(false) }
   }
-  const enter = () => { session.set('team', { token: done.token, team: done.team }); navigate('/lobby') }
+  const enter = () => { if (!preview) session.set('team', { token: done.token, team: done.team }); navigate('/lobby') }  // the tour never signs anybody in
 
   return (
     <>

@@ -52,7 +52,10 @@ class LobbyMixin:
             self.db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, str(value)))
 
     def registration_open(self):
-        """A public demo takes registrations unless the admin closes it; a real event takes them only once the admin opens it."""
+        """A public demo takes registrations unless the admin closes it; a real event takes them only once the admin opens it,
+        and stops taking them by itself when round 1 starts (the roster is then fixed)."""
+        if not self.demo and self.event()["round_no"] > 0:
+            return False
         value = self.setting("registration_open")
         return self.demo if value is None else value == "1"
 

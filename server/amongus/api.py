@@ -25,6 +25,8 @@ def build_router(game):
         found = session_of(request)
         if found["kind"] != "team":
             raise GameError("That is a team-only action.", 403)
+        if not game.db.one("SELECT 1 FROM teams WHERE id = ?", (found["subject"],)):
+            raise GameError("Your team is no longer in this event. Sign in again.", 401)  # a removed team, or a demo that restarted
         return found
 
     def staff_session(*roles):

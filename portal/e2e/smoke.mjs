@@ -64,6 +64,20 @@ try {
     await page.getByRole('dialog').locator('li button').nth(n - 1).click(); await sleep(n === 5 || n === 6 || n === 8 ? 2400 : 1500)
     await expectText(page, `tour screen ${n}`, expects[n - 1])
   }
+  // the tour also answers the registration form (it once threw while rendering and blanked the page) ...
+  await page.getByRole('button', { name: /screen tour/i }).click(); await sleep(200)
+  await page.getByRole('dialog').locator('li button').nth(1).click(); await sleep(900)
+  await page.fill('input[placeholder="e.g. ByteBandits"]', 'Tour Team'); await page.selectOption('select >> nth=0', 'beginner')
+  await page.fill('input[aria-label="Participant 1 (squad lead) name"]', 'Ada'); await page.fill('input[aria-label="Participant 1 (squad lead) e-mail"]', 'ada@example.edu')
+  await page.fill('input[aria-label="Participant 2 (co-pilot) name"]', 'Lin'); await page.check('input[type=checkbox]'); await page.click('button[type=submit]'); await sleep(1200)
+  await expectText(page, 'tour registration', 'Registration confirmed')
+  await page.getByRole('button', { name: /enter the lobby/i }).click(); await sleep(1500)
+  if (new URL(page.url()).pathname === '/lobby') ok('tour registration reaches the lobby'); else fail('tour registration did not reach /lobby')
+  if (await page.evaluate(() => localStorage.getItem('amongus.team'))) fail('the tour signed a real session in'); else ok('the tour signs nobody in')
+  // ... and it does not trap the projector, which has no way out of it
+  await page.goto(base + '/projector'); await sleep(2200)
+  if ((await text(page)).includes('no sample data')) fail('the projector is trapped inside the tour'); else ok('the projector ignores the tour')
+  await expectText(page, 'projector', 'Leaderboard')
   await ctx.close()
 
   // 4. a phone: nothing scrolls sideways

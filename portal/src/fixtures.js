@@ -119,6 +119,7 @@ registerPreview((path, method, body, p) => {
     return undefined
   }
   if (path === '/api/role/reveal') return REVEAL[role] || REVEAL.crewmate
+  if (path === '/api/register') return { token: 'preview', team: { id: 'T61', name: String(body?.name || 'Your team'), zone: null, tier: body?.tier || 'intermediate', status: 'active', seat: '' }, pin: '4821', zone: null, zone_name: null }
   if (path === '/api/vote') { vote = { target: body?.target ?? null, module: body?.module ?? null, window: body?.window ?? null }; return { ok: true } }
   if (path === '/api/role/detective') return { module: body?.module, answer: body?.module === 'billing' }
   if (path === '/api/tools/scan') return state(p) && { round: 4, bars: [], teams_reporting: 12 }

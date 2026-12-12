@@ -71,6 +71,11 @@ export default function Role({ state, toast }) {
     return () => clearInterval(id)
   }, [phase, preview])
   const bump = () => { touched.current = Date.now() }
+  useEffect(() => {
+    const poke = () => { touched.current = Date.now() }
+    window.addEventListener('scroll', poke, true); window.addEventListener('wheel', poke, { passive: true }); window.addEventListener('touchmove', poke, { passive: true })
+    return () => { window.removeEventListener('scroll', poke, true); window.removeEventListener('wheel', poke); window.removeEventListener('touchmove', poke) }
+  }, [])
   useEffect(() => { if (preview?.panel && phase === 'splash') setTimeout(() => document.getElementById('role-console')?.scrollIntoView({ block: 'start' }), 400) }, [preview?.panel, phase])
 
   if (phase === 'decrypting') {

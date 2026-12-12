@@ -29,7 +29,7 @@ function Stage({ children, scene = null }) {
 }
 
 export default function Projector() {
-  const { data, error } = useLive('/api/projector', { interval: 1500 })
+  const { data, error } = useLive('/api/projector', { interval: 1500, kind: 'public' })
   const now = useNow(200)
   useEffect(() => { if (data) noteServerTime(data.now) }, [data])
   if (!data) return <Stage scene={<Scene variant="deck" blur />}><div className="outlined m-auto text-5xl">{error ? error.message : 'Connecting to the ship…'}</div></Stage>

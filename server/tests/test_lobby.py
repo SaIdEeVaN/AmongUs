@@ -91,7 +91,8 @@ def test_a_public_demo_takes_a_visitors_team_in_mid_event_and_a_real_event_does_
     assert team["role"] == "crewmate" and team["zone"] in (1, 2, 3, 4, 5)  # joins the smallest zone as Crew
     world.game.set_registration(True)
     world.start()
-    assert world.client.post("/api/register", json=FORM).status_code == 400  # a real event closes the door at round 1
+    closed = world.client.post("/api/register", json=FORM)
+    assert closed.status_code == 403 and "closed" in closed.json()["error"]  # a real event closes the door at round 1
 
 
 def test_the_contact_export_is_for_the_admin_only(bare):
@@ -204,3 +205,33 @@ def test_the_public_board_hides_roles_and_the_split_until_the_finale(world):
     after = world.client.get("/api/board").json()
     assert after["revealed"] is True and {r["role"] for r in after["rows"]} >= {"impostor", "crewmate"} and "fixes" in after["rows"][0]
     assert after["results"]["prizes"]
+
+
+def test_registration_closes_by_itself_when_round_one_starts_on_a_real_event(world):
+    world.game.set_registration(True)
+    assert world.client.get("/api/health").json()["registration"] is True
+    world.start()
+    assert world.client.get("/api/health").json()["registration"] is False
+    assert world.get(world.staff("admin"), "/api/admin/overview").json()["registration"]["open"] is False
+
+
+def test_a_demo_restart_keeps_staff_and_seed_teams_signed_in_but_not_visitors_teams(tmp_path):
+    client, game = demo_app(tmp_path, teams=12)
+    game.snapshot("fresh")
+    seed = client.post("/api/login", json={"code": "T05", "pin": "1005"}).json()["token"]
+    staff = client.post("/api/staff/login", json={"username": "admin", "password": "demo"}).json()["token"]
+    visitor = client.post("/api/register", json=FORM).json()
+    assert game.team(visitor["team"]["id"])
+    game.restore_snapshot("fresh", keep_sessions=True)
+    assert client.get("/api/state", headers={"Authorization": "Bearer " + seed}).status_code == 200
+    assert client.get("/api/admin/overview", headers={"Authorization": "Bearer " + staff}).status_code == 200
+    gone = client.get("/api/state", headers={"Authorization": "Bearer " + visitor["token"]})
+    assert gone.status_code == 401  # signed out, not stuck on a 404
+    again = client.post("/api/register", json={**FORM, "name": "Next Visitor"}).json()
+    assert again["team"]["id"] == visitor["team"]["id"] and again["token"] != visitor["token"]  # the code is reused, the old session is not
+
+
+def test_a_team_that_was_removed_gets_a_401_not_a_404(bare):
+    token = bare.team("T03")
+    bare.game.remove_team("T03")
+    assert bare.client.get("/api/state", headers=token).status_code == 401

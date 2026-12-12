@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Confetti, PodiumScene, Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
 import { Chip, Icon, Mono } from './ui.jsx'
@@ -41,7 +41,7 @@ function Podium({ board, me }) {
   )
 }
 
-export default function Board({ state }) {
+export default memo(function Board({ state }) {
   const { data: board, error } = useLive('/api/board', { interval: 5000 })
   const [zone, setZone] = useState('all')
   if (!board) return <main className="p-8 text-muted">{error ? error.message : 'Loading the board…'}</main>
@@ -107,4 +107,4 @@ export default function Board({ state }) {
       </div>
     </>
   )
-}
+})

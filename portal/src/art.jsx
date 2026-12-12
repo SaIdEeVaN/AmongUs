@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId } from 'react'
 import { CREW_COLORS, CrewFull, byName } from './crew.jsx'
 
 // Cinematic backgrounds, drawn in SVG from nothing: a one-point-perspective ship interior (walls, ceiling, floor, window onto a
@@ -24,7 +24,7 @@ export function Stars({ x0, y0, x1, y1, n = 150, seed = 7 }) {
   return (
     <g>{Array.from({ length: n }, (_, i) => {
       const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0), s = r(), o = 0.3 + r() * 0.7
-      return <circle key={i} cx={x} cy={y} r={0.5 + s * s * 1.9} fill={s > 0.85 ? '#cfe8ff' : '#fff'} opacity={o} className={s > 0.94 ? 'twinkle' : undefined} />
+      return <circle key={i} cx={x} cy={y} r={0.5 + s * s * 1.9} fill={s > 0.85 ? '#cfe8ff' : '#fff'} opacity={o} />
     })}</g>
   )
 }
@@ -234,7 +234,7 @@ const VARIANTS = {
   impostor: { left: '#ff3b3b', right: '#ff3b3b' },
 }
 
-export function Scene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
+export const Scene = memo(function Scene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
   const id = useId().replace(/:/g, '')
   const v = VARIANTS[variant] || VARIANTS.bridge
   const window = <SpaceWindow id={id} tone={v.right} />
@@ -276,7 +276,7 @@ export function Scene({ variant = 'bridge', crew = false, blur = false, dim = fa
       <div className="scene-veil" />
     </div>
   )
-}
+})
 
 function MeetingSign() {
   const TL = Lw(0.74, 0.2), TR = Lw(0.5, 0.2), BL = Lw(0.74, 0.62)
@@ -309,7 +309,7 @@ function MeetingTable({ id }) {
 }
 
 /** A role splash: a hologram of the suit on a lit platform in front of a ship window. `tone` is 'crew' (cyan) or 'impostor' (red). */
-export function RoleScene({ tone = 'crew' }) {
+export const RoleScene = memo(function RoleScene({ tone = 'crew' }) {
   const id = useId().replace(/:/g, '')
   const color = { impostor: '#ff3b3b', detective: '#b79cff' }[tone] || '#2ad8f7'
   const suit = { impostor: byName('red'), detective: byName('purple') }[tone] || byName('cyan')
@@ -341,10 +341,10 @@ export function RoleScene({ tone = 'crew' }) {
       <div className="scene-veil" />
     </div>
   )
-}
+})
 
 /** The window onto space for ejections: a wide frame, stars, a planet, and a suit tumbling away. */
-export function SpaceScene({ crewColor = 'red', ejected = true }) {
+export const SpaceScene = memo(function SpaceScene({ crewColor = 'red', ejected = true }) {
   const id = useId().replace(/:/g, '')
   const c = byName(crewColor)
   return (
@@ -366,10 +366,10 @@ export function SpaceScene({ crewColor = 'red', ejected = true }) {
       <div className="scene-veil" />
     </div>
   )
-}
+})
 
 /** Gold stage lights and a dark floor, for the podium. */
-export function PodiumScene() {
+export const PodiumScene = memo(function PodiumScene() {
   const id = useId().replace(/:/g, '')
   return (
     <div className="scene" aria-hidden="true">
@@ -391,7 +391,7 @@ export function PodiumScene() {
       <div className="scene-veil" />
     </div>
   )
-}
+})
 
 /** Falling confetti: a few dozen divs, pure CSS. */
 export function Confetti({ n = 46 }) {
