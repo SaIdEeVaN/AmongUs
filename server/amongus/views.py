@@ -319,7 +319,7 @@ class ViewsMixin:
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
             "flagged": self.flagged_submissions(),
-            "registration": {"open": self.registration_open(), "web_teams": self.db.scalar("SELECT COUNT(*) FROM registrations", default=0),
+            "registration": {"open": self.registration_open(), "web_teams": self.db.scalar("SELECT COUNT(*) FROM registrations WHERE source = 'web'", default=0),
                              "start_at": self.start_time(), "demo": self.demo},
             "setup": {"recommended": self.recommended_setup(), "max_zones": config.MAX_ZONES, "max_teams": config.MAX_TEAMS,
                       "workers": config.workers(), "zones_in_use": len({r["zone"] for r in rows if r["zone"]})},

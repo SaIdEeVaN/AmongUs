@@ -7,6 +7,7 @@ playbook; the venue is booked for 3h 30m so 03:10 to 03:30 is slack.
 
 The prototype's default for each is in brackets; change it in `server/amongus/config.py` if you decide otherwise.
 
+- [ ] Registration: open it in `/admin` (*Registration and schedule*) when the registration page is published, close it at T-7 (the playbook's date). It also closes itself when round 1 starts. Download `registrations.csv` for contact details (admin only) and delete it after the event.
 - [ ] Headcount and zone split (56 teams gives zones of 12, 11, 11, 11, 11; the server splits any count evenly, skill-balanced).
 - [ ] Roles per zone: 3 Impostors, 1 Detective (drawn from the advanced tier), the rest Crewmates (`IMPOSTORS_PER_ZONE`).
 - [ ] Impostors know exactly one ally (a ring: A knows B, B knows C, C knows A).
@@ -69,6 +70,10 @@ Then in `/admin`:
 | 03:10 to 03:30 | Slack, photos, feedback form | all | |
 
 The next round button is disabled while the scoring queue is busy; wait for it to clear.
+
+### Scheduled start
+
+In `/admin`, *Registration and schedule*, set the start time. Every lobby counts down to it. It is a hint: the MC still starts round 1, and nothing moves if the MC is late.
 
 ### Last-minute roster changes (before round 1)
 

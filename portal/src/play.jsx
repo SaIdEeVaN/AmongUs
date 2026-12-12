@@ -1,9 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { api, mmss, useLive } from './api.js'
-import { Btn, Card, Chip, Field, Icon, Mono, Ring, Timeline, inputClass, useHold } from './ui.jsx'
-import { Crew } from './crew.jsx'
-import EmergencyMeeting from './Meeting.jsx'
-import { HoldToReveal, RoleCard } from './RoleReveal.jsx'
+import { Btn, Card, Chip, Field, Icon, Mono, inputClass } from './ui.jsx'
 
 export const PHASE = {
   live: ['Live: hands on keyboards', 'mint'], clue: ['Clue reveal', 'cyan'], discussion: ['Discussion', 'amber'],
@@ -18,95 +15,19 @@ export function ReactorBanner({ r, rt, mine }) {
   return (
     <>
       {mine && <div className="red-flash" aria-hidden="true" />}
-      <section aria-label="Reactor alert" className="hull hull-alarm alarm relative flex flex-wrap items-center gap-4 overflow-hidden px-5 pb-4 pt-7">
-        <div className="hazard-red absolute inset-x-0 top-0 h-2.5" />
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="#ffd23f" stroke="#04050c" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" /><path d="M12 10v4M12 17.2v.01" stroke="#04050c" strokeWidth="2.2" /></svg>
+      <section aria-label="Reactor alert" className="hull hull-alarm alarm flex flex-wrap items-center gap-4 px-5 py-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-red/70 text-red shadow-[0_0_24px_rgba(255,59,59,.4)]"><Icon name="alert" size={26} /></span>
         <div className="min-w-48 flex-1">
-          <div className="outlined text-xl">Reactor meltdown, zone {r.zone}{mine ? ' (yours)' : ''}</div>
+          <div className="title text-3xl"><span className="skew">REACTOR MELTDOWN, ZONE {r.zone}{mine ? ' (YOURS)' : ''}</span></div>
           <div className="text-sm font-bold text-[#f6d0d4]">{mine ? <>One new hidden test must pass. Run <Mono>ship reactor</Mono> when you think it is fixed. First three fixers earn +10.</> : 'Another zone is fighting a meltdown. Stay on your own code.'}</div>
         </div>
-        <div className="screen px-4 py-1"><Mono className="text-4xl font-bold text-[#ff6b6b]">{mmss(r.ends_rt - rt)}</Mono></div>
+        <div className="screen px-4 py-1"><span className="digits text-4xl">{mmss(r.ends_rt - rt)}</span></div>
       </section>
     </>
   )
 }
 
-export function Mission({ state, rt }) {
-  const ev = state.event
-  const running = ev.status === 'running'
-  const nextWindow = (ev.windows || []).find((w) => w > rt)
-  if (!running) {
-    const text = { setup: 'The event has not started. Run `ship doctor`, seat your team and wait for the MC.', break: 'Break. The next release stays locked until the MC starts the clock.', finished: 'The event is over. Watch the projector for the reveal wall and the results.' }[ev.status]
-    return <Card title="Standing by"><p className="m-0 text-muted">{text}</p><Chip tone="muted">server status: {ev.status}</Chip></Card>
-  }
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-      <Card className="lg:col-span-7" aria-label="Round clock">
-        <div className="flex flex-wrap items-center gap-7">
-          <Ring value={rt / ev.round_seconds}>
-            <Mono className="text-4xl font-bold leading-none">{mmss(ev.round_seconds - rt)}</Mono>
-            <span className="mt-1 text-xs text-muted">left of 30:00</span>
-          </Ring>
-          <div className="flex min-w-56 flex-1 flex-col gap-2">
-            <div className="font-display text-2xl font-bold">{nextWindow ? `Next drop window at ${mmss(nextWindow)}` : rt < ev.hard_stop ? 'No more drops this round' : PHASE[ev.phase]?.[0]}</div>
-            <p className="m-0 text-sm leading-relaxed text-muted">Patches from other teams can land on your laptop at minutes 4, 9 and 14. Read every diff before you trust it. Hard stop and auto-submit at 22:00.{ev.paused ? ' The clock is paused.' : ''}</p>
-          </div>
-        </div>
-        <Timeline rt={rt} total={ev.round_seconds} windows={ev.windows} stop={ev.hard_stop} discussion={ev.discussion_at} voting={ev.voting_at} />
-      </Card>
-      <Card title="Your laptop" className="lg:col-span-5">
-        <div className="rounded-xl border border-line bg-ground p-3 font-mono text-xs leading-7 text-[#BFD0F5]">
-          <div><span className="text-muted">1</span> ship doctor</div>
-          <div><span className="text-muted">2</span> ship start <span className="text-muted"># fetch release R{ev.round}</span></div>
-          <div><span className="text-muted">3</span> ship watch <span className="text-muted"># leave running</span></div>
-          <div><span className="text-muted">4</span> ship test <span className="text-muted"># a hint, not the score</span></div>
-        </div>
-        <p className="m-0 text-sm text-muted">{state.uploads ? 'ship watch applies signed patches and uploads your work at 22:00.' : 'This is a public demo: uploads are switched off.'}</p>
-      </Card>
-      {state.chaos ? (
-        <Card tone="gold" title="Chaos card" className="lg:col-span-7">
-          <div className="flex items-center justify-between gap-4"><div><div className="font-display text-xl font-bold">{state.chaos.text.split(':')[0]}</div><div className="text-sm text-[#E8D9A8]">{state.chaos.text.split(':').slice(1).join(':').trim()}</div></div>
-            {state.chaos.ends_rt && <Mono className="text-3xl font-bold text-amber">{mmss(state.chaos.ends_rt - rt)}</Mono>}</div>
-        </Card>
-      ) : <Card title="Chaos card" className="lg:col-span-7"><p className="m-0 text-sm text-muted">{ev.round === 1 ? 'Round 1 has no chaos card.' : 'The MC will announce this round\'s card.'}</p></Card>}
-      <Card title="Standing" className="lg:col-span-5">
-        <div className="flex items-baseline gap-3"><Mono className="text-4xl font-bold text-cyan">{state.scores.total}</Mono><span className="text-sm text-muted">points{state.scores.rank ? ` · #${state.scores.rank} of ${state.scores.zone_size} in your zone` : ''}</span></div>
-      </Card>
-    </div>
-  )
-}
-
-// ----------------------------------------------------------------------------------------------- role
-export function RoleTab({ state, toast }) {
-  const [info, setInfo] = useState(null)
-  const touched = useRef(Date.now())
-  const reveal = async () => {
-    try { const r = await api('/api/role/reveal', { method: 'POST' }); touched.current = Date.now(); setInfo(r) } catch (e) { toast(e.message, 'err') }
-  }
-  const hold = useHold(700, reveal)
-  useEffect(() => {
-    if (!info) return undefined
-    const id = setInterval(() => { if (Date.now() - touched.current > 12000) setInfo(null) }, 500)
-    return () => clearInterval(id)
-  }, [info])
-  const bump = () => { touched.current = Date.now() }
-  return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12" onPointerDown={bump} onKeyDown={bump}>
-      <section className="flex w-full flex-col items-center gap-4 self-start lg:col-span-5" aria-label="Role reveal">
-        {!info ? (
-          <HoldToReveal open={state.event.reveal_open} progress={hold.progress} handlers={hold.handlers} />
-        ) : <RoleCard info={info} onHide={() => setInfo(null)} />}
-      </section>
-      <div className="flex flex-col gap-5 lg:col-span-7">
-        {info?.role === 'impostor' && <Sabotage state={state} toast={toast} />}
-        {info?.role === 'detective' && <Detective toast={toast} />}
-        {info?.role === 'crewmate' && <Card title="Crewmate"><p className="m-0 text-sm text-muted">Fix the bugs, read every diff the server sends you, and watch the clue. Ship Scan, the Hint Token and your Revert Token are on the Tools tab.</p></Card>}
-      </div>
-    </div>
-  )
-}
-
-function Sabotage({ state, toast }) {
+export function Sabotage({ state, toast }) {
   const { data, reload } = useLive('/api/role/sabotage', { interval: 2500 })
   const [vent, setVent] = useState(false)
   const [wild, setWild] = useState({ open: false, diff: '', note: '' })
@@ -180,7 +101,7 @@ function Sabotage({ state, toast }) {
   )
 }
 
-function Detective({ toast }) {
+export function Detective({ toast }) {
   const [answer, setAnswer] = useState(null)
   const ask = async (module) => { try { setAnswer(await api('/api/role/detective', { method: 'POST', body: { module } })) } catch (e) { toast(e.message, 'err') } }
   return (
@@ -233,34 +154,7 @@ export function ToolsTab({ state, toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- meeting
-export function MeetingTab({ state, rt, toast }) {
-  const submit = async (body) => {
-    try { await api('/api/vote', { method: 'POST', body }); toast('Vote locked in. You can change it until 29:00.') } catch (e) { toast(e.message, 'err') }
-  }
-  return (
-    <div className="flex flex-col gap-5">
-      <EmergencyMeeting zone={state.team.zone} round={state.clue?.round ?? state.event.round} teamId={state.team.id} clue={state.clue} clueAt="22:00"
-        voting={state.voting} ghost={state.team.ghost} locksAt="29:00" onSubmit={submit} />
-      {state.team.ghost && <Whisper toast={toast} />}
-      {state.resolution && <Resolution r={state.resolution} />}
-      {state.history.length > 0 && <Card title="Earlier clues">{state.history.map((h) => <div key={h.round} className="text-sm"><span className="text-muted">Round {h.round}:</span> {h.text}</div>)}</Card>}
-    </div>
-  )
-}
-
-function Resolution({ r }) {
-  const reasons = { ejected: 'Most votes, and at least a third of the valid votes.', tie: 'A tie for most votes: nobody is ejected.', floor: 'The leader held under a third of the valid votes: nobody is ejected.', skip: 'Skip won: nobody is ejected.', no_votes: 'Nobody voted.' }
-  return (
-    <Card title="Resolution" tone={r.ejected ? 'alarm' : 'panel'}>
-      <div className="text-sm text-muted">{reasons[r.reason] || ''} {r.valid} valid votes, {r.skips} skips.</div>
-      <div className="flex flex-wrap gap-2">{r.counts.map((c) => <Chip key={c.id}><Mono className="text-cyan">{c.id}</Mono> {c.votes}</Chip>)}</div>
-      {r.status === 'pending' && <div className="text-sm text-amber">Waiting for your moderator to confirm the ejection.</div>}
-      {r.ejected && <div className="font-display text-2xl font-bold">{r.ejected.name} ({r.ejected.id}) was {r.ejected.role === 'impostor' ? <span className="text-coral">an IMPOSTOR</span> : r.ejected.role === 'detective' ? <span className="text-violet">the DETECTIVE</span> : <span className="text-mint">a CREWMATE</span>}.</div>}
-    </Card>
-  )
-}
-
-function Whisper({ toast }) {
+export function Whisper({ toast }) {
   const [text, setText] = useState('')
   return (
     <Card title="Ghost whisper" aside={<Chip tone="violet">one per round, 10 words</Chip>}>
@@ -271,23 +165,3 @@ function Whisper({ toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- score
-const BUCKET_LABEL = { fixes: 'Bug fixes', 'sabotage fixes': 'Sabotage fixes', quality: 'Quality', votes: 'Votes', survival: 'Survival', bonuses: 'Bonuses', penalties: 'Penalties', adjustments: 'Adjustments' }
-export function ScoreTab({ state }) {
-  const s = state.scores
-  const rounds = Object.keys(s.by_round).sort()
-  return (
-    <div className="flex flex-col gap-5">
-      <Card title="Total"><div className="flex items-baseline gap-3"><Mono className="text-5xl font-bold text-cyan">{s.total}</Mono><span className="text-muted">points{s.rank ? ` · #${s.rank} of ${s.zone_size} in zone ${state.team.zone}` : ''}</span></div></Card>
-      {rounds.map((r) => {
-        const rows = Object.entries(s.by_round[r])
-        return (
-          <Card key={r} title={`Round ${r}`} aside={<Mono className="text-lg font-bold">{rows.reduce((a, [, p]) => a + p, 0).toFixed(1)}</Mono>}>
-            <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">{rows.map(([k, p]) => <div key={k} className="flex justify-between border-b border-line py-1"><span className="text-muted">{BUCKET_LABEL[k] || k}</span><Mono className={p < 0 ? 'text-coral' : ''}>{p > 0 ? '+' : ''}{p}</Mono></div>)}</div>
-            {(s.lines[r] || []).map((l, i) => <div key={i} className="text-xs text-muted">{l.label}: <Mono className={l.points < 0 ? 'text-coral' : 'text-mint'}>{l.points}</Mono></div>)}
-          </Card>
-        )
-      })}
-      {rounds.length === 0 && <Card><p className="m-0 text-sm text-muted">Points appear here as your submissions are scored.</p></Card>}
-    </div>
-  )
-}

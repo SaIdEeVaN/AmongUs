@@ -133,6 +133,7 @@ html { scroll-behavior: smooth; }
 
 /* ---- buttons: the red call to action, the cyan outline, the quiet glass one */
 .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem; text-align: center;
   min-height: 2.75rem; padding: 0 1.15rem; border: 1.5px solid transparent; border-radius: 10px;
   font-family: var(--font-display); font-weight: 600; font-size: .88rem; letter-spacing: .07em; text-transform: uppercase; line-height: 1.1;
   transition: transform .08s, filter .15s, box-shadow .15s;
@@ -148,7 +149,7 @@ html { scroll-behavior: smooth; }
 .btn-mint { color: #04200f; background: linear-gradient(180deg, #62f0a2, #25c26b); border-color: rgba(170,255,210,.6); box-shadow: 0 0 20px rgba(62,224,138,.28), inset 0 1px 0 rgba(255,255,255,.4); }
 
 /* ---- chips and inputs */
-.chip { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: .28rem .75rem; font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.chip { white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: .28rem .75rem; font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .field { min-height: 2.75rem; border: 1px solid rgba(110,160,200,.3); border-radius: 10px; background: rgba(4,9,18,.78); padding: 0 .85rem; color: var(--color-ink); font-weight: 700; font-size: .92rem; transition: border-color .15s, box-shadow .15s; }
 .field::placeholder { color: rgba(155,176,205,.55); }
 .field:focus { outline: none; border-color: var(--color-cyan); box-shadow: 0 0 0 3px rgba(42,216,247,.22); }

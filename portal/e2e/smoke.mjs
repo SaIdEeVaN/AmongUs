@@ -1,0 +1,86 @@
+// Browser smoke test against a running demo server: node e2e/smoke.mjs  (BASE_URL=http://127.0.0.1:8100)
+// It registers a team, signs in, visits every game screen, tours the 12 sample-data screens and checks a phone width,
+// and fails on any console error, failed request, missing navigation or sideways scrolling. It cannot pass by finding nothing:
+// every check asserts that something is there.
+import { chromium } from 'playwright'
+
+const base = process.env.BASE_URL || 'http://127.0.0.1:8100'
+const failures = []
+const fail = (msg) => { failures.push(msg); console.log('FAIL ' + msg) }
+const ok = (msg) => console.log('ok   ' + msg)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+const browser = await chromium.launch()
+const watch = (page, label) => {
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) fail(`[${label}] console.${m.type()}: ${m.text().slice(0, 160)}`) })
+  page.on('pageerror', (e) => fail(`[${label}] pageerror: ${e.message.slice(0, 160)}`))
+  page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url()) && !/\/api\/login$/.test(r.url())) fail(`[${label}] HTTP ${r.status()} ${r.url().replace(base, '')}`) })
+}
+const text = async (page) => (await page.locator('body').innerText()).replace(/\s+/g, ' ')
+const expectText = async (page, label, needle) => { const t = await text(page); if (t.toLowerCase().includes(needle.toLowerCase())) ok(`${label} shows "${needle}"`); else fail(`${label} does not show "${needle}"`) }
+
+try {
+  // 1. a visitor: landing, then registration
+  let ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  let page = await ctx.newPage(); watch(page, 'visitor')
+  await page.goto(base + '/'); await sleep(1200)
+  await expectText(page, 'landing', 'Code. Confuse. Detect. Dominate.')
+  if (await page.locator('header nav a').count() >= 5) ok('landing nav has its links'); else fail('landing nav is missing its links')
+  await page.goto(base + '/register'); await sleep(900)
+  const name = 'Smoke ' + String(Date.now()).slice(-6)
+  await page.fill('input[placeholder="e.g. ByteBandits"]', name)
+  await page.selectOption('select >> nth=0', 'intermediate')
+  await page.fill('input[aria-label="Participant 1 (squad lead) name"]', 'Ada'); await page.fill('input[aria-label="Participant 1 (squad lead) e-mail"]', 'ada@example.edu')
+  await page.fill('input[aria-label="Participant 2 (co-pilot) name"]', 'Lin'); await page.fill('input[type=tel]', '+91 98765 43210')
+  await page.check('input[type=checkbox]'); await page.click('button[type=submit]'); await sleep(1500)
+  await expectText(page, 'registration', 'Registration confirmed')
+  const pin = (await page.locator('dd').nth(1).innerText()).trim()
+  if (/^\d{4}$/.test(pin)) ok('registration shows a 4-digit PIN'); else fail('registration shows no PIN: ' + pin)
+  await page.getByRole('button', { name: /enter the lobby/i }).click(); await sleep(1800)
+  if (new URL(page.url()).pathname === '/lobby') ok('registered team lands in the lobby'); else fail('registered team did not reach /lobby: ' + page.url())
+  await ctx.close()
+
+  // 2. a team: login, every game screen
+  ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  page = await ctx.newPage(); watch(page, 'team')
+  await page.goto(base + '/login'); await sleep(800)
+  await page.fill('main input[type=text]', 'T05'); await page.fill('input[type=password]', '1005'); await page.click('button[type=submit]'); await sleep(1800)
+  if (new URL(page.url()).pathname === '/lobby') ok('T05 signs in'); else fail('T05 did not reach /lobby: ' + page.url())
+  const navCount = await page.locator('header nav a').count()
+  if (navCount === 6) ok('game nav has its six links'); else fail(`game nav has ${navCount} links, expected 6`)
+  if ((await page.locator('ul li').count()) > 5) ok('lobby lists the zone roster'); else fail('lobby roster is empty')
+  for (const [route, needle] of [['/mission', 'Round'], ['/role', 'Role'], ['/clues', 'Clue'], ['/voting', 'Voting'], ['/leaderboard', 'Leaderboard'], ['/result', 'Screen 11']]) {
+    await page.goto(base + route); await sleep(1300); await expectText(page, route, needle)
+  }
+  await ctx.close()
+
+  // 3. the screen tour: twelve screens of sample data
+  ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  page = await ctx.newPage(); watch(page, 'tour')
+  await page.goto(base + '/'); await sleep(1200)
+  const expects = ['AMONG', 'Team registration', 'Team login', 'Game lobby', 'Crewmate', 'Impostor', 'Round 4', 'Impostor', 'Clue reveal', 'Voting', 'was ejected', 'Victory podium']
+  for (let n = 1; n <= 12; n++) {
+    await page.getByRole('button', { name: /screen tour/i }).click(); await sleep(200)
+    await page.getByRole('dialog').locator('li button').nth(n - 1).click(); await sleep(n === 5 || n === 6 || n === 8 ? 2400 : 1500)
+    await expectText(page, `tour screen ${n}`, expects[n - 1])
+  }
+  await ctx.close()
+
+  // 4. a phone: nothing scrolls sideways
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  page = await ctx.newPage(); watch(page, 'phone')
+  for (const route of ['/', '/register', '/login']) {
+    await page.goto(base + route); await sleep(900)
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    if (over <= 1) ok(`phone ${route} fits the width`); else fail(`phone ${route} scrolls sideways by ${over}px`)
+  }
+  await page.goto(base + '/'); await sleep(900)
+  await page.getByRole('button', { name: /open the screen tour/i }).click(); await sleep(300)
+  if (await page.getByRole('dialog').locator('li button').count() === 13) ok('phone: the tour opens from the top bar with 13 screens'); else fail('phone: the tour list is missing')
+  await ctx.close()
+} catch (error) {
+  fail('script error: ' + error.message)
+}
+await browser.close()
+console.log(failures.length ? `\n${failures.length} FAILED` : '\nALL PASSED')
+process.exit(failures.length ? 1 : 0)

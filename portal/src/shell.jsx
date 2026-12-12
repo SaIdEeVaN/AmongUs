@@ -1,12 +1,18 @@
-import { useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { Link, navigate, useRoute } from './router.jsx'
 import { Logo } from './crew.jsx'
 import { Icon } from './ui.jsx'
 import { audio, useAudio } from './audio.js'
 import { SCREENS, setPreview, usePreview } from './preview.js'
+import './fixtures.js'
+
+let tourOpen = false
+const tourSubs = new Set()
+const setTourOpen = (value) => { tourOpen = value; tourSubs.forEach((fn) => fn()) }
+const useTourOpen = () => useSyncExternalStore((fn) => { tourSubs.add(fn); return () => tourSubs.delete(fn) }, () => tourOpen, () => false)
 
 // The screen tour needs its sample data (fixtures.js); it stays hidden until that is registered.
-export const TOUR_READY = false
+export const TOUR_READY = true
 
 export function Wordmark({ compact = false }) {
   return (
@@ -39,8 +45,9 @@ const GAME_NAV = [
 const PUBLIC_NAV = [['#top', 'Home'], ['#event', 'Event'], ['#rules', 'Rules'], ['#timeline', 'Timeline'], ['#contact', 'Contact']]
 
 /** The top bar. `mode` is 'public' (anchor links on the landing page) or 'game' (the six game screens). */
-export function TopBar({ mode = 'game', chips = null, right = null }) {
+export function TopBar({ mode = 'game', chips = null, right = null, tour = false }) {
   const route = useRoute()
+  const preview = usePreview()
   const items = mode === 'game' ? GAME_NAV : PUBLIC_NAV
   return (
     <header className="sticky top-0 z-40 border-b border-white/[.06] bg-[#050a15]/[.93]">
@@ -56,6 +63,7 @@ export function TopBar({ mode = 'game', chips = null, right = null }) {
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2 md:ml-0">
+          {TOUR_READY && (tour || preview) && <button type="button" onClick={() => setTourOpen(!tourOpen)} aria-label="Open the screen tour" className="flex items-center gap-1.5 rounded-[10px] border border-cyan/40 bg-[#050b17]/80 px-2.5 py-2 text-xs font-extrabold text-cyan md:hidden"><Icon name="play" size={14} />Tour</button>}
           <AudioControl />
           {chips}
           {right}
@@ -83,12 +91,13 @@ export function BottomNav() {
 }
 
 export function PortalButton() {
-  return <Link to="/login" className="btn btn-outline-danger inline-flex items-center gap-2 !min-h-10 no-underline"><Icon name="user" size={15} />Portal</Link>
+  return <Link to="/login" aria-label="Portal: team login" className="btn btn-outline-danger inline-flex items-center gap-2 !min-h-10 !px-3 no-underline sm:!px-4"><Icon name="user" size={15} /><span className="hidden sm:inline">Portal</span></Link>
 }
 
-/** The preview tour: a pill in the corner that opens the list of all 13 screens, and a role switch. Demo servers only. */
+/** The preview tour: a pill in the corner (a button in the top bar on a phone) that opens the list of all 13 screens, and a role
+ *  switch. Demo servers only. */
 export function DemoNav({ enabled }) {
-  const [open, setOpen] = useState(false)
+  const open = useTourOpen()
   const route = useRoute()
   const preview = usePreview()
   if (!TOUR_READY || (!enabled && !preview)) return null
@@ -97,16 +106,16 @@ export function DemoNav({ enabled }) {
   const go = (s, nextRole) => {
     const r = nextRole || s.role || role
     setPreview({ on: true, phase: s.phase, role: r, reveal: !!s.reveal, panel: !!s.panel })
-    setOpen(false)
+    setTourOpen(false)
     navigate(s.path)
   }
   return (
-    <div className="fixed bottom-[4.6rem] right-3 z-50 md:bottom-4 md:right-4">
+    <>
       {open && (
-        <div role="dialog" aria-label="Screen tour" className="hull hull-cyan rise mb-2 w-[min(92vw,360px)] p-4">
+        <div role="dialog" aria-label="Screen tour" className="hull hull-cyan rise fixed inset-x-3 top-[4.5rem] z-50 p-4 md:inset-x-auto md:bottom-[4.4rem] md:right-4 md:top-auto md:w-[360px]">
           <div className="mb-3 flex items-center justify-between">
             <div className="kicker">Screen tour · sample data</div>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close the tour" className="text-muted hover:text-ink"><Icon name="x" size={16} /></button>
+            <button type="button" onClick={() => setTourOpen(false)} aria-label="Close the tour" className="text-muted hover:text-ink"><Icon name="x" size={16} /></button>
           </div>
           <div className="mb-3 grid grid-cols-3 gap-1.5" role="group" aria-label="See the game as">
             {['crewmate', 'impostor', 'detective'].map((r) => (
@@ -114,7 +123,7 @@ export function DemoNav({ enabled }) {
                 className={`btn !min-h-9 !px-2 !text-[.68rem] ${role === r ? 'btn-primary' : 'btn-ghost'}`}>{r}</button>
             ))}
           </div>
-          <ol className="m-0 grid max-h-[46vh] list-none grid-cols-1 gap-1 overflow-y-auto p-0">
+          <ol className="m-0 grid max-h-[52vh] list-none grid-cols-1 gap-1 overflow-y-auto p-0">
             {SCREENS.map((s) => (
               <li key={s.n}>
                 <button type="button" onClick={() => go(s)} aria-current={here?.n === s.n ? 'step' : undefined}
@@ -124,17 +133,17 @@ export function DemoNav({ enabled }) {
               </li>
             ))}
           </ol>
-          {preview && <button type="button" onClick={() => { setPreview(null); setOpen(false); navigate('/') }} className="btn btn-outline mt-3 w-full !min-h-10">Leave the tour, use live data</button>}
+          {preview && <button type="button" onClick={() => { setPreview(null); setTourOpen(false); navigate('/') }} className="btn btn-outline mt-3 w-full !min-h-10">Leave the tour, use live data</button>}
         </div>
       )}
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className="ml-auto flex items-center gap-2 rounded-[10px] border border-cyan/40 bg-[#050b17]/[.94] px-3 py-2 text-xs font-bold text-ink shadow-[0_0_18px_rgba(42,216,247,.18)]">
+      <button type="button" onClick={() => setTourOpen(!open)} aria-expanded={open}
+        className="fixed bottom-4 right-4 z-50 hidden items-center gap-2 rounded-[10px] border border-cyan/40 bg-[#050b17]/[.94] px-3 py-2 text-xs font-bold text-ink shadow-[0_0_18px_rgba(42,216,247,.18)] md:flex">
         <Icon name="play" size={13} className="text-cyan" />
         <span className="font-display tracking-wide">Screen tour · {String(here?.n || 1).padStart(2, '0')} / 13</span>
         <span className="rounded border border-cyan/50 px-1.5 py-0.5 text-[.6rem] font-extrabold uppercase tracking-widest text-cyan">{role}</span>
         <Icon name="chevron" size={14} className={`text-muted transition-transform ${open ? '' : 'rotate-180'}`} />
       </button>
-    </div>
+    </>
   )
 }
 

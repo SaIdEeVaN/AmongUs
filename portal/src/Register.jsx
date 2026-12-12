@@ -34,7 +34,7 @@ export default function Register({ health }) {
   return (
     <>
       <Scene variant="bay" crew />
-      <TopBar mode="public" right={<PortalButton />} />
+      <TopBar mode="public" tour={!!health.demo} right={<PortalButton />} />
       <main className="relative mx-auto flex w-full max-w-[34rem] flex-col px-4 pb-24 pt-8">
         {done ? (
           <section className="hull hull-cyan rise flex flex-col items-center gap-4 p-7 text-center" aria-live="polite">

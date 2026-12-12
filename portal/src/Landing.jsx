@@ -38,7 +38,7 @@ export default function Landing({ health, loggedIn }) {
   return (
     <>
       <Scene variant="bridge" crew />
-      <TopBar mode="public" right={<PortalButton />} />
+      <TopBar mode="public" tour={demo} right={<PortalButton />} />
       <main id="top">
         <section className="relative flex min-h-[calc(100svh-4rem)] flex-col items-center justify-center px-4 pb-16 pt-10 text-center">
           <span className="chip border-white/10 bg-black/40 !text-[.68rem] tracking-[.28em] text-ink"><i className="size-1.5 rounded-full bg-red" />Technical event</span>

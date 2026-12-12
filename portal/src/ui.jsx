@@ -29,12 +29,17 @@ const ICONS = {
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v5', 'M12 7.8v.01'],
 }
 
-export function Icon({ name, size = 18, className = '', strokeWidth = 2 }) {
+export function Icon({ name, size = 18, className = '', strokeWidth = 2, style }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} style={style} aria-hidden="true">
       {(ICONS[name] || []).map((d) => <path key={d} d={d} />)}
     </svg>
   )
+}
+
+/** Plain text with `code` spans: the round briefs name ship commands in backticks. */
+export function Rich({ text }) {
+  return String(text).split(/(`[^`]+`)/g).map((part, i) => (part.startsWith('`') ? <code key={i} className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[.85em] text-cyan">{part.slice(1, -1)}</code> : part))
 }
 
 export function Badge({ size = 44 }) {

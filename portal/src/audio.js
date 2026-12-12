@@ -22,8 +22,9 @@ function ensure() {
 }
 
 function tone({ freq, to, type = 'sine', dur = 0.12, gain = 0.22, delay = 0 }) {
+  if (state.muted) return  // no sound, and no AudioContext either: the browser only allows one after a click
   const c = ensure()
-  if (!c || state.muted) return
+  if (!c) return
   const t0 = c.currentTime + delay
   const osc = c.createOscillator()
   const g = c.createGain()
@@ -39,8 +40,9 @@ function tone({ freq, to, type = 'sine', dur = 0.12, gain = 0.22, delay = 0 }) {
 }
 
 function noise({ dur = 0.4, gain = 0.2, from = 4000, to = 300, delay = 0 }) {
+  if (state.muted) return
   const c = ensure()
-  if (!c || state.muted) return
+  if (!c) return
   const t0 = c.currentTime + delay
   const buffer = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate)
   const data = buffer.getChannelData(0)
@@ -71,8 +73,9 @@ const SOUNDS = {
 }
 
 function startHum() {
+  if (state.muted || hum) return
   const c = ensure()
-  if (!c || hum || state.muted) return
+  if (!c) return
   const g = c.createGain()
   g.gain.value = 0.035
   const filter = c.createBiquadFilter()
@@ -91,14 +94,14 @@ export const audio = {
   play(name) { SOUNDS[name]?.() },
   setMuted(muted) {
     state = { ...state, muted }
-    ensure()
-    if (muted) hum?.stop(); else { startHum(); SOUNDS.ok() }
+    if (muted) hum?.stop(); else { ensure(); startHum(); SOUNDS.ok() }
+    if (master) master.gain.value = muted ? 0 : state.volume * 0.6
     emit()
   },
   setVolume(volume) {
-    state = { ...state, volume, muted: volume === 0 ? true : false }
-    ensure()
-    if (state.muted) hum?.stop(); else startHum()
+    state = { ...state, volume, muted: volume === 0 }
+    if (state.muted) hum?.stop(); else { ensure(); startHum() }
+    if (master) master.gain.value = state.muted ? 0 : volume * 0.6
     emit()
   },
 }

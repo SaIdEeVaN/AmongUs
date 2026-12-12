@@ -311,20 +311,20 @@ function MeetingTable({ id }) {
 /** A role splash: a hologram of the suit on a lit platform in front of a ship window. `tone` is 'crew' (cyan) or 'impostor' (red). */
 export function RoleScene({ tone = 'crew' }) {
   const id = useId().replace(/:/g, '')
-  const color = tone === 'impostor' ? '#ff3b3b' : '#2ad8f7'
-  const suit = tone === 'impostor' ? byName('red') : byName('cyan')
+  const color = { impostor: '#ff3b3b', detective: '#b79cff' }[tone] || '#2ad8f7'
+  const suit = { impostor: byName('red'), detective: byName('purple') }[tone] || byName('cyan')
   return (
     <div className="scene" aria-hidden="true">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
         <defs>
           <radialGradient id={`${id}fog`} cx="50%" cy="100%" r="70%"><stop offset="0" stopColor={color} stopOpacity=".34" /><stop offset="1" stopColor={color} stopOpacity="0" /></radialGradient>
-          <radialGradient id={`${id}bg`} cx="40%" cy="38%" r="80%"><stop offset="0" stopColor={tone === 'impostor' ? '#3a0710' : '#06324a'} /><stop offset="1" stopColor="#02050b" /></radialGradient>
+          <radialGradient id={`${id}bg`} cx="40%" cy="38%" r="80%"><stop offset="0" stopColor={{ impostor: '#3a0710', detective: '#24104d' }[tone] || '#06324a'} /><stop offset="1" stopColor="#02050b" /></radialGradient>
           <linearGradient id={`${id}fl`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#050a14" /><stop offset="1" stopColor="#02040a" /></linearGradient>
           <filter id={`${id}b`} x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="14" /></filter>
         </defs>
         <rect width={W} height={H} fill={`url(#${id}bg)`} />
         <Stars x0={0} y0={0} x1={W} y1={640} n={230} seed={5} />
-        <g opacity=".95"><Planet id={id} cx={1560} cy={360} r={230} /></g>
+        <g opacity=".95"><Planet id={id} cx={1640} cy={330} r={200} /></g>
         <path d="M1240 120H1920V600H1240Z" fill="none" stroke="#04070e" strokeWidth="60" opacity=".0" />
         <rect y="640" width={W} height="440" fill={`url(#${id}fl)`} />
         <path d="M0 640H1920" stroke={color} strokeWidth="2" opacity=".35" />
@@ -358,7 +358,7 @@ export function SpaceScene({ crewColor = 'red', ejected = true }) {
         <Stars x0={0} y0={0} x1={W} y1={H} n={260} seed={21} />
         <ellipse cx="1400" cy="400" rx="520" ry="260" fill="#3b2a8f" opacity=".2" filter={`url(#${id}b)`} />
         <Planet id={id} cx={1480} cy={760} r={380} />
-        {ejected && <g className="drift" style={{ transformOrigin: '1180px 420px' }}><g transform="translate(1080 260) rotate(24 100 130)"><CrewFull color={c} size={300} /></g></g>}
+        {ejected && <g className="drift" style={{ transformOrigin: '1560px 300px' }}><g transform="translate(1460 140) rotate(24 100 130)"><CrewFull color={c} size={300} /></g></g>}
         <path d="M0 0H1920V1080H0Z" fill="none" stroke="#050912" strokeWidth="90" />
         <path d="M60 60H1860V1020H60Z" fill="none" stroke="rgba(255,90,90,.35)" strokeWidth="3" />
         <path d="M260 60L120 330M1700 60L1840 330" stroke="#02050b" strokeWidth="40" opacity=".7" />

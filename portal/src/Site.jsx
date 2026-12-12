@@ -4,7 +4,13 @@ import { Crew } from './crew.jsx'
 import Landing from './Landing.jsx'
 import Lobby from './Lobby.jsx'
 import Register from './Register.jsx'
-import { Mission, MeetingTab, ReactorBanner, RoleTab, ScoreTab, ToolsTab } from './play.jsx'
+import { ReactorBanner } from './play.jsx'
+import Board from './Board.jsx'
+import Clues from './Clues.jsx'
+import Mission from './Mission.jsx'
+import Result from './Result.jsx'
+import Role from './Role.jsx'
+import Voting from './Voting.jsx'
 import { BottomNav, DemoNav, PortalButton, PreviewBanner, TopBar } from './shell.jsx'
 import { navigate, useRoute } from './router.jsx'
 import { Chip, Icon, Login, Mono, useToast } from './ui.jsx'
@@ -51,7 +57,7 @@ function TeamLogin({ health }) {
   const open = health.registration
   return (
     <>
-      <TopBar mode="public" right={<PortalButton />} />
+      <TopBar mode="public" tour={!!health.demo} right={<PortalButton />} />
       <Login kicker="Screen 03 · Portal login" title="Team login" subtitle="Enter the team code and PIN printed on your team card."
         hint="sign in as T05 with PIN 1005, or any team T01 to T70 (PIN 1001 to 1070). The projector is at /projector."
         fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
@@ -92,9 +98,9 @@ function GameShell({ route, demo }) {
   const out = preview ? null : <button type="button" className="hidden text-xs font-bold text-muted underline md:block" onClick={() => { session.clear('team'); navigate('/') }}>Sign out</button>
   return (
     <>
-      <Scene variant="deck" blur />
+      {route === '/lobby' || route === '/mission' || route === '/role' || route === '/clues' || route === '/voting' || route === '/result' || route === '/leaderboard' ? null : <Scene variant="deck" blur />}
       <PreviewBanner />
-      <TopBar mode="game" chips={chips} right={out} />
+      <TopBar mode="game" chips={chips} right={out} tour={demo} />
       <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
         {route === '/lobby' ? null : (
           <>
@@ -103,12 +109,15 @@ function GameShell({ route, demo }) {
             {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
           </>
         )}
-        {route === '/mission' && <><Mission state={state} rt={rt} /><ToolsTab state={state} toast={toast} /></>}
-        {route === '/role' && <RoleTab state={state} toast={toast} />}
-        {(route === '/clues' || route === '/voting' || route === '/result') && <MeetingTab state={state} rt={rt} toast={toast} />}
-        {route === '/leaderboard' && <ScoreTab state={state} />}
+        {route === '/mission' && <Mission state={state} rt={rt} toast={toast} />}
+        {route === '/role' && <Role state={state} toast={toast} />}
+        {route === '/clues' && <Clues state={state} rt={rt} />}
+        {route === '/voting' && <Voting state={state} rt={rt} toast={toast} />}
+        {route === '/result' && <Result state={state} rt={rt} />}
+        {route === '/leaderboard' && <Board state={state} />}
       </div>
       {route === '/lobby' && <Lobby state={state} />}
+      {!preview && <footer className="-mt-20 pb-24 text-center text-xs font-bold text-muted md:hidden">Signed in as {state.team.id} · <button type="button" className="underline" onClick={() => { session.clear('team'); navigate('/') }}>Sign out</button></footer>}
       <BottomNav />
       <DemoNav enabled={demo} />
       {toastView}

@@ -34,7 +34,7 @@ python -m amongus demo --lite --teams 70 --loop              # no --scale means 
 
 | Open | Who it is for |
 | --- | --- |
-| http://localhost:8000/ | Teams. Sign in as `T05` / PIN `1005` (any `T01`..`T70`, PIN `1001`..`1070`) |
+| http://localhost:8000/ | The landing page. Teams sign in at `/login` as `T05` / PIN `1005` (any `T01`..`T70`, PIN `1001`..`1070`), or register a new team at `/register` |
 | http://localhost:8000/projector | The one global screen: timer, leaderboard, Reactor alarm, finale |
 | http://localhost:8000/mod | Zone moderators: `mod1`..`mod8` (one per zone, five by default), password `demo` |
 | http://localhost:8000/admin | Admin, MC and judges: `admin`, `mc`, `judge1`, `judge2`, password `demo` |
@@ -65,18 +65,38 @@ for the team count (blank means "use the recommendation"):
 
 ## Look and feel
 
-The interface is drawn as a ship's console, in the spirit of flat-vector spaceship party games and not as a generic dashboard:
-hull-metal panels with thick outlines and rivets, push-down buttons, a hazard-stripe alarm language (yellow for warnings, red for
-sabotage, with a red screen vignette on a Reactor Meltdown), a starfield, scanline readout screens, task-bar progress, and a
-team avatar for every team in one of twelve suit colours (T01 red, T02 blue, and so on, so neighbours always differ).
+The interface is a spaceship at night: dark glass panels with thin cyan borders and corner studs, red calls to action, cyan
+outlines, italic comic titles, a perspective ship interior behind every screen (a window onto a planet, neon strips, holo
+screens, consoles) and a full-body crew character in twelve suit colours (T01 red, T02 blue, and so on, so neighbours always
+differ). It follows a screen recording of a themed event site that the organizer supplied, and every screen runs on the real game.
 
-* **Tokens and classes** live in `portal/src/index.css` (`hull`, `paper`, `screen`, `hazard`, `outlined`, `btn-*`, `chip`, `field`,
-  `taskbar`). Fonts (Fredoka, Nunito, JetBrains Mono) are bundled, so it works offline on the LAN.
-* **Artwork is original.** `portal/src/crew.jsx` draws a helmet-and-shoulders badge with a visor and an antenna. It is deliberately
-  not the game's character sprite, logo or fonts, which belong to their publisher (the playbook's own risk table says to use original
-  crew icons and retitle posters if needed). If you hold a licence for other artwork, replace the body of `<Crew>` and keep its props.
-* The role wall, the replay and the podium on the projector, the vote board and the role reveal on the phones all use the same kit.
-* **Made with v0.** The phone vote board and role reveal (`Meeting.jsx`, `ClueBoard.jsx`, `RoleReveal.jsx`) were generated in v0 from this design system and a strict brief (no gradients-on-glass, no icon libraries, no stock copy), then reviewed and adapted by hand. The rest of the interface was built directly on the same kit.
+| Screen | Route | What is real behind it |
+| --- | --- | --- |
+| 01 Landing | `/` | Live server status; a sleeping free host shows a "waking up" notice |
+| 02 Registration | `/register` | `POST /api/register`: the playbook's page (team name, two members, contact, skill tier). Shows the PIN once |
+| 03 Team login | `/login` | Team code and PIN |
+| 04 Lobby | `/lobby` | The zone roster with `ship doctor` readiness, moderator desk, a countdown to the scheduled start |
+| 05, 06 Role reveal | `/role` | Hold to decrypt, a "SHHH" interstitial, then the role splash. Every reveal is audited; it hides itself after 12 idle seconds |
+| 07 Mission console | `/mission` | The round brief, per-module `ship test` results, the laptop's `ship` status, tools (scan, hint, revert, buzzer, dispute) |
+| 08 Sabotage panel | `/role` (Impostors, after the reveal) | The sabotage menu, heat, wildcard, smear tip, back channel |
+| 09 Clue reveal | `/clues` | The moderator-approved clue, published tips, the zone's clue log |
+| 10 Voting | `/voting` | The ballot: a card per team, Skip, evidence, the turnout count. The rule is this repository's (a third of the valid votes), not a majority |
+| 11 Round result | `/result` | The tally and, if someone is ejected, their role |
+| 12 Leaderboard and podium | `/leaderboard` | Totals all game; roles and the fixes / sabotage / votes split only after the MC starts the finale |
+| 13 Admin dashboard | `/admin` | Also `/mod` (moderators) and `/projector` (the one global screen) |
+
+* **Screen tour.** On a demo server (and on the Vercel mirror) a pill in the corner opens a tour of screens 01 to 12 on sample data, as
+  a Crewmate, an Impostor or a Detective. It never calls the server, so it works while the free host sleeps. It is off on a real event.
+* **Sound** is synthesized in the browser (`portal/src/audio.js`), muted until someone unmutes it, and remembered per device.
+* **Tokens and classes** live in `portal/src/index.css`; the artwork is `portal/src/art.jsx` (scenes) and `portal/src/crew.jsx` (the
+  crew). Fonts (Fredoka, Nunito, Bangers, JetBrains Mono) are bundled, so it works offline on the LAN. `/lab` shows every scene and
+  every suit colour.
+* **Artwork.** Everything is drawn in this repository, in SVG, from scratch. No frame, sprite or file from the recording, the game or
+  any other site was used. The crew is a fan-style character for an unofficial event, in the genre's style with our own details (a
+  helmet beacon, a chest team patch). The playbook says to use original crew icons and sounds because the game's art and audio belong
+  to its publisher: these are original drawings and sounds, but if the event is commercial, sponsored or public, check the publisher's
+  fan-content policy, or replace the body of `<CrewFull>` in `crew.jsx` (every avatar goes through it). The footer says the event is
+  unofficial and not affiliated with the publisher.
 
 ## How a round works
 
@@ -151,8 +171,10 @@ At a real event none of this applies: the game server hands out the same interfa
    proves every patch applies to a clean release and to randomly edited copies.
 2. Build the sandbox image once: `docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .`
    (or `docker save` it on a machine with internet and `docker load` it on the organizer laptop).
-3. `python -m amongus seed --csv teams.csv` (or paste teams in `/admin`), then **Assign zones and roles**.
-   Print the team cards and paper ballots from `/admin`.
+3. Teams register at `/register` (open it in `/admin`, *Registration and schedule*, and close it at T-7), or load
+   `python -m amongus seed --csv teams.csv`, or paste teams in `/admin`. Then **Assign zones and roles**. Contact details are
+   admin-only (`registrations.csv`). Print the team cards and paper ballots from `/admin`. Optionally set the *scheduled start* there:
+   the lobby counts down to it (a hint; the MC still starts the clock).
 4. `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop; copy `data/` to the standby with
    `AMONGUS_STANDBY_DIR` set for the 60-second backup.
 5. Follow `docs/RUNBOOK.md`.
@@ -164,7 +186,8 @@ Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`,
 ## Tests
 
 ```bash
-python -m pytest               # 140+ server, rules, sandbox and end-to-end tests
+python -m pytest               # 190 server, rules, sandbox and end-to-end tests
+(cd portal && node e2e/smoke.mjs)   # a browser against a running demo: register, sign in, every screen, the tour, a phone width (CI runs it)
 python -m challenge.build      # rebuilds the pack and proves every mutation against the test pools
 python -m challenge.verify     # every patch applies, flips its detector and reverts, on 50 edited copies
 ```

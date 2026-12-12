@@ -109,6 +109,8 @@ CREATE TABLE IF NOT EXISTS disputes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER, team_id TEXT, zone INTEGER, text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', ruling TEXT, logged_by TEXT, at REAL, ruled_by TEXT, ruled_at REAL
 );
+-- the team state counts a team's `ship test` runs for the round: without this it would scan the whole log on every poll
+CREATE INDEX IF NOT EXISTS idx_audit_actor_kind ON audit_log (actor, kind, ts);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Contact details from the public registration page. Admin-only: no team, moderator or projector view reads this table.
 CREATE TABLE IF NOT EXISTS registrations (

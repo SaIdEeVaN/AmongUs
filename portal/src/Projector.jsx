@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Mono } from './ui.jsx'
 import { Crew } from './crew.jsx'
+import { PodiumScene, Scene } from './art.jsx'
 
 // [label, fill, text colour]: the phase pill is a lit console button
 const PHASE = {
@@ -13,7 +14,7 @@ const MILESTONES = [['hard_stop', 'Hands off in'], ['discussion_at', 'Discussion
 const MEDAL = ['#ffd23f', '#d5deee', '#e08f4f']
 
 /** A 1920x1080 stage scaled to whatever screen the projector is. The page's starfield shows around it. */
-function Stage({ children }) {
+function Stage({ children, scene = null }) {
   const [scale, setScale] = useState(1)
   useEffect(() => {
     const fit = () => setScale(Math.min(window.innerWidth / 1920, window.innerHeight / 1080))
@@ -21,6 +22,7 @@ function Stage({ children }) {
   }, [])
   return (
     <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      {scene}
       <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left' }} className="box-border flex flex-col gap-6 overflow-hidden px-16 py-10 text-ink">{children}</div>
     </div>
   )
@@ -30,9 +32,9 @@ export default function Projector() {
   const { data, error } = useLive('/api/projector', { interval: 1500 })
   const now = useNow(200)
   useEffect(() => { if (data) noteServerTime(data.now) }, [data])
-  if (!data) return <Stage><div className="outlined m-auto text-5xl">{error ? error.message : 'Connecting to the ship…'}</div></Stage>
-  if (data.finale) return <Stage><Finale data={data} now={now} /></Stage>
-  return <Stage><Main data={data} now={now} /></Stage>
+  if (!data) return <Stage scene={<Scene variant="deck" blur />}><div className="outlined m-auto text-5xl">{error ? error.message : 'Connecting to the ship…'}</div></Stage>
+  if (data.finale) return <Stage scene={<PodiumScene />}><Finale data={data} now={now} /></Stage>
+  return <Stage scene={<Scene variant={data.reactor.length > 0 ? 'meeting' : 'bridge'} dim />}><Main data={data} now={now} /></Stage>
 }
 
 function Rank({ n }) {
