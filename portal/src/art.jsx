@@ -398,38 +398,55 @@ const VectorPodiumScene = memo(function VectorPodiumScene() {
 // venue LAN needs no internet). If an image cannot load, the SVG scenes above are drawn instead, so a screen is never bare.
 const ART = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}art/`
 
-function Photo({ name, position = 'center', blur = false, dim = false, fallback }) {
+function Photo({ name, position = 'center', mobile, blur = false, dim = false, fallback }) {
   const [state, setState] = useState('loading')   // loading | ready | failed
   if (state === 'failed') return fallback
   return (
     <div className={`scene ${blur ? 'scene-blur' : dim ? 'scene-dim' : ''}`} aria-hidden="true">
       <img src={`${ART}${name}.webp`} alt="" decoding="async" fetchPriority="high" onLoad={() => setState('ready')} onError={() => setState('failed')}
-        style={{ objectPosition: position, opacity: state === 'ready' ? 1 : 0 }} />
+        style={{ '--pos': position, '--pos-m': mobile || position, opacity: state === 'ready' ? 1 : 0 }} />
       <div className="scene-veil" />
     </div>
   )
 }
 
-const PICTURE = { bridge: ['hero', 'center'], bay: ['bay', 'center'], lobby: ['lobby', 'center'], deck: ['deck', '60% center'], meeting: ['meeting', 'center'] }
+const PICTURE = { bridge: ['hero', 'center', '20% center'], bay: ['bay', 'center', '50% center'], lobby: ['lobby', 'center', '50% center'], deck: ['deck', '60% center', '60% center'], meeting: ['meeting', 'center', '50% center'] }
 
 export const Scene = memo(function Scene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
-  const [name, position] = PICTURE[variant] || PICTURE.bridge
-  return <Photo name={name} position={position} blur={blur} dim={dim} fallback={<VectorScene variant={variant} crew={crew} blur={blur} dim={dim} />} />
+  const [name, position, mobile] = PICTURE[variant] || PICTURE.bridge
+  return <Photo name={name} position={position} mobile={mobile} blur={blur} dim={dim} fallback={<VectorScene variant={variant} crew={crew} blur={blur} dim={dim} />} />
 })
 
 export const RoleScene = memo(function RoleScene({ tone = 'crew' }) {
   const name = { impostor: 'role-impostor', detective: 'role-detective' }[tone] || 'role-crew'
-  return <Photo name={name} position="38% center" fallback={<VectorRoleScene tone={tone} />} />
+  return <Photo name={name} position="38% center" mobile="30% center" fallback={<VectorRoleScene tone={tone} />} />
 })
 
 export const SpaceScene = memo(function SpaceScene({ crewColor = 'red', ejected = true }) {
-  return <Photo name={ejected ? 'eject' : 'no-eject'} position={ejected ? '70% center' : 'center'} fallback={<VectorSpaceScene crewColor={crewColor} ejected={ejected} />} />
+  return <Photo name={ejected ? 'eject' : 'no-eject'} position={ejected ? '70% center' : 'center'} mobile={ejected ? '82% center' : 'center'} fallback={<VectorSpaceScene crewColor={crewColor} ejected={ejected} />} />
 })
 
 export const PodiumScene = memo(function PodiumScene() {
   return <Photo name="podium" fallback={<VectorPodiumScene />} />
 })
 
+
+/** A gold trophy between two laurel branches: the ornament on the podium header. */
+export function Laurel({ size = 84 }) {
+  const leaf = (i, flip) => {
+    const t = i / 8, a = (flip ? -1 : 1)
+    const x = 50 + a * (28 - 6 * Math.sin(t * Math.PI) - t * 10), y = 84 - t * 62
+    return <ellipse key={i} cx={x} cy={y} rx="3.6" ry="8" fill="url(#lg)" transform={`rotate(${a * (28 + t * 40)} ${x} ${y})`} />
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Trophy" style={{ filter: 'drop-shadow(0 0 10px rgba(255,200,61,.55))' }}>
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe9a0" /><stop offset="1" stopColor="#d99a1c" /></linearGradient></defs>
+      {Array.from({ length: 9 }, (_, i) => leaf(i, false))}{Array.from({ length: 9 }, (_, i) => leaf(i, true))}
+      <path d="M38 24h24v18a12 12 0 0 1-24 0V24Z" fill="url(#lg)" /><path d="M38 28h-8c0 9 4 13 9 14M62 28h8c0 9-4 13-9 14" fill="none" stroke="#e8b23a" strokeWidth="3" strokeLinecap="round" />
+      <path d="M50 54v10M40 68h20" stroke="#e8b23a" strokeWidth="4" strokeLinecap="round" /><rect x="36" y="66" width="28" height="7" rx="2" fill="#c98a14" />
+    </svg>
+  )
+}
 
 /** Falling confetti: a few dozen divs, pure CSS. */
 export function Confetti({ n = 46 }) {

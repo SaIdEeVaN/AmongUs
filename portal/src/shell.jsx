@@ -19,7 +19,7 @@ export function Wordmark({ compact = false }) {
     <Link to="/" className="flex items-center gap-3 no-underline" aria-label="Among Us Live Event, home">
       <Logo size={compact ? 34 : 40} />
       <span className="flex flex-col leading-none">
-        <span className="title text-[1.65rem]"><span className="skew">AMONG <span className="text-red">US</span></span></span>
+        <span className="title whitespace-nowrap text-[1.3rem] sm:text-[1.65rem]"><span className="skew">AMONG <span className="text-red">US</span></span></span>
         {!compact && <span className="mt-1 hidden font-display text-[.56rem] font-bold uppercase tracking-[.3em] text-cyan sm:block">Code. Confuse. Detect.</span>}
       </span>
     </Link>

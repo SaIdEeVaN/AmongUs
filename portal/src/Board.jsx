@@ -1,5 +1,5 @@
 import { memo, useState } from 'react'
-import { Confetti, PodiumScene, Scene } from './art.jsx'
+import { Confetti, Laurel, PodiumScene, Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
 import { Chip, Icon, Mono } from './ui.jsx'
 import { useLive } from './api.js'
@@ -59,7 +59,7 @@ export default memo(function Board({ state }) {
       {finished && <Confetti />}
       <div className="relative mx-auto flex w-full max-w-6xl flex-col gap-5">
         <header className="flex flex-wrap items-end justify-between gap-3">
-          <div><div className="kicker">Screen 12 · Championship standings &amp; ₹10,000 prize allocation</div><h1 className="title mt-1 text-[clamp(2.6rem,7vw,4.6rem)]"><span className="skew">VICTORY PODIUM &amp; LEADERBOARD</span></h1></div>
+          <div className="flex items-center gap-3"><Laurel size={92} /><div><div className="kicker">Screen 12 · Championship standings &amp; ₹10,000 prize allocation</div><h1 className="title mt-1 text-[clamp(2.6rem,7vw,4.6rem)]"><span className="skew">VICTORY PODIUM &amp; LEADERBOARD</span></h1></div></div>
           <div className="flex gap-2"><Chip tone="amber"><Icon name="trophy" size={13} />{finished ? 'Victory fanfare' : 'Live standings'}</Chip><Chip tone="cyan"><i className="size-1.5 rounded-full bg-current" />Round {board.event.round || 0} / {board.event.total_rounds}</Chip></div>
         </header>
 
