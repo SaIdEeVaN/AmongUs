@@ -49,7 +49,7 @@ def serve(args):
     import uvicorn
     app = build_app(args)
     banner(app, args.port)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65)
 
 
 def seed(args):
@@ -79,7 +79,7 @@ def demo(args):
     if abs(float(game.event()["time_scale"] or 1.0) - args.scale) > 1e-9:
         game.set_scale(args.scale, "demo")  # also when a database already exists: the flag always wins
     banner(app, args.port, demo=True)
-    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:

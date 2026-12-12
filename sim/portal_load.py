@@ -27,6 +27,7 @@ class Meter:
         self.errors = {}
         self.messages = 0
         self.reconnects = 0
+        self.retried = 0  # a keep-alive connection the server had just closed: a browser retries these silently
 
     def ok(self, kind, seconds):
         self.latency.setdefault(kind, []).append(seconds * 1000)
@@ -52,7 +53,14 @@ class Client:
     async def fetch(self, http):
         started = time.perf_counter()
         try:
-            response = await http.get(self.base + self.path, headers={"Authorization": "Bearer " + self.token} if self.token else {})
+            headers = {"Authorization": "Bearer " + self.token} if self.token else {}
+            try:
+                response = await http.get(self.base + self.path, headers=headers)
+            except httpx.RemoteProtocolError:
+                # The poll fired in the instant the server closed an idle keep-alive connection. Every browser retries a GET on a
+                # fresh connection when that happens, so this tool does too (and says so), instead of calling it a server error.
+                self.meter.retried += 1
+                response = await http.get(self.base + self.path, headers=headers)
             if response.status_code != 200:
                 self.meter.fail(self.kind, "HTTP %d" % response.status_code)
             else:
@@ -148,6 +156,8 @@ async def main_async(args):
           % (calls, elapsed, calls / max(elapsed, 1), meter.messages, meter.reconnects, len(failed), failed[:5] if failed else ""))
     for kind, reasons in meter.errors.items():
         print("  errors on %s: %s" % (kind, sorted(set(reasons))[:4]))
+    if meter.retried:
+        print("  %d request(s) were retried once on a fresh connection (an idle keep-alive closed at the same moment)" % meter.retried)
     problems = []
     if worst > args.p95_budget:
         problems.append("p95 %.0f ms is over the %d ms budget" % (worst, args.p95_budget))
