@@ -21,6 +21,9 @@ import httpx
 import websockets
 
 
+REUSED_CONNECTION_DIED = (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError)
+
+
 class Meter:
     def __init__(self):
         self.latency = {}
@@ -56,9 +59,11 @@ class Client:
             headers = {"Authorization": "Bearer " + self.token} if self.token else {}
             try:
                 response = await http.get(self.base + self.path, headers=headers)
-            except httpx.RemoteProtocolError:
-                # The poll fired in the instant the server closed an idle keep-alive connection. Every browser retries a GET on a
-                # fresh connection when that happens, so this tool does too (and says so), instead of calling it a server error.
+            except REUSED_CONNECTION_DIED:
+                # The poll fired in the instant the server closed an idle keep-alive connection. Depending on timing httpx reports
+                # that as "server disconnected" (RemoteProtocolError) or as a reset (ReadError / WriteError). Every browser retries
+                # a GET on a fresh connection when that happens, so this tool does too (and says so), instead of calling it a
+                # server error. Timeouts and refused connections are NOT in this list: those are what the tool is looking for.
                 self.meter.retried += 1
                 response = await http.get(self.base + self.path, headers=headers)
             if response.status_code != 200:
