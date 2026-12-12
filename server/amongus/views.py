@@ -25,6 +25,10 @@ BUCKETS = {
     "reactor_penalty": "penalties", "hint": "penalties", "smear": "penalties", "penalty": "penalties", "adjust": "adjustments",
 }
 
+# how the finale leaderboard groups the score categories (fixes / sabotage / votes; everything else is left out of the split)
+SPLIT = {"organic": "fixes", "cover_fix": "fixes", "ghost_fix": "fixes", "sabotage_fix": "fixes", "sabotage_fix_first": "fixes", "visible_green": "fixes",
+         "lint_clean": "fixes", "sabotage": "sabotage", "misdirection": "sabotage", "vote_impostor": "votes", "vote_evidence": "votes"}
+
 
 class ViewsMixin:
     # ------------------------------------------------------------------------------------ shared pieces
@@ -130,6 +134,17 @@ class ViewsMixin:
         rank = next((i + 1 for i, r in enumerate(ranking) if r["id"] == team_id), None)
 
         used = lambda kind, scope=None: bool(self._uses(team_id, kind, scope)) if scope is not None else bool(self._uses(team_id, kind))
+        tests = self.db.one("SELECT modules, passed, failed, at FROM test_runs WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
+        doctor = loads(team["doctor"], None)
+        upload = self.db.one("SELECT status, late, received_at FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number)) if number else None
+        mission = {
+            "brief": list(config.ROUND_BRIEFS.get(number, ())),
+            "tests": {"modules": loads(tests["modules"], {}), "passed": tests["passed"], "failed": tests["failed"], "at": tests["at"]} if tests else None,
+            "doctor": {"ok": bool(doctor.get("ok")), "at": team["doctor_at"]} if doctor else None,
+            "upload": {"status": upload["status"], "late": bool(upload["late"]), "at": upload["received_at"]} if upload else None,
+            "attempts": self.db.scalar("SELECT COUNT(*) FROM audit_log WHERE actor = ? AND kind = 'ship_test' AND ts >= ?", (team_id, ev["round_started_at"] or 0), default=0) if number else 0,
+            "drops": self.db.scalar("SELECT COUNT(*) FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id WHERE d.team_id = ? AND e.round_no = ? AND d.status = 'applied'", (team_id, number), default=0) if number else 0,
+        }
         huddle = None
         if running and zone:
             for buzz in self.db.query("SELECT rt FROM buzzers WHERE zone = ? AND round_no = ?", (zone, number)):
@@ -141,7 +156,7 @@ class ViewsMixin:
             "clue": clue, "history": history, "voting": voting, "resolution": resolution,
             "scores": {"total": round(sum(r["points"] for r in rows), 2), "by_round": by_round, "lines": lines, "rank": rank, "zone_size": len(ranking)},
             "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": used("buzzer")},
-            "release": {"round": number, "available": running},
+            "release": {"round": number, "available": running}, "mission": mission,
             "uploads": self.allow_uploads, "demo": self.demo,
         }
 
@@ -167,6 +182,33 @@ class ViewsMixin:
         if ev["finale_at"]:
             payload["finale"] = self.finale_payload(ev)
         return payload
+
+    def board(self):
+        """Every team's standing, for the leaderboard page. Totals and status are public all through the game, as on the
+        projector; a team's role and its fixes / sabotage / votes split appear only after the MC starts the finale."""
+        ev = self.event()
+        revealed = bool(ev["finale_at"])
+        rows = self.leaderboard()
+        split = {}
+        if revealed:
+            for r in self.db.query("SELECT team_id, category, SUM(points) AS pts FROM scores GROUP BY team_id, category"):
+                bucket = SPLIT.get(r["category"], "other")
+                split.setdefault(r["team_id"], {}).setdefault(bucket, 0)
+                split[r["team_id"]][bucket] = round(split[r["team_id"]][bucket] + r["pts"], 2)
+        roles = {t["id"]: t["role"] for t in self.db.query("SELECT id, role FROM teams")} if revealed else {}
+        out = []
+        for i, r in enumerate(rows, 1):
+            row = {"rank": i, "id": r["id"], "name": r["name"], "zone": r["zone"], "status": r["status"], "total": r["total"]}
+            if revealed:
+                row.update({"role": roles.get(r["id"]), **{k: split.get(r["id"], {}).get(k, 0) for k in ("fixes", "sabotage", "votes")}})
+            out.append(row)
+        zones = {}
+        for r in out:
+            z = zones.setdefault(r["zone"], {"zone": r["zone"], "teams": 0, "alive": 0})
+            z["teams"] += 1
+            z["alive"] += 1 if r["status"] == "active" else 0
+        return {"now": self.now(), "event": self._event_block(ev), "revealed": revealed, "rows": out, "zones": sorted(zones.values(), key=lambda z: z["zone"]),
+                "results": self.results() if revealed else None}
 
     def finale_payload(self, ev=None):
         ev = ev or self.event()

@@ -60,6 +60,10 @@ def build_router(game):
     def server_time():
         return {"now": game.now()}
 
+    @router.get("/board")
+    def board():
+        return game.board()
+
     @router.get("/projector")
     def projector():
         return game.projector()

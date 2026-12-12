@@ -24,6 +24,24 @@ PHASES = (
 )
 
 ROUND_TITLES = {1: "System Boot", 2: "Hidden Sabotage", 3: "Suspicion Rising", 4: "Critical Breakdown", 5: "Final Showdown"}
+# What a team is told about each release, in three lines. Written for every team alike: it names no module, bug or test.
+ROUND_BRIEFS = {
+    1: ("Boot the Orbit Mart release: fix the syntax slips and simple defects across the five modules.",
+        "Run `ship test` often. It is a hint, not the score.",
+        "Hands off at 22:00. `ship watch` uploads your work for the hidden tests."),
+    2: ("The defects are logic errors now, and patches from other teams start to land on your laptop.",
+        "Read every diff before you trust it: a patch may hide a sabotage.",
+        "Your moderator reads the zone clue at 22:00."),
+    3: ("Validation and edge cases: empty carts, zero quantities, odd amounts.",
+        "A Reactor Meltdown can strike your zone. Run `ship reactor` when you think it is fixed.",
+        "Decide who in the zone you trust before the vote."),
+    4: ("Cross-module defects: a fix in one module can break another. Run the visible tests after every change.",
+        "Watch the clue for the module an Impostor touched.",
+        "Vote with evidence, not hunches."),
+    5: ("The final showdown: the last release, the last clue, the last vote.",
+        "Impostors may spend their Last Stand now.",
+        "Every team: hands off at 22:00."),
+}
 CHAOS_CARDS = {2: "comms_down", 3: "driver_swap", 4: "radio_silence", 5: "double_time"}
 CHAOS_TEXT = {
     "comms_down": "Comms Down: ship test is disabled for 5 minutes.",

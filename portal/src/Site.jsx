@@ -1,0 +1,117 @@
+import { useEffect, useState } from 'react'
+import { Scene } from './art.jsx'
+import { Crew } from './crew.jsx'
+import Landing from './Landing.jsx'
+import Lobby from './Lobby.jsx'
+import Register from './Register.jsx'
+import { Mission, MeetingTab, ReactorBanner, RoleTab, ScoreTab, ToolsTab } from './play.jsx'
+import { BottomNav, DemoNav, PortalButton, PreviewBanner, TopBar } from './shell.jsx'
+import { navigate, useRoute } from './router.jsx'
+import { Chip, Icon, Login, Mono, useToast } from './ui.jsx'
+import { api, mmss, noteServerTime, roundTime, session, useHealth, useLive, useNow, useSession } from './api.js'
+import { audio } from './audio.js'
+import { previewEnabled, usePreview } from './preview.js'
+
+const GAME = ['/lobby', '/mission', '/role', '/clues', '/voting', '/result', '/leaderboard']
+
+export default function Site() {
+  const route = useRoute()
+  const health = useHealth()
+  const preview = usePreview()
+  const real = useSession('team')
+  const team = preview ? { token: 'preview', team: { id: 'T05', name: 'Solar Parsers' } } : real
+  const inGame = GAME.includes(route)
+  useEffect(() => {
+    if (inGame && !team) navigate('/login', { replace: true })
+    else if ((route === '/' || route === '/login') && real && !preview) navigate('/lobby', { replace: true })  // a signed-in team skips the landing page
+  }, [route, team, real, preview, inGame])
+  const demo = !!health.demo || previewEnabled
+  if (route === '/register') return <Register health={{ ...health, demo }} />
+  if (route === '/login') return <TeamLogin health={{ ...health, demo }} />
+  if (inGame) return team ? <GameShell route={route} demo={demo} /> : null
+  if (route !== '/') return <NotFound />
+  return <Landing health={{ ...health, demo }} loggedIn={!!real && !preview} />
+}
+
+function NotFound() {
+  return (
+    <>
+      <Scene variant="deck" blur />
+      <TopBar mode="public" right={<PortalButton />} />
+      <main className="mx-auto grid min-h-[70vh] max-w-lg place-items-center px-4 text-center">
+        <div className="hull p-8"><div className="kicker">Signal lost</div><h1 className="title mt-2 text-6xl"><span className="skew">404</span></h1><p className="text-muted">There is nothing at this address.</p><a href="/" className="btn btn-primary mt-3 inline-block no-underline">Back to the bridge</a></div>
+      </main>
+    </>
+  )
+}
+
+function TeamLogin({ health }) {
+  const preview = usePreview()
+  const [error, setError] = useState('')
+  const open = health.registration
+  return (
+    <>
+      <TopBar mode="public" right={<PortalButton />} />
+      <Login kicker="Screen 03 · Portal login" title="Team login" subtitle="Enter the team code and PIN printed on your team card."
+        hint="sign in as T05 with PIN 1005, or any team T01 to T70 (PIN 1001 to 1070). The projector is at /projector."
+        fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
+        error={error || (preview ? 'The screen tour uses sample data, so nothing is checked here.' : '')}
+        onSubmit={async (v) => {
+          setError('')
+          try {
+            const r = await api('/api/login', { method: 'POST', body: { code: v.code, pin: v.pin }, kind: 'login' })
+            session.set('team', { token: r.token, team: r.team })
+            navigate('/lobby')
+          } catch (e) { audio.play('err'); setError(e.message) }
+        }}>
+        <p className="m-0 text-center text-xs font-semibold text-muted">{open ? <>No team yet? <a href="/register" className="text-cyan underline" onClick={(e) => { e.preventDefault(); navigate('/register') }}>Register one</a>.</> : 'Registration is closed.'}</p>
+      </Login>
+      <DemoNav enabled={!!health.demo} />
+    </>
+  )
+}
+
+function GameShell({ route, demo }) {
+  const { data: state, error } = useLive('/api/state')
+  const preview = usePreview()
+  const now = useNow()
+  const [toast, toastView] = useToast()
+  useEffect(() => { if (state) noteServerTime(state.now) }, [state])
+  const mine = state?.reactor?.some((r) => r.zone === state.team.zone)
+  useEffect(() => { if (mine) audio.play('alarm') }, [mine])
+  if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-muted">{error ? error.message : 'Connecting…'}</main></>
+  const ev = state.event
+  const rt = roundTime(ev, now)
+  const timer = ev.status === 'running' ? `R${ev.round}·${mmss(ev.round_seconds - rt)}` : ev.status === 'finished' ? 'FINISHED' : 'STANDBY'
+  const chips = (
+    <>
+      <span className="hidden items-center gap-1.5 rounded-[10px] border border-cyan/25 bg-[#050b17]/80 px-2.5 py-1 text-xs font-extrabold sm:flex"><Crew id={state.team.id} size={24} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono></span>
+      <span className="flex items-center gap-1.5 rounded-[10px] border border-red/40 bg-[#1a070c]/80 px-2.5 py-1.5 text-xs font-extrabold" aria-label="Round clock"><Icon name="clock" size={14} className="text-red" /><span className="digits !text-[.8rem]">{timer}</span></span>
+    </>
+  )
+  const out = preview ? null : <button type="button" className="hidden text-xs font-bold text-muted underline md:block" onClick={() => { session.clear('team'); navigate('/') }}>Sign out</button>
+  return (
+    <>
+      <Scene variant="deck" blur />
+      <PreviewBanner />
+      <TopBar mode="game" chips={chips} right={out} />
+      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
+        {route === '/lobby' ? null : (
+          <>
+            {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}
+            {state.reactor.map((r) => <ReactorBanner key={r.zone} r={r} rt={rt} mine={r.zone === state.team.zone} />)}
+            {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
+          </>
+        )}
+        {route === '/mission' && <><Mission state={state} rt={rt} /><ToolsTab state={state} toast={toast} /></>}
+        {route === '/role' && <RoleTab state={state} toast={toast} />}
+        {(route === '/clues' || route === '/voting' || route === '/result') && <MeetingTab state={state} rt={rt} toast={toast} />}
+        {route === '/leaderboard' && <ScoreTab state={state} />}
+      </div>
+      {route === '/lobby' && <Lobby state={state} />}
+      <BottomNav />
+      <DemoNav enabled={demo} />
+      {toastView}
+    </>
+  )
+}

@@ -1,17 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alarm, Crew } from './crew.jsx'
+import { Scene } from './art.jsx'
+import { Logo } from './crew.jsx'
+import { audio } from './audio.js'
+
+const ICONS = {
+  speaker: ['M11 5 6 9H3v6h3l5 4V5Z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M18.5 5.5a9 9 0 0 1 0 13'],
+  speakerOff: ['M11 5 6 9H3v6h3l5 4V5Z', 'M16 9l5 6', 'M21 9l-5 6'],
+  clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 7v5l3 2'],
+  users: ['M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1', 'M9.5 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z', 'M21 19v-1a4 4 0 0 0-3-3.9', 'M15 4.3a3.5 3.5 0 0 1 0 6.4'],
+  user: ['M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z'],
+  lock: ['M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  check: ['M5 12.5 10 17.5 19 7'],
+  checkCircle: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M8 12.5l3 3 5-6'],
+  alert: ['M12 3 2.5 20h19L12 3Z', 'M12 10v4', 'M12 17.2v.01'],
+  arrow: ['M5 12h14', 'M13 6l6 6-6 6'],
+  shield: ['M12 3 4.5 6v5.5c0 4.4 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5.1 7.5-9.5V6L12 3Z'],
+  code: ['M8 7l-5 5 5 5', 'M16 7l5 5-5 5', 'M14 4l-4 16'],
+  eye: ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
+  book: ['M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z', 'M8 7h7'],
+  terminal: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z', 'M7 10l3 2-3 2', 'M12 15h5'],
+  flag: ['M5 21V4', 'M5 4h11l-2 4 2 4H5'],
+  star: ['M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z'],
+  trophy: ['M8 4h8v5a4 4 0 0 1-8 0V4Z', 'M8 6H4v1a3 3 0 0 0 3 3', 'M16 6h4v1a3 3 0 0 1-3 3', 'M12 13v4', 'M8 20h8'],
+  play: ['M7 4l13 8-13 8V4Z'],
+  mask: ['M3 8c3-2 6-2 9 0 3-2 6-2 9 0v4c0 4-4 7-9 8-5-1-9-4-9-8V8Z', 'M8 11l2 1.5', 'M16 11l-2 1.5'],
+  x: ['M6 6l12 12', 'M18 6 6 18'],
+  chevron: ['M6 15l6-6 6 6'],
+  info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v5', 'M12 7.8v.01'],
+}
+
+export function Icon({ name, size = 18, className = '', strokeWidth = 2 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+      {(ICONS[name] || []).map((d) => <path key={d} d={d} />)}
+    </svg>
+  )
+}
 
 export function Badge({ size = 44 }) {
-  return <Alarm size={size} />
+  return <Logo size={size} />
 }
 
 export function Card({ title, aside, children, tone = 'panel', className = '', ...rest }) {
   const tones = { panel: 'hull', cyan: 'hull hull-cyan', alarm: 'hull hull-alarm', gold: 'hull hull-gold' }
+  const titleColor = { panel: 'text-cyan', cyan: 'text-cyan', alarm: 'text-coral', gold: 'text-amber' }[tone]
   return (
-    <section className={`${tones[tone]} p-5 sm:p-6 flex flex-col gap-3 ${className}`} {...rest}>
+    <section className={`${tones[tone]} flex flex-col gap-3 p-5 sm:p-6 ${className}`} {...rest}>
       {(title || aside) && (
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          {title && <h2 className="font-display font-semibold text-xl m-0 tracking-wide">{title}</h2>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {title && <h2 className={`m-0 font-display text-[.82rem] font-bold uppercase tracking-[.16em] ${titleColor}`}>{title}</h2>}
           {aside}
         </div>
       )}
@@ -22,14 +59,15 @@ export function Card({ title, aside, children, tone = 'panel', className = '', .
 
 export function Chip({ children, tone = 'plain', className = '' }) {
   const tones = {
-    plain: 'bg-hull2 text-ink', mint: 'bg-[#1c5a33] text-[#9dffb7]', amber: 'bg-[#5a4a12] text-[#ffe074]', coral: 'bg-[#6a1620] text-[#ffa3a3]',
-    cyan: 'bg-[#1d4f66] text-[#c2f3ff]', violet: 'bg-[#3d2a78] text-[#dccfff]', muted: 'bg-[#2a3350] text-muted',
+    plain: 'bg-white/5 text-ink', mint: 'bg-[#0e3a25]/75 text-[#7dffb0] !border-[#2fd37a]/50', amber: 'bg-[#4a3a08]/75 text-[#ffd873] !border-[#ffc83d]/50',
+    coral: 'bg-[#4a0f18]/75 text-[#ff9b9b] !border-[#ff5a5a]/50', cyan: 'bg-[#08394a]/75 text-[#aef0ff] !border-[#2ad8f7]/50',
+    violet: 'bg-[#2e1f63]/75 text-[#d9ccff] !border-[#b79cff]/50', muted: 'bg-white/5 text-muted !border-white/10',
   }
   return <span className={`chip ${tones[tone]} ${className}`}>{children}</span>
 }
 
 export function Btn({ children, tone = 'primary', className = '', ...rest }) {
-  const tones = { primary: 'btn-primary', danger: 'btn-danger', ghost: 'btn-ghost', outline: 'btn-outline', outlineDanger: 'btn-outline-danger', yellow: 'btn-yellow' }
+  const tones = { primary: 'btn-primary', danger: 'btn-danger', ghost: 'btn-ghost', outline: 'btn-outline', outlineDanger: 'btn-outline-danger', yellow: 'btn-yellow', mint: 'btn-mint' }
   return <button className={`btn ${tones[tone]} ${className}`} {...rest}>{children}</button>
 }
 
@@ -37,9 +75,9 @@ export function Mono({ children, className = '', style }) {
   return <span className={`font-mono ${className}`} style={style}>{children}</span>
 }
 
-export function Field({ label, children }) {
+export function Field({ label, children, className = '' }) {
   return (
-    <label className="flex flex-col gap-1.5 text-xs font-extrabold uppercase tracking-wider text-muted">
+    <label className={`flex flex-col gap-1.5 text-[.7rem] font-extrabold uppercase tracking-[.14em] text-muted ${className}`}>
       {label}
       {children}
     </label>
@@ -50,10 +88,10 @@ export const inputClass = 'field'
 
 export function Tabs({ tabs, value, onChange }) {
   return (
-    <nav className="flex gap-3 overflow-x-auto px-1 pb-2 pt-1" aria-label="Sections">
+    <nav className="flex gap-2 overflow-x-auto px-1 pb-2 pt-1" aria-label="Sections">
       {tabs.map(([id, label]) => (
         <button key={id} onClick={() => onChange(id)} aria-current={value === id ? 'page' : undefined}
-          className={`btn whitespace-nowrap ${value === id ? 'btn-primary' : 'btn-ghost'}`}>
+          className={`btn whitespace-nowrap ${value === id ? 'btn-outline' : 'btn-ghost'}`}>
           {label}
         </button>
       ))}
@@ -61,19 +99,17 @@ export function Tabs({ tabs, value, onChange }) {
   )
 }
 
-export function Ring({ value, size = 200, stroke = 14, color = '#4ae26e', children }) {
+export function Ring({ value, size = 200, stroke = 12, color = '#2ad8f7', children }) {
   const r = (size - stroke) / 2 - 3
   const c = 2 * Math.PI * r
   const frac = Math.max(0, Math.min(1, value))
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${Math.round(frac * 100)} percent`}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="#0d1224" stroke="#04050c" strokeWidth={stroke + 8} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1b2442" strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+        <circle cx={size / 2} cy={size / 2} r={r} fill="rgba(3,8,16,.8)" stroke="rgba(42,216,247,.25)" strokeWidth={stroke + 6} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#0e2036" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" style={{ filter: `drop-shadow(0 0 6px ${color})` }}
           strokeDasharray={c} strokeDashoffset={c * (1 - frac)} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="3" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - frac)} transform={`rotate(-90 ${size / 2} ${size / 2}) translate(0 -4)`} opacity="0" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
     </div>
@@ -88,7 +124,7 @@ export function Timeline({ rt, total = 1800, windows = [240, 540, 840], stop = 1
     <div>
       <div className="taskbar relative" role="img" aria-label="Round timeline">
         <i style={{ width: pct(rt) }} />
-        {marks.slice(1).map(([s, label]) => <b key={label} className="absolute inset-y-0 w-[3px] bg-outline" style={{ left: pct(s) }} />)}
+        {marks.slice(1).map(([s, label]) => <b key={label} className="absolute inset-y-0 w-[2px] bg-black/70" style={{ left: pct(s) }} />)}
       </div>
       <div className="relative h-8 font-mono text-[11px] font-bold text-muted sm:text-xs">
         {marks.map(([s, label]) => (
@@ -117,38 +153,60 @@ export function useHold(ms, onDone) {
   return { progress, handlers: { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up, onKeyDown: (e) => { if (e.key === ' ' || e.key === 'Enter') down() }, onKeyUp: (e) => { if (e.key === ' ' || e.key === 'Enter') up() } } }
 }
 
+/** show(message, tone = 'ok' | 'err', title?) returns a toast. The sound plays only if the person unmuted. */
 export function useToast() {
   const [toast, setToast] = useState(null)
-  const show = (message, tone = 'ok') => { setToast({ message, tone }); setTimeout(() => setToast(null), 3500) }
+  const timer = useRef(0)
+  const show = (message, tone = 'ok', title) => {
+    setToast({ message, tone, title })
+    audio.play(tone === 'err' ? 'err' : 'ok')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setToast(null), 4200)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const err = toast?.tone === 'err'
   const view = toast && (
-    <div role="status" className={`pop fixed bottom-5 left-1/2 z-50 -translate-x-1/2 ${toast.tone === 'err' ? 'hull hull-alarm text-[#ffb0b0]' : 'hull hull-cyan text-ink'} px-6 py-3 text-sm font-extrabold`}>
-      {toast.message}
+    <div role="status" className={`pop fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,430px)] -translate-x-1/2 items-start gap-3 px-4 py-3 md:bottom-8 ${err ? 'hull hull-alarm' : 'hull hull-cyan'}`}>
+      <Icon name={err ? 'alert' : 'checkCircle'} size={22} className={`mt-0.5 ${err ? 'text-coral' : 'text-mint'}`} />
+      <div className="min-w-0">
+        <div className={`font-title text-lg leading-none tracking-wide ${err ? 'text-coral' : 'text-mint'}`}>{toast.title || (err ? 'HOLD ON' : 'DONE')}</div>
+        <div className="mt-1 text-sm font-bold text-ink">{toast.message}</div>
+      </div>
+      <button type="button" onClick={() => setToast(null)} className="ml-auto text-muted hover:text-ink" aria-label="Dismiss"><Icon name="x" size={16} /></button>
     </div>
   )
   return [show, view]
 }
 
-export function Login({ title, subtitle, fields, onSubmit, error, hint }) {
+/** Staff sign-in and the team login share this card. */
+export function Login({ title, subtitle, fields, onSubmit, error, hint, kicker = 'Sign in', children, scene = 'bay' }) {
   const [values, setValues] = useState({})
   const [busy, setBusy] = useState(false)
   const [demo, setDemo] = useState(false)
   useEffect(() => { fetch('/api/health').then((r) => r.json()).then((h) => setDemo(!!h.demo)).catch(() => {}) }, [])
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 p-6">
-      <div className="flex justify-center gap-1" aria-hidden="true">
-        {['T01', 'T04', 'T09', 'T06', 'T11'].map((id, i) => <span key={id} className="bob" style={{ animationDelay: `${i * 0.25}s` }}><Crew id={id} size={i === 2 ? 72 : 56} /></span>)}
-      </div>
-      <div className="flex items-center gap-4"><Badge size={56} /><div><h1 className="outlined m-0 text-3xl">{title}</h1><p className="m-0 text-sm font-bold text-muted">{subtitle}</p></div></div>
-      <form className="hull flex flex-col gap-4 p-6" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onSubmit(values); setBusy(false) }}>
-        {fields.map(([name, label, type, hint]) => (
-          <Field key={name} label={label}>
-            <input className={inputClass} type={type || 'text'} autoComplete="off" inputMode={hint} value={values[name] || ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} required />
-          </Field>
-        ))}
-        {error && <div role="alert" className="rounded-xl border-[3px] border-outline bg-[#6a1620] px-3 py-2 text-sm font-bold text-[#ffb0b0]">{error}</div>}
-        <Btn type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Btn>
-      </form>
-      {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Demo server: {hint}</p>}
-    </main>
+    <>
+      <Scene variant={scene} crew />
+      <main className="relative mx-auto flex min-h-[calc(100svh-4rem)] w-full max-w-md flex-col justify-center gap-5 px-5 py-10">
+        <div className="hull hull-cyan rise flex flex-col gap-5 p-7">
+          <div className="text-center">
+            <div className="kicker">{kicker}</div>
+            <h1 className="title mt-2 text-4xl"><span className="skew">{title}</span></h1>
+            {subtitle && <p className="m-0 mt-3 text-sm font-semibold text-muted">{subtitle}</p>}
+          </div>
+          <form className="flex flex-col gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onSubmit(values); setBusy(false) }}>
+            {fields.map(([name, label, type, mode]) => (
+              <Field key={name} label={label}>
+                <input className={inputClass} type={type || 'text'} autoComplete="off" inputMode={mode} value={values[name] || ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} required />
+              </Field>
+            ))}
+            {error && <div role="alert" className="rounded-[10px] border border-[#ff5a5a]/60 bg-[#4a0f18]/80 px-3 py-2 text-sm font-bold text-[#ffb0b0]">{error}</div>}
+            <Btn type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <Icon name="arrow" size={16} className="ml-1 inline" /></>}</Btn>
+          </form>
+          {children}
+        </div>
+        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Demo server: {hint}</p>}
+      </main>
+    </>
   )
 }

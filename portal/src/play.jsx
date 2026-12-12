@@ -1,81 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, mmss, noteServerTime, roundTime, session, useLive, useNow } from './api.js'
-import { Badge, Btn, Card, Chip, Field, Login, Mono, Ring, Tabs, Timeline, inputClass, useHold, useToast } from './ui.jsx'
+import { api, mmss, useLive } from './api.js'
+import { Btn, Card, Chip, Field, Icon, Mono, Ring, Timeline, inputClass, useHold } from './ui.jsx'
 import { Crew } from './crew.jsx'
 import EmergencyMeeting from './Meeting.jsx'
 import { HoldToReveal, RoleCard } from './RoleReveal.jsx'
 
-const PHASE = {
+export const PHASE = {
   live: ['Live: hands on keyboards', 'mint'], clue: ['Clue reveal', 'cyan'], discussion: ['Discussion', 'amber'],
   voting: ['Voting is open', 'amber'], resolution: ['Resolution', 'violet'], ended: ['Round over', 'muted'],
   setup: ['Waiting for the MC', 'muted'], break: ['Break', 'muted'], finished: ['Event finished', 'violet'],
 }
-const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
-const FILES = MODULES.map((m) => `orbitmart/${m}.py`)
+export const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
+export const FILES = MODULES.map((m) => `orbitmart/${m}.py`)
 
-export default function Team() {
-  const [who, setWho] = useState(session.get('team'))
-  const [error, setError] = useState('')
-  if (!who) {
-    return (
-      <Login title="Among Us Live" subtitle="Enter the code and PIN printed on your team card." error={error}
-        hint="sign in as T05 with PIN 1005, or any team T01 to T70 (PIN 1001 to 1070). The projector is at /projector."
-        fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
-        onSubmit={async (v) => {
-          try {
-            const r = await api('/api/login', { method: 'POST', body: { code: v.code, pin: v.pin } })
-            session.set('team', { token: r.token, team: r.team }); setWho(r)
-          } catch (e) { setError(e.message) }
-        }} />
-    )
-  }
-  return <Portal />
-}
 
-function Portal() {
-  const { data: state, error } = useLive('/api/state')
-  const [tab, setTab] = useState(window.location.hash.slice(1) || 'mission')
-  const [toast, toastView] = useToast()
-  const now = useNow()
-  useEffect(() => { if (state) noteServerTime(state.now) }, [state])
-  useEffect(() => { window.location.hash = tab }, [tab])
-  if (!state) return <div className="p-8 text-muted">{error ? error.message : 'Connecting…'}</div>
-  const ev = state.event
-  const rt = roundTime(ev, now)
-  const phase = ev.status === 'running' ? ev.phase : ev.status
-  const [label, tone] = PHASE[phase] || ['', 'muted']
-  const tabs = [['mission', 'Mission'], ['role', 'Role'], ['tools', 'Tools'], ['meeting', 'Clue and vote'], ['score', 'Score']]
-  return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5 p-4 sm:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Badge />
-          <div>
-            <h1 className="m-0 font-display text-xl font-bold sm:text-2xl">{ev.round ? `Round ${ev.round} of ${ev.total_rounds}: ${ev.title}` : 'Among Us Live'}</h1>
-            <div className="text-sm text-muted">Orbit Mart · {state.team.zone ? `Zone ${state.team.zone}` : 'no zone yet'}{state.team.ghost ? ' · you are a ghost' : ''}</div>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip tone={tone}>{label}</Chip>
-          <Chip className="!pl-1.5"><Crew id={state.team.id} size={28} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono> · {state.team.name}</Chip>
-          <button className="min-h-11 text-xs text-muted underline" onClick={() => { session.clear('team'); window.location.reload() }}>Sign out</button>
-        </div>
-      </header>
-      {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}
-      {state.reactor.map((r) => <ReactorBanner key={r.zone} r={r} rt={rt} mine={r.zone === state.team.zone} />)}
-      {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
-      <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      {tab === 'mission' && <Mission state={state} rt={rt} />}
-      {tab === 'role' && <RoleTab state={state} toast={toast} />}
-      {tab === 'tools' && <ToolsTab state={state} toast={toast} />}
-      {tab === 'meeting' && <MeetingTab state={state} rt={rt} toast={toast} />}
-      {tab === 'score' && <ScoreTab state={state} />}
-      {toastView}
-    </div>
-  )
-}
-
-function ReactorBanner({ r, rt, mine }) {
+export function ReactorBanner({ r, rt, mine }) {
   return (
     <>
       {mine && <div className="red-flash" aria-hidden="true" />}
@@ -92,7 +31,7 @@ function ReactorBanner({ r, rt, mine }) {
   )
 }
 
-function Mission({ state, rt }) {
+export function Mission({ state, rt }) {
   const ev = state.event
   const running = ev.status === 'running'
   const nextWindow = (ev.windows || []).find((w) => w > rt)
@@ -138,7 +77,7 @@ function Mission({ state, rt }) {
 }
 
 // ----------------------------------------------------------------------------------------------- role
-function RoleTab({ state, toast }) {
+export function RoleTab({ state, toast }) {
   const [info, setInfo] = useState(null)
   const touched = useRef(Date.now())
   const reveal = async () => {
@@ -254,7 +193,7 @@ function Detective({ toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- tools
-function ToolsTab({ state, toast }) {
+export function ToolsTab({ state, toast }) {
   const [scan, setScan] = useState(null)
   const [file, setFile] = useState(FILES[3])
   const [text, setText] = useState('')
@@ -294,7 +233,7 @@ function ToolsTab({ state, toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- meeting
-function MeetingTab({ state, rt, toast }) {
+export function MeetingTab({ state, rt, toast }) {
   const submit = async (body) => {
     try { await api('/api/vote', { method: 'POST', body }); toast('Vote locked in. You can change it until 29:00.') } catch (e) { toast(e.message, 'err') }
   }
@@ -333,7 +272,7 @@ function Whisper({ toast }) {
 
 // ----------------------------------------------------------------------------------------------- score
 const BUCKET_LABEL = { fixes: 'Bug fixes', 'sabotage fixes': 'Sabotage fixes', quality: 'Quality', votes: 'Votes', survival: 'Survival', bonuses: 'Bonuses', penalties: 'Penalties', adjustments: 'Adjustments' }
-function ScoreTab({ state }) {
+export function ScoreTab({ state }) {
   const s = state.scores
   const rounds = Object.keys(s.by_round).sort()
   return (

@@ -181,3 +181,26 @@ def test_a_real_event_has_no_demo_sign_in(world):
 def test_every_client_route_is_answered_with_the_app_by_the_python_server(world, path):
     reply = world.client.get(path)
     assert reply.status_code == 200 and "text/html" in reply.headers["content-type"]
+
+
+# ------------------------------------------------------------------------------------ mission block and the public board
+def test_the_mission_block_reports_counts_from_the_teams_own_laptop_and_names_no_bug(world):
+    world.start(1)
+    me = world.with_role("crewmate")[0]
+    world.game.ship_doctor(me, {"ok": True, "checks": []})
+    world.game.ship_test_report(me, {"billing": {"passed": 3, "failed": 1}, "reports": {"passed": 2, "failed": 0}})
+    mission = world.get(world.team(me), "/api/state").json()["mission"]
+    assert mission["tests"]["passed"] == 5 and mission["tests"]["failed"] == 1 and mission["tests"]["modules"]["billing"] == {"passed": 3, "failed": 1}
+    assert mission["doctor"]["ok"] is True and mission["attempts"] == 1 and mission["drops"] == 0 and len(mission["brief"]) == 3
+    assert not any(word in " ".join(mission["brief"]).lower() for word in ("impostor teams drop", "hidden test name"))
+
+
+def test_the_public_board_hides_roles_and_the_split_until_the_finale(world):
+    world.start(1)
+    during = world.client.get("/api/board").json()
+    assert during["revealed"] is False and len(during["rows"]) == 12 and during["results"] is None
+    assert not (keys_anywhere(during["rows"]) & {"role", "fixes", "sabotage", "votes", "ally", "pin"})
+    world.game.start_finale()
+    after = world.client.get("/api/board").json()
+    assert after["revealed"] is True and {r["role"] for r in after["rows"]} >= {"impostor", "crewmate"} and "fixes" in after["rows"][0]
+    assert after["results"]["prizes"]

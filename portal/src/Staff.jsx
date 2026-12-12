@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { api, session } from './api.js'
+import { api, session, useSession } from './api.js'
 import { Btn, Login } from './ui.jsx'
 
 /** Staff sign-in shared by the moderator and admin consoles. */
 export function StaffGate({ title, subtitle, roles, children }) {
-  const [who, setWho] = useState(session.get('staff'))
+  const who = useSession('staff')
   const [error, setError] = useState('')
   if (!who) {
     return (
@@ -13,7 +13,7 @@ export function StaffGate({ title, subtitle, roles, children }) {
         onSubmit={async (v) => {
           try {
             const r = await api('/api/staff/login', { method: 'POST', body: { username: v.username, password: v.password }, kind: 'staff' })
-            session.set('staff', r); setWho(r)
+            session.set('staff', r)
           } catch (e) { setError(e.message) }
         }} />
     )
