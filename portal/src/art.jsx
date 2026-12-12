@@ -1,4 +1,4 @@
-import { memo, useId } from 'react'
+import { memo, useId, useState } from 'react'
 import { CREW_COLORS, CrewFull, byName } from './crew.jsx'
 
 // Cinematic backgrounds, drawn in SVG from nothing: a one-point-perspective ship interior (walls, ceiling, floor, window onto a
@@ -234,7 +234,7 @@ const VARIANTS = {
   impostor: { left: '#ff3b3b', right: '#ff3b3b' },
 }
 
-export const Scene = memo(function Scene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
+const VectorScene = memo(function VectorScene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
   const id = useId().replace(/:/g, '')
   const v = VARIANTS[variant] || VARIANTS.bridge
   const window = <SpaceWindow id={id} tone={v.right} />
@@ -309,7 +309,7 @@ function MeetingTable({ id }) {
 }
 
 /** A role splash: a hologram of the suit on a lit platform in front of a ship window. `tone` is 'crew' (cyan) or 'impostor' (red). */
-export const RoleScene = memo(function RoleScene({ tone = 'crew' }) {
+const VectorRoleScene = memo(function VectorRoleScene({ tone = 'crew' }) {
   const id = useId().replace(/:/g, '')
   const color = { impostor: '#ff3b3b', detective: '#b79cff' }[tone] || '#2ad8f7'
   const suit = { impostor: byName('red'), detective: byName('purple') }[tone] || byName('cyan')
@@ -344,7 +344,7 @@ export const RoleScene = memo(function RoleScene({ tone = 'crew' }) {
 })
 
 /** The window onto space for ejections: a wide frame, stars, a planet, and a suit tumbling away. */
-export const SpaceScene = memo(function SpaceScene({ crewColor = 'red', ejected = true }) {
+const VectorSpaceScene = memo(function VectorSpaceScene({ crewColor = 'red', ejected = true }) {
   const id = useId().replace(/:/g, '')
   const c = byName(crewColor)
   return (
@@ -369,7 +369,7 @@ export const SpaceScene = memo(function SpaceScene({ crewColor = 'red', ejected 
 })
 
 /** Gold stage lights and a dark floor, for the podium. */
-export const PodiumScene = memo(function PodiumScene() {
+const VectorPodiumScene = memo(function VectorPodiumScene() {
   const id = useId().replace(/:/g, '')
   return (
     <div className="scene" aria-hidden="true">
@@ -392,6 +392,44 @@ export const PodiumScene = memo(function PodiumScene() {
     </div>
   )
 })
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The backdrops are generated 3D-style scene images (portal/public/art/*.webp, about 100 KB each, served from the same server so a
+// venue LAN needs no internet). If an image cannot load, the SVG scenes above are drawn instead, so a screen is never bare.
+const ART = `${(import.meta.env && import.meta.env.BASE_URL) || '/'}art/`
+
+function Photo({ name, position = 'center', blur = false, dim = false, fallback }) {
+  const [state, setState] = useState('loading')   // loading | ready | failed
+  if (state === 'failed') return fallback
+  return (
+    <div className={`scene ${blur ? 'scene-blur' : dim ? 'scene-dim' : ''}`} aria-hidden="true">
+      <img src={`${ART}${name}.webp`} alt="" decoding="async" fetchPriority="high" onLoad={() => setState('ready')} onError={() => setState('failed')}
+        style={{ objectPosition: position, opacity: state === 'ready' ? 1 : 0 }} />
+      <div className="scene-veil" />
+    </div>
+  )
+}
+
+const PICTURE = { bridge: ['hero', 'center'], bay: ['bay', 'center'], lobby: ['lobby', 'center'], deck: ['deck', '60% center'], meeting: ['meeting', 'center'] }
+
+export const Scene = memo(function Scene({ variant = 'bridge', crew = false, blur = false, dim = false }) {
+  const [name, position] = PICTURE[variant] || PICTURE.bridge
+  return <Photo name={name} position={position} blur={blur} dim={dim} fallback={<VectorScene variant={variant} crew={crew} blur={blur} dim={dim} />} />
+})
+
+export const RoleScene = memo(function RoleScene({ tone = 'crew' }) {
+  const name = { impostor: 'role-impostor', detective: 'role-detective' }[tone] || 'role-crew'
+  return <Photo name={name} position="38% center" fallback={<VectorRoleScene tone={tone} />} />
+})
+
+export const SpaceScene = memo(function SpaceScene({ crewColor = 'red', ejected = true }) {
+  return <Photo name={ejected ? 'eject' : 'no-eject'} position={ejected ? '70% center' : 'center'} fallback={<VectorSpaceScene crewColor={crewColor} ejected={ejected} />} />
+})
+
+export const PodiumScene = memo(function PodiumScene() {
+  return <Photo name="podium" fallback={<VectorPodiumScene />} />
+})
+
 
 /** Falling confetti: a few dozen divs, pure CSS. */
 export function Confetti({ n = 46 }) {

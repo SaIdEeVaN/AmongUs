@@ -91,12 +91,15 @@ differ). It follows a screen recording of a themed event site that the organizer
 * **Tokens and classes** live in `portal/src/index.css`; the artwork is `portal/src/art.jsx` (scenes) and `portal/src/crew.jsx` (the
   crew). Fonts (Fredoka, Nunito, Bangers, JetBrains Mono) are bundled, so it works offline on the LAN. `/lab` shows every scene and
   every suit colour.
-* **Artwork.** Everything is drawn in this repository, in SVG, from scratch. No frame, sprite or file from the recording, the game or
-  any other site was used. The crew is a fan-style character for an unofficial event, in the genre's style with our own details (a
-  helmet beacon, a chest team patch). The playbook says to use original crew icons and sounds because the game's art and audio belong
-  to its publisher: these are original drawings and sounds, but if the event is commercial, sponsored or public, check the publisher's
-  fan-content policy, or replace the body of `<CrewFull>` in `crew.jsx` (every avatar goes through it). The footer says the event is
-  unofficial and not affiliated with the publisher.
+* **Artwork.** The scene backdrops (`portal/public/art/*.webp`, about 100 KB each, served by the game server so a venue LAN needs no
+  internet) are 3D-style images generated with Figma AI from text descriptions written for this project (models
+  `gemini-3.1-flash-image` and `gpt-image-2.5-flare`). Nothing from the supplied recording or any site was used as an input or an
+  asset. The vector scenes in `portal/src/art.jsx` stay as the fallback if an image fails to load, and `portal/src/crew.jsx` draws
+  the small team avatars in SVG. The characters are a fan-style mascot for an unofficial event, in the genre's style; the generated
+  pictures may resemble the game publisher's characters. The playbook says to use original crew icons and sounds, so if the event
+  is commercial, sponsored or public, read the publisher's fan-content policy first, or replace the images and `<CrewFull>`. The
+  footer says the event is unofficial and not affiliated with the publisher. To change a scene, regenerate it and overwrite the file
+  of the same name in `portal/public/art/`.
 
 ## How a round works
 

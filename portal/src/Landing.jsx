@@ -49,7 +49,7 @@ export default function Landing({ health, loggedIn }) {
             <Link to={loggedIn ? '/lobby' : open ? '/register' : '/login'} className="btn btn-primary inline-flex items-center gap-2 !min-h-14 !px-8 !text-base no-underline">{loggedIn ? 'Enter the lobby' : 'Join game'}<Icon name="arrow" size={17} /></Link>
             <Link to="/admin" className="btn btn-outline inline-flex items-center !min-h-14 !px-8 !text-base no-underline">Admin access</Link>
           </div>
-          {!loggedIn && <p className="mt-3 text-sm font-bold text-muted">{open ? <>Already registered? <Link to="/login" className="text-cyan underline">Team login</Link></> : 'Registration is closed. Sign in with the code and PIN on your team card.'}{!open && <> <Link to="/login" className="text-cyan underline">Team login</Link></>}</p>}
+          {!loggedIn && <p className="mt-3 text-sm font-bold text-ink/90 [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">{open ? <>Already registered? <Link to="/login" className="text-cyan underline">Team login</Link></> : 'Registration is closed. Sign in with the code and PIN on your team card.'}{!open && <> <Link to="/login" className="text-cyan underline">Team login</Link></>}</p>}
           {demo && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <button type="button" disabled={!!busy || !health.ok} onClick={() => quickLogin('crewmate')} className="btn btn-ghost inline-flex items-center gap-2 !min-h-9 !text-[.68rem]"><Icon name="play" size={12} />{busy === 'crewmate' ? 'Signing in…' : 'Demo: Crewmate'}</button>
@@ -57,7 +57,7 @@ export default function Landing({ health, loggedIn }) {
             </div>
           )}
           {error && <p role="alert" className="mt-3 text-sm font-bold text-coral">{error}</p>}
-          {demo && <p className="mt-3 max-w-lg text-xs font-bold text-muted">A live demo of 70 bot teams plays in real time: a round is 30 minutes.{TOUR_READY ? ' Use the Screen tour in the corner to see every screen at once.' : ''}</p>}
+          {demo && <p className="mt-3 max-w-lg text-xs font-bold text-ink/80 [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">A live demo of 70 bot teams plays in real time: a round is 30 minutes.{TOUR_READY ? ' Use the Screen tour in the corner to see every screen at once.' : ''}</p>}
         </section>
 
         <div className="bg-[#050912]/[.94]">

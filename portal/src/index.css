@@ -162,8 +162,9 @@ select.field { color-scheme: dark; }
 /* ---- the scenes sit fixed behind the page; the veil darkens them where text sits */
 .scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #03060e; }
 .scene > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.scene-dim { filter: brightness(.55) saturate(1.1); }
-.scene-blur > svg { filter: blur(5px) brightness(.5) saturate(1.15); transform: scale(1.04); }
+.scene > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .5s ease; }
+.scene-dim { filter: brightness(.6) saturate(1.05); }
+.scene-blur > svg, .scene-blur > img { filter: blur(6px) brightness(.55) saturate(1.1); transform: scale(1.05); }
 .scene-veil { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 38%, transparent 30%, rgba(2,5,11,.55) 100%), linear-gradient(180deg, rgba(2,5,11,.55), transparent 22%, transparent 70%, rgba(2,5,11,.6)); }
 }
 

@@ -393,7 +393,9 @@ def spa_response(dist: Path, path: str):
     """Serve the built portal, falling back to index.html for client-side routes."""
     target = (dist / path).resolve()
     if path and target.is_file() and dist.resolve() in target.parents:
-        return Response(content=target.read_bytes(), media_type=_mime(target.suffix))
+        # hashed build files never change; the scene art may be replaced, so it is cached for a day only
+        cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "public, max-age=86400"
+        return Response(content=target.read_bytes(), media_type=_mime(target.suffix), headers={"Cache-Control": cache})
     index = dist / "index.html"
     if index.exists():
         return HTMLResponse(index.read_text(encoding="utf-8"))
@@ -403,7 +405,8 @@ def spa_response(dist: Path, path: str):
 
 def _mime(suffix):
     return {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png",
-            ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".map": "application/json", ".txt": "text/plain"}.get(suffix, "application/octet-stream")
+            ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".map": "application/json", ".txt": "text/plain",
+            ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".avif": "image/avif"}.get(suffix, "application/octet-stream")
 
 
 __all__ = ["build_router", "install_error_handlers", "spa_response", "config"]
