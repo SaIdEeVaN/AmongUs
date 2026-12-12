@@ -54,7 +54,7 @@ function NotFound() {
 function TeamLogin({ health }) {
   const preview = usePreview()
   const [error, setError] = useState('')
-  const open = health.registration
+  const open = health.registration !== false
   return (
     <>
       <TopBar mode="public" tour={!!health.demo} right={<PortalButton />} />

@@ -26,7 +26,7 @@ export default function Landing({ health, loggedIn }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const demo = !!health.demo
-  const open = health.registration
+  const open = health.registration !== false  // unknown while the server wakes counts as open: /register explains if it is not
   const quickLogin = async (role) => {
     setBusy(role); setError('')
     try {
