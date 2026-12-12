@@ -53,7 +53,8 @@ def build_router(game):
     def health():
         ev = game.event()
         return {"ok": True, "now": game.now(), "status": ev["status"], "round": ev["round_no"], "runner": game.runner_name,
-                "version": game.version, "teams": game.db.scalar("SELECT COUNT(*) FROM teams", default=0), "demo": game.demo}
+                "version": game.version, "teams": game.db.scalar("SELECT COUNT(*) FROM teams", default=0), "demo": game.demo,
+                **game.public_status()}
 
     @router.get("/time")
     def server_time():
@@ -68,6 +69,16 @@ def build_router(game):
         token, team = game.login_team(body.get("code"), body.get("pin"))
         return {"token": token, "team": team}
 
+    @router.post("/register")
+    def register(request: Request, body: dict = Body(...)):
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        return game.register_team(body, client=forwarded or (request.client.host if request.client else "web"))
+
+    @router.post("/demo/login")
+    def demo_login(body: dict = Body(...)):
+        token, team = game.demo_login(body.get("role"))
+        return {"token": token, "team": team}
+
     @router.post("/staff/login")
     def staff_login(body: dict = Body(...)):
         token, info = game.login_staff(body.get("username"), body.get("password"))
@@ -77,6 +88,10 @@ def build_router(game):
     @router.get("/state")
     def state(s=Depends(team_session)):
         return game.team_state(s["subject"])
+
+    @router.get("/lobby")
+    def lobby(s=Depends(team_session)):
+        return game.lobby(s["subject"])
 
     @router.post("/role/reveal")
     def reveal(s=Depends(team_session)):
@@ -338,8 +353,18 @@ def build_router(game):
     def admin_results(s=Depends(any_staff)):
         return game.results()
 
+    @router.post("/admin/registration")
+    def admin_registration(body: dict = Body(...), s=Depends(admin_only)):
+        return {"open": game.set_registration(bool(body.get("open")), s["subject"])}
+
+    @router.post("/admin/start-time")
+    def admin_start_time(body: dict = Body(...), s=Depends(admin_only)):
+        return {"start_at": game.set_start_time(body.get("at"), s["subject"])}
+
     @router.get("/admin/export/{kind}.csv")
     def admin_export(kind: str, s=Depends(judge_or_admin)):
+        if kind == "registrations" and s["role"] != "admin":
+            raise GameError("Contact details are for the admin only.", 403)  # judges may export scores, never e-mail addresses
         text = game.export_csv(kind)
         if text is None:
             raise GameError("Unknown export.", 404)

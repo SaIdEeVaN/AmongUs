@@ -109,6 +109,12 @@ CREATE TABLE IF NOT EXISTS disputes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER, team_id TEXT, zone INTEGER, text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', ruling TEXT, logged_by TEXT, at REAL, ruled_by TEXT, ruled_at REAL
 );
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Contact details from the public registration page. Admin-only: no team, moderator or projector view reads this table.
+CREATE TABLE IF NOT EXISTS registrations (
+  team_id TEXT PRIMARY KEY, college TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emails TEXT NOT NULL DEFAULT '[]',
+  zone_pref INTEGER, consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'web', created_at REAL NOT NULL
+);
 """
 
 
@@ -134,6 +140,12 @@ class Database:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
+            self.ensure_schema()
+
+    def ensure_schema(self):
+        """Create any table that is missing. Also run after a snapshot restore: a snapshot saved by an older build has no
+        registrations or settings table, and restoring it replaces the whole database file."""
+        with self.lock:
             self.conn.executescript(SCHEMA)
             self.conn.execute("INSERT OR IGNORE INTO event (id) VALUES (1)")
 

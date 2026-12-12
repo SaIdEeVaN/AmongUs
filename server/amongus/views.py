@@ -11,6 +11,7 @@ from . import config
 from .clock import mmss, phase_at, window_label
 from .db import loads
 from .engine import MODULES
+from .lobby import _first_names
 from .rules import prizes
 
 # neutral score buckets: a team's score page must not spell out its role
@@ -94,10 +95,16 @@ class ViewsMixin:
         resolution = None
         if number and zone:
             mine = self.db.one("SELECT target, module, window FROM votes WHERE round_no = ? AND voter = ?", (number, team_id))
-            candidates = [{"id": t["id"], "name": t["name"]} for t in self.db.query(
-                "SELECT id, name FROM teams WHERE zone = ? AND status = 'active' AND id != ? ORDER BY id", (zone, team_id))]
+            zone_rows = self.db.query("SELECT id, name, members, status FROM teams WHERE zone = ? ORDER BY id", (zone,))
+            card = lambda t: {"id": t["id"], "name": t["name"], "members": _first_names(t["members"])}
+            candidates = [card(t) for t in zone_rows if t["status"] == "active" and t["id"] != team_id]
+            eligible = [t["id"] for t in zone_rows if t["status"] == "active"]
+            cast = self.db.scalar("SELECT COUNT(*) FROM votes WHERE round_no = ? AND voter IN (%s)" % ",".join("?" * len(eligible)),
+                                  (number, *eligible), default=0) if eligible else 0
             voting = {"open": running and config.VOTING_AT <= rt < config.VOTING_LOCK and team["status"] == "active",
                       "mine": mine, "candidates": candidates, "modules": list(MODULES),
+                      "ghosts": [card(t) for t in zone_rows if t["status"] != "active"],
+                      "turnout": {"cast": cast, "eligible": len(eligible)},
                       "windows": [{"id": i, "label": window_label(i)} for i in (1, 2, 3)]}
             ejection = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone))
             if ejection:
@@ -270,6 +277,8 @@ class ViewsMixin:
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
             "flagged": self.flagged_submissions(),
+            "registration": {"open": self.registration_open(), "web_teams": self.db.scalar("SELECT COUNT(*) FROM registrations", default=0),
+                             "start_at": self.start_time(), "demo": self.demo},
             "setup": {"recommended": self.recommended_setup(), "max_zones": config.MAX_ZONES, "max_teams": config.MAX_TEAMS,
                       "workers": config.workers(), "zones_in_use": len({r["zone"] for r in rows if r["zone"]})},
         }
@@ -301,6 +310,8 @@ class ViewsMixin:
             writer.writerow(["id", "ts", "actor", "kind", "subject", "data"])
             for r in self.db.query("SELECT * FROM audit_log ORDER BY id"):
                 writer.writerow([r["id"], r["ts"], r["actor"], r["kind"], r["subject"], r["data"]])
+        elif kind == "registrations":
+            return self.registrations_csv()
         elif kind == "roles":
             writer.writerow(["team", "name", "zone", "role", "ally", "tier"])
             for r in self.db.query("SELECT * FROM teams ORDER BY zone, id"):

@@ -123,6 +123,9 @@ class GameCore:
         if not team or str(team["pin"]) != str(pin or "").strip():
             self._failed("team:" + code)
             raise GameError("Wrong team code or PIN.", 401)
+        return self._open_team_session(team)
+
+    def _open_team_session(self, team):
         token = secrets.token_urlsafe(24)
         self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'team', ?, 'team', ?, ?)",
                         (token, team["id"], team["zone"], self.now()))
@@ -159,14 +162,14 @@ class GameCore:
         return {"id": row["id"], "name": row["name"], "zone": row["zone"], "tier": row["tier"],
                 "status": row["status"], "seat": row["seat"]}
 
-    def add_team(self, team_id, name, members=(), contact="", tier="intermediate", pin=None, seat=""):
+    def add_team(self, team_id, name, members=(), contact="", tier="intermediate", pin=None, seat="", allow_started=False):
         """Add a team, or correct one that exists: name, members, contact, tier, PIN and seat change, its zone
         and role never do. After roles are sealed and before round 1 a new team is placed at once as Crew in the
         smallest zone, so a walk-in never forces a reshuffle of a role list that is already printed."""
         team_id = str(team_id).strip().upper()
         if tier not in TIERS:
             raise GameError("Tier must be beginner, intermediate or advanced.")
-        if self.event()["round_no"] > 0:
+        if self.event()["round_no"] > 0 and not allow_started:  # only a public demo lets a team in mid-event
             raise GameError("The event has started; teams can no longer be added.")
         if not str(name or "").strip():
             raise GameError("A team needs a name.")
@@ -668,6 +671,7 @@ class GameCore:
             with self.db.lock:
                 kept = self.db.query("SELECT * FROM sessions") if keep_sessions else []
                 source.backup(self.db.conn)
+                self.db.ensure_schema()
                 for row in kept:  # viewers stay signed in when a permanent demo starts its next event
                     self.db.execute("INSERT OR REPLACE INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                                     (row["token"], row["kind"], row["subject"], row["role"], row["zone"], row["created_at"]))
