@@ -44,7 +44,7 @@ export default function Landing({ health, loggedIn }) {
           <span className="chip border-white/10 bg-black/40 !text-[.68rem] tracking-[.28em] text-ink"><i className="size-1.5 rounded-full bg-red" />Technical event</span>
           <h1 className="title rise mt-4 text-[clamp(4rem,13vw,9rem)] drop-shadow-[0_6px_0_rgba(0,0,0,.6)]"><span className="skew">AMONG <span className="text-red">US</span></span></h1>
           <p className="mt-3 font-display text-base font-bold tracking-[.06em] text-ink sm:text-lg"><span className="text-red">///</span> Code. Confuse. Detect. Dominate. <span className="text-red">///</span></p>
-          {health.waking && !health.ok && <p role="status" className="mt-5 max-w-md rounded-lg border border-amber/40 bg-[#3a2c08]/90 px-4 py-2 text-sm font-bold text-[#ffd873]">Waking the demo server. A free host sleeps when nobody is around; this takes up to a minute.</p>}
+          {health.waking && !health.ok && <p role="status" className="mt-5 max-w-md rounded-lg border border-amber/40 bg-[#3a2c08]/90 px-4 py-2 text-sm font-bold text-[#ffd873]">Waking the server. A free host sleeps when nobody is around; this takes up to a minute.</p>}
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <Link to={loggedIn ? '/lobby' : open ? '/register' : '/login'} className="btn btn-primary inline-flex items-center gap-2 !min-h-14 !px-8 !text-base no-underline">{loggedIn ? 'Enter the lobby' : 'Join game'}<Icon name="arrow" size={17} /></Link>
             <Link to="/admin" className="btn btn-outline inline-flex items-center !min-h-14 !px-8 !text-base no-underline">Admin access</Link>
@@ -52,12 +52,12 @@ export default function Landing({ health, loggedIn }) {
           {!loggedIn && <p className="mt-3 text-sm font-bold text-ink/90 [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">{open ? <>Already registered? <Link to="/login" className="text-cyan underline">Team login</Link></> : 'Registration is closed. Sign in with the code and PIN on your team card.'}{!open && <> <Link to="/login" className="text-cyan underline">Team login</Link></>}</p>}
           {demo && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" disabled={!!busy || !health.ok} onClick={() => quickLogin('crewmate')} className="btn btn-ghost inline-flex items-center gap-2 !min-h-9 !text-[.68rem]"><Icon name="play" size={12} />{busy === 'crewmate' ? 'Signing in…' : 'Demo: Crewmate'}</button>
-              <button type="button" disabled={!!busy || !health.ok} onClick={() => quickLogin('impostor')} className="btn btn-ghost inline-flex items-center gap-2 !min-h-9 !text-[.68rem]"><Icon name="mask" size={13} />{busy === 'impostor' ? 'Signing in…' : 'Demo: Impostor'}</button>
+              <button type="button" disabled={!!busy || !health.ok} onClick={() => quickLogin('crewmate')} className="btn btn-ghost inline-flex items-center gap-2 !min-h-9 !text-[.68rem]"><Icon name="play" size={12} />{busy === 'crewmate' ? 'Signing in…' : 'Try as a Crewmate'}</button>
+              <button type="button" disabled={!!busy || !health.ok} onClick={() => quickLogin('impostor')} className="btn btn-ghost inline-flex items-center gap-2 !min-h-9 !text-[.68rem]"><Icon name="mask" size={13} />{busy === 'impostor' ? 'Signing in…' : 'Try as an Impostor'}</button>
             </div>
           )}
           {error && <p role="alert" className="mt-3 text-sm font-bold text-coral">{error}</p>}
-          {demo && <p className="mt-3 max-w-lg text-xs font-bold text-ink/80 [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">A live demo of 70 bot teams plays in real time: a round is 30 minutes.{TOUR_READY ? ' Use the Screen tour in the corner to see every screen at once.' : ''}</p>}
+          {demo && <p className="mt-3 max-w-lg text-xs font-bold text-ink/80 [text-shadow:0_1px_8px_rgba(0,0,0,.95)]">A showcase event with 70 simulated teams is playing in real time: a round is 30 minutes.{TOUR_READY ? ' Use the Screen tour in the corner to see every screen at once.' : ''}</p>}
         </section>
 
         <div className="bg-[#050912]/[.94]">

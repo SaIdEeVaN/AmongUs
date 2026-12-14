@@ -3,9 +3,10 @@ from .actions import ActionsMixin
 from .engine import CREW, MODULES, GameCore, GameError
 from .lobby import LobbyMixin
 from .views import ViewsMixin
+from .workspace import WorkspaceMixin
 
 
-class Game(GameCore, ActionsMixin, ViewsMixin, LobbyMixin):
+class Game(GameCore, ActionsMixin, ViewsMixin, LobbyMixin, WorkspaceMixin):
     pass
 
 

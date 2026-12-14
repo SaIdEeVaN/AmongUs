@@ -27,10 +27,11 @@ TIERS = ("beginner", "intermediate", "advanced")
 
 
 class GameError(Exception):
-    def __init__(self, message, status=400):
+    def __init__(self, message, status=400, data=None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.data = data or {}  # extra fields for the reply, e.g. the current copy of a file that changed under an editor
 
 
 def _hash(secret, salt):

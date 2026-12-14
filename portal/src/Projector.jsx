@@ -67,7 +67,7 @@ function Main({ data, now }) {
           <Badge size={80} />
           <div>
             <h1 className="outlined m-0 text-[56px] leading-none">{ev.round ? `Round ${ev.round}: ${ev.title}` : 'Among Us Live'}</h1>
-            <div className="mt-2.5 text-2xl font-bold text-muted">Among Us Live · Orbit Mart{data.demo ? ' · demo' : ''}</div>
+            <div className="mt-2.5 text-2xl font-bold text-muted">Among Us Live · Orbit Mart{data.demo ? ' · showcase' : ''}</div>
           </div>
         </div>
         <span className="rounded-full border-4 border-outline px-8 py-3 font-display text-[28px] font-semibold uppercase tracking-wider shadow-[0_5px_0_#04050c]" style={{ background: fill, color: ink }}>{label}{ev.paused ? ' · paused' : ''}</span>

@@ -114,11 +114,11 @@ export function Detective({ toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- tools
-export function ToolsTab({ state, toast }) {
+export function ToolsTab({ state, toast, onDone }) {
   const [scan, setScan] = useState(null)
   const [file, setFile] = useState(FILES[3])
   const [text, setText] = useState('')
-  const run = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok(r)); return r } catch (e) { toast(e.message, 'err') } }
+  const run = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok(r)); onDone?.(); return r } catch (e) { toast(e.message, 'err') } }
   const used = state.tools
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -136,9 +136,9 @@ export function ToolsTab({ state, toast }) {
         <Btn tone="ghost" disabled={used.hint} onClick={() => run(() => api('/api/tools/hint', { method: 'POST' }), (r) => `Look in the ${r.module} module (-${r.cost})`)}>{used.hint ? 'Used this round' : 'Use a Hint Token'}</Btn>
       </Card>
       <Card title="Revert Token" aside={<Chip tone="muted">once per game</Chip>}>
-        <p className="m-0 text-sm text-muted">Restores one file to its round-start version. It undoes sabotage in that file and your own edits to it. Then run <Mono>ship revert FILE</Mono>.</p>
+        <p className="m-0 text-sm text-muted">Restores one file to its round-start version. It undoes sabotage in that file and your own edits to it. In the browser workspace the file is restored for you; on a laptop run <Mono>ship revert FILE</Mono>.</p>
         <select className={inputClass} value={file} onChange={(e) => setFile(e.target.value)} aria-label="File to revert">{FILES.map((f) => <option key={f}>{f}</option>)}</select>
-        <Btn tone="ghost" disabled={used.revert} onClick={() => run(() => api('/api/tools/revert', { method: 'POST', body: { file } }), (r) => `Token spent. Now run: ship revert ${r.file}`)}>{used.revert ? 'Spent' : 'Spend my Revert Token'}</Btn>
+        <Btn tone="ghost" disabled={used.revert} onClick={() => run(() => api('/api/tools/revert', { method: 'POST', body: { file } }), (r) => (r.restored ? `Token spent. ${r.file} is back to its round-start version.` : `Token spent. Now run: ship revert ${r.file}`))}>{used.revert ? 'Spent' : 'Spend my Revert Token'}</Btn>
       </Card>
       <Card title="Emergency buzzer" aside={<Chip tone="muted">one press per game</Chip>}>
         <p className="m-0 text-sm text-muted">Calls a 60-second standing huddle in your zone. The clock keeps running; your moderator announces only the number of drops so far.</p>

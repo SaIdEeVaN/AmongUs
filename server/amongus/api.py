@@ -1,4 +1,5 @@
 """HTTP routes. Thin: every rule lives in the game object."""
+import gzip
 import threading
 from pathlib import Path
 
@@ -219,6 +220,40 @@ def build_router(game):
     def ship_submission(submission_id: int, s=Depends(team_session)):
         return game.submission_status(s["subject"], submission_id)
 
+    # ------------------------------------------------------------------------------------ browser workspace
+    @router.get("/workspace")
+    def workspace(s=Depends(team_session)):
+        return game.ws_view(s["subject"])
+
+    @router.post("/workspace/open")
+    def workspace_open(s=Depends(team_session)):
+        return game.ws_open(s["subject"])
+
+    @router.get("/workspace/kit")
+    def workspace_kit(request: Request, s=Depends(team_session)):
+        kit = game.ws_kit()
+        tag = '"%s"' % kit["etag"]
+        headers = {"ETag": tag, "Cache-Control": "private, max-age=600"}
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers=headers)
+        return JSONResponse(kit, headers=headers)
+
+    @router.put("/workspace/file")
+    def workspace_save(body: dict = Body(...), s=Depends(team_session)):
+        return game.ws_save(s["subject"], body.get("path"), body.get("content"), body.get("base_version"))
+
+    @router.post("/workspace/test-report")
+    def workspace_report(body: dict = Body(...), s=Depends(team_session)):
+        return game.ws_report(s["subject"], body.get("modules"))
+
+    @router.post("/workspace/submit")
+    def workspace_submit(s=Depends(team_session)):
+        return game.ws_submit(s["subject"])
+
+    @router.post("/workspace/reactor")
+    def workspace_reactor(s=Depends(team_session)):
+        return game.ws_reactor(s["subject"])
+
     # ------------------------------------------------------------------------------------ moderator
     @router.get("/mod/overview")
     def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
@@ -431,16 +466,42 @@ class ViewCache:
 def install_error_handlers(app):
     @app.exception_handler(GameError)
     async def game_error(_request, error: GameError):
-        return JSONResponse({"error": error.message}, status_code=error.status)
+        return JSONResponse({"error": error.message, **error.data}, status_code=error.status)
 
 
-def spa_response(dist: Path, path: str):
+COMPRESSIBLE = {".wasm", ".mjs", ".js", ".css", ".json", ".svg", ".html", ".txt", ".map"}
+_gzipped, _gzip_lock = {}, threading.Lock()
+
+
+def _compressed(target: Path):
+    """gzip of a static file, made once and kept: 70 laptops fetching the 10 MB WebAssembly runtime at round start must not make the
+    server compress it 70 times (the file shrinks to about a third, which is what keeps a venue LAN calm)."""
+    stat = target.stat()
+    key = (str(target), stat.st_mtime_ns, stat.st_size)
+    found = _gzipped.get(key)
+    if found is None:
+        with _gzip_lock:
+            found = _gzipped.get(key)
+            if found is None:
+                if len(_gzipped) > 64:  # a rebuilt portal leaves old entries behind: start over rather than grow
+                    _gzipped.clear()
+                found = _gzipped[key] = gzip.compress(target.read_bytes(), compresslevel=6, mtime=0)
+    return found
+
+
+def spa_response(dist: Path, path: str, accept_encoding: str = ""):
     """Serve the built portal, falling back to index.html for client-side routes."""
     target = (dist / path).resolve()
     if path and target.is_file() and dist.resolve() in target.parents:
-        # hashed build files never change; the scene art may be replaced, so it is cached for a day only
-        cache = "public, max-age=31536000, immutable" if path.startswith("assets/") else "public, max-age=86400"
-        return Response(content=target.read_bytes(), media_type=_mime(target.suffix), headers={"Cache-Control": cache})
+        # hashed build files and the version-named runtime folder never change; the scene art may be replaced, so it is cached for a day only
+        immutable = path.startswith(("assets/", "runtime/"))
+        headers = {"Cache-Control": "public, max-age=31536000, immutable" if immutable else "public, max-age=86400"}
+        if target.suffix in COMPRESSIBLE and target.stat().st_size > 1024:
+            headers["Vary"] = "Accept-Encoding"
+            if "gzip" in accept_encoding.lower():
+                headers["Content-Encoding"] = "gzip"
+                return Response(content=_compressed(target), media_type=_mime(target.suffix), headers=headers)
+        return Response(content=target.read_bytes(), media_type=_mime(target.suffix), headers=headers)
     index = dist / "index.html"
     if index.exists():
         return HTMLResponse(index.read_text(encoding="utf-8"))
@@ -449,7 +510,8 @@ def spa_response(dist: Path, path: str):
 
 
 def _mime(suffix):
-    return {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png",
+    return {".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".zip": "application/zip", ".whl": "application/zip",
+            ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png",
             ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".map": "application/json", ".txt": "text/plain",
             ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".avif": "image/avif"}.get(suffix, "application/octet-stream")
 

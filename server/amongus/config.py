@@ -42,6 +42,19 @@ ROUND_BRIEFS = {
         "Impostors may spend their Last Stand now.",
         "Every team: hands off at 22:00."),
 }
+# The same briefs for a team that works in the browser: where a laptop team is told to run `ship test` or `ship watch`, these say what the page offers.
+ROUND_BRIEFS_WEB = {
+    **ROUND_BRIEFS,
+    1: ("Boot the Orbit Mart release: fix the syntax slips and simple defects across the five modules.",
+        "Press Run code often. It is a hint, not the score.",
+        "Hands off at 22:00. Your workspace uploads itself for the hidden tests."),
+    2: ("The defects are logic errors now, and patches from other teams start to land in your code.",
+        "Read every diff before you trust it: a patch may hide a sabotage.",
+        "Your moderator reads the zone clue at 22:00."),
+    3: ("Validation and edge cases: empty carts, zero quantities, odd amounts.",
+        "A Reactor Meltdown can strike your zone. Press Check the fix when you think it is fixed.",
+        "Decide who in the zone you trust before the vote."),
+}
 CHAOS_CARDS = {2: "comms_down", 3: "driver_swap", 4: "radio_silence", 5: "double_time"}
 CHAOS_TEXT = {
     "comms_down": "Comms Down: ship test is disabled for 5 minutes.",
@@ -110,6 +123,13 @@ SANDBOX_MEMORY_MB = 256
 SHIP_POLL_SECONDS = 10
 BACKUP_SECONDS = 60
 PENALTY_LADDER = ("warning", "20-point penalty", "disqualification")
+
+# ---------------------------------------------------------------- browser workspace (a team that works without the ship client)
+WEB_MAX_FILE_BYTES = 120 * 1024  # one editable file; the real ones are 3 to 6 KB
+WEB_SAVE_GRACE = 3  # seconds after the hard stop in which an autosave that was already on its way still lands
+WEB_FINAL_DELAY = 3  # the server uploads every browser workspace this long after the hard stop
+WEB_SUBMIT_COOLDOWN = 15  # seconds between two manual submissions of different code from the browser
+WEB_SAVES_PER_MINUTE = 90
 
 
 def env(name, default=None):

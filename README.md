@@ -5,7 +5,7 @@ five zones, 60 to 70 teams, one LAN game server. Teams fix bugs in a small shop 
 ("Orbit Mart") while hidden **Impostor** teams drop sabotage patches into the **Crewmates'** code.
 Every 30-minute round ends in a clue, a discussion and a vote.
 
-**Live demo (free hosted instance, plays a whole 70-team event on a loop, in real time: a round is 30 minutes):**
+**Live showcase (a free hosted instance that plays a whole event of 70 simulated teams on a loop, in real time: a round is 30 minutes; you can register a team and write code in the browser, but uploads are off there):**
 https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
@@ -20,6 +20,25 @@ https://www.figma.com/board/dvonhhE25SWtDH8ZbhQmqW (private to the owner; the sa
 
 > Everything below runs on one machine with Python. Node is only needed to *change* the UI;
 > the built UI is committed in `portal/dist`.
+
+## Code in the browser
+
+A team opens **Mission**, presses *Start coding* and gets its own copy of Orbit Mart: five files in a Python editor, the visible tests with
+the reason each one fails (click one to jump to the line), **Run code** and **Submit fix**. Nothing has to be installed.
+
+* **Run code** runs the visible tests in the team's own browser: real `pytest` on Pyodide (CPython for WebAssembly), served by the game
+  server itself, so it works on a venue LAN with no internet. The server never runs a team's code for this.
+* **Sabotage** from the Impostors lands in the team's files on the server with `git apply --3way`, exactly as `ship watch` does on a laptop.
+  The page shows the red and green diff and marks the patched line. The Revert Token, the Reactor check, scoring and the vote work as before.
+* **Submit fix** (and the automatic upload at the 22:00 hard stop) goes to the same scorer as a laptop team's upload: the hidden tests in the
+  Docker sandbox. Laptop teams with the `ship` client keep working exactly as before; a team picks per round.
+
+```bash
+python -m amongus rehearse --teams 12     # a REAL event with no bots: teams T01..T12 (PIN 1001..), roles sealed, round 1 running
+AMONGUS_RUNNER=docker python -m amongus serve   # the event itself
+```
+
+`docs/RUNBOOK.md` section 6b has the details; `docs/DECISIONS.md` 31 to 36 say why it is built this way.
 
 ## See it in 60 seconds
 
@@ -82,7 +101,7 @@ differ). It follows a screen recording of a themed event site that the organizer
 | 03 Team login | `/login` | Team code and PIN |
 | 04 Lobby | `/lobby` | The zone roster with `ship doctor` readiness, moderator desk, a countdown to the scheduled start |
 | 05, 06 Role reveal | `/role` | Hold to decrypt, a "SHHH" interstitial, then the role splash. Every reveal is audited; it hides itself after 12 idle seconds |
-| 07 Mission console | `/mission` | The round brief, per-module `ship test` results, the laptop's `ship` status, tools (scan, hint, revert, buzzer, dispute) |
+| 07 Mission console | `/mission` | The round brief, a code editor over the team's files on the server, the visible tests run in the browser, Run code and Submit fix, the incoming-patch card, the drop timeline, tools (scan, hint, revert, buzzer, dispute); a laptop team sees its `ship` status instead |
 | 08 Sabotage panel | `/role` (Impostors, after the reveal) | The sabotage menu, heat, wildcard, smear tip, back channel |
 | 09 Clue reveal | `/clues` | The moderator-approved clue, published tips, the zone's clue log |
 | 10 Voting | `/voting` | The ballot: a card per team, Skip, evidence, the turnout count. The rule is this repository's (a third of the valid votes), not a majority |
@@ -90,8 +109,8 @@ differ). It follows a screen recording of a themed event site that the organizer
 | 12 Leaderboard and podium | `/leaderboard` | Totals all game; roles and the fixes / sabotage / votes split only after the MC starts the finale |
 | 13 Admin dashboard | `/admin` | Also `/mod` (moderators) and `/projector` (the one global screen) |
 
-* **Screen tour.** On a demo server (and on the Vercel mirror) a pill in the corner opens a tour of screens 01 to 12 on sample data, as
-  a Crewmate, an Impostor or a Detective. It never calls the server, so it works while the free host sleeps. It is off on a real event.
+* **Screen tour.** Only a showcase server (it says so in `/api/health`) offers a pill that opens a tour of screens 01 to 12 on sample data, as
+  a Crewmate, an Impostor or a Detective. It never calls the server. A real event does not show it, and no screen says "demo".
 * **Sound** is synthesized in the browser (`portal/src/audio.js`), muted until someone unmutes it, and remembered per device.
 * **Tokens and classes** live in `portal/src/index.css`; the artwork is `portal/src/art.jsx` (scenes) and `portal/src/crew.jsx` (the
   crew). Fonts (Fredoka, Nunito, Bangers, JetBrains Mono) are bundled, so it works offline on the LAN. `/lab` shows every scene and
@@ -136,7 +155,7 @@ python ship.py test       # the visible tests: a hint, not the score
 | `ship/ship.py` | The team-laptop CLI: login, doctor, start, watch, test, submit, revert, hint, reactor |
 | `challenge/` | The Orbit Mart reference app, the bug and sabotage catalogue (as text mutations), and the pack builder and verifier |
 | `pack/` | **Sample** content pack: 5 releases, 34 organic bugs, 40 sabotage patches, 20 red herrings, hidden tests |
-| `portal/` | React + Vite + Tailwind UI (team, projector, moderator, admin). Built output is committed |
+| `portal/` | React + Vite + Tailwind UI (team, projector, moderator, admin). Built output is committed. `portal/public/runtime/` is the vendored in-browser Python (see its README) |
 | `sim/` | `bots.py` (real HTTP, real git, real sandbox) and `lite.py` (in-process, no code runs) |
 | `deploy/` | `Dockerfile` (hosted demo), `sandbox.Dockerfile` (scoring sandbox image) |
 | `docs/` | `RUNBOOK.md` (event day), `DECISIONS.md` (how the playbook gaps were closed, what is assumed) |
@@ -189,14 +208,18 @@ At a real event none of this applies: the game server hands out the same interfa
 
 Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`, `docker`, `local`),
 `AMONGUS_RUNS` (runs per submission, default 3), `AMONGUS_STANDBY_DIR`, `AMONGUS_STAFF_PASSWORD`,
-`AMONGUS_UPLOADS`, `AMONGUS_LITE`, `AMONGUS_VIEW_CACHE` (seconds a read model is shared, default 1, 0 is off),
+`AMONGUS_UPLOADS`, `AMONGUS_LITE`, `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
+`AMONGUS_REGISTRATION_CODE` (registration by invitation: the form asks for it), `AMONGUS_PUBLIC` (`1` on a public address: no uploads
+unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_VIEW_CACHE` (seconds a read model is shared, default 1, 0 is off),
 `AMONGUS_NUDGE_GAP` (seconds between live-update nudges, default 1.5), and the abuse limits under *Security and secrets*.
 
 ## Tests
 
 ```bash
-python -m pytest               # 190 server, rules, sandbox and end-to-end tests
-(cd portal && node e2e/smoke.mjs)   # a browser against a running demo: register, sign in, every screen, the tour, a phone width (CI runs it)
+python -m pytest               # 230+ server, rules, sandbox and end-to-end tests
+(cd portal && node e2e/smoke.mjs)   # a browser against a running showcase: register, sign in, every screen, the tour, a phone width (CI runs it)
+(cd portal && node e2e/runner.mjs)  # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
+(cd portal && BASE_URL=http://127.0.0.1:8210 ROSTER=data/rehearsal.json node e2e/mission.mjs)  # a real rehearsal event: edit, run, sabotage, submit, scored
 python -m challenge.build      # rebuilds the pack and proves every mutation against the test pools
 python -m challenge.verify     # every patch applies, flips its detector and reverts, on 50 edited copies
 ```
@@ -214,8 +237,10 @@ submission; a full lite event through the finale.
 * The scoring sandbox copies **only** the five allowlisted source files out of a submission and overlays
   pristine tests, so a team-supplied `conftest.py` or `pytest.ini` never runs. With Docker it has no
   network, 256 MB, one CPU, 128 pids, a read-only filesystem and runs as the server's own user.
-* The local runner (development and the full bot demo) is **not** a security boundary. The hosted demo runs
-  no submitted code at all and refuses client uploads and wildcard patches.
+* The local runner (development and the full bot demo) is **not** a security boundary: whoever can submit code can run Python on that
+  machine. The hosted showcase runs no submitted code at all and refuses client uploads and wildcard patches, and a public host with the local
+  runner takes no uploads unless `AMONGUS_UPLOADS=1`. In the browser workspace the visible tests run in the team's own browser; the
+  server only stores files and applies patches (git, no code), and the hidden tests run in the sandbox. Use Docker for an event.
 * **Abuse limits** (`server/amongus/guard.py`). Each signed-in screen gets 20 requests a second (bursts of 60), requests
   without a session get the same per address, and one address gets 250 a second in all, so a room behind one NAT address
   still fits. An address that fails 30 sign-ins in a minute (or sends tokens the server never issued) waits a minute, while

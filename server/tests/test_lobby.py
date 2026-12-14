@@ -95,6 +95,23 @@ def test_a_public_demo_takes_a_visitors_team_in_mid_event_and_a_real_event_does_
     assert closed.status_code == 403 and "closed" in closed.json()["error"]  # a real event closes the door at round 1
 
 
+def test_an_event_code_keeps_strangers_out_of_a_public_registration_page(bare, monkeypatch):
+    bare.post(bare.staff("admin"), "/api/admin/registration", {"open": True})
+    assert bare.client.get("/api/health").json()["registration_code"] is False
+    monkeypatch.setenv("AMONGUS_REGISTRATION_CODE", "Orbit-Mart-7")
+    assert bare.client.get("/api/health").json()["registration_code"] is True
+    assert bare.client.post("/api/register", json=FORM).status_code == 403  # no code
+    wrong = bare.client.post("/api/register", json={**FORM, "code": "orbit-mart-8"})
+    assert wrong.status_code == 403 and "event code" in wrong.json()["error"]
+    assert bare.game.db.scalar("SELECT COUNT(*) FROM teams WHERE name = 'SCI-Fi'", default=0) == 0
+    right = bare.client.post("/api/register", json={**FORM, "code": "  ORBIT-mart-7 "})  # case and stray spaces do not matter
+    assert right.status_code == 200, right.text
+    assert "code" not in str(bare.game.db.query("SELECT * FROM registrations"))  # the invite is never stored with a team
+    for n in range(40):  # guessing is throttled like registering is
+        last = bare.client.post("/api/register", json={**FORM, "name": "Guess %d" % n, "code": "nope-%d" % n})
+    assert last.status_code == 429
+
+
 def test_the_contact_export_is_for_the_admin_only(bare):
     bare.game.set_registration(True)
     bare.client.post("/api/register", json=FORM)

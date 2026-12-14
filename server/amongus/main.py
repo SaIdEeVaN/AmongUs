@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from . import config, sandbox
@@ -68,7 +68,10 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         runner_name = runner.name
     else:
         runner, runner_name = sandbox.LocalRunner(), "custom"
-    uploads = config.env("UPLOADS", "0" if demo and config.env("PUBLIC") == "1" else "1") == "1" and not lite
+    # On a public host nothing a visitor sends is run by the server, unless its runner is isolated (Docker) or the organizer switches
+    # uploads on knowingly with AMONGUS_UPLOADS=1: the local runner is not a security boundary.
+    public = config.env("PUBLIC") == "1"
+    uploads = config.env("UPLOADS", "0" if public and (demo or runner_name in ("local", "custom")) else "1") == "1" and not lite
     game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
                 runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
     game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)
@@ -84,10 +87,13 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             game.recover_queue()
             tasks.append(asyncio.create_task(tick_loop()))
             tasks.append(asyncio.create_task(backup_loop()))
+            if game.workspace_enabled:
+                tasks.append(asyncio.create_task(workspace_loop()))
         yield
         for task in tasks:
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
+        game.ws_shutdown()
 
     nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
 
@@ -114,6 +120,18 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             except Exception as error:  # the clock must keep running whatever one tick hits
                 print("tick error:", repr(error))
             await asyncio.sleep(0.5)
+
+    async def workspace_loop():
+        """Browser teams: land released patches and upload at the hard stop. Its own loop, because git takes a moment and the
+        clock above must never wait for it."""
+        while True:
+            try:
+                await run_in_threadpool(game.ws_tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                print("workspace error:", repr(error))
+            await asyncio.sleep(1.0)
 
     async def backup_loop():
         while True:
@@ -148,11 +166,11 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             hub.remove(websocket)
 
     @app.get("/{path:path}", include_in_schema=False)
-    def portal(path: str):
+    def portal(path: str, request: Request):
         if path.startswith("api/"):
             from fastapi.responses import JSONResponse
             return JSONResponse({"error": "Not found."}, status_code=404)
-        return spa_response(dist, path)
+        return spa_response(dist, path, request.headers.get("accept-encoding", ""))
 
     app.add_middleware(GuardMiddleware, guard=guard)
     return app

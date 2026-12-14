@@ -138,7 +138,7 @@ class ViewsMixin:
         doctor = loads(team["doctor"], None)
         upload = self.db.one("SELECT status, late, received_at FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number)) if number else None
         mission = {
-            "brief": list(config.ROUND_BRIEFS.get(number, ())),
+            "brief": list((config.ROUND_BRIEFS_WEB if self.ws_active(team_id, number) else config.ROUND_BRIEFS).get(number, ())),
             "tests": {"modules": loads(tests["modules"], {}), "passed": tests["passed"], "failed": tests["failed"], "at": tests["at"]} if tests else None,
             "doctor": {"ok": bool(doctor.get("ok")), "at": team["doctor_at"]} if doctor else None,
             "upload": {"status": upload["status"], "late": bool(upload["late"]), "at": upload["received_at"]} if upload else None,
@@ -157,7 +157,7 @@ class ViewsMixin:
             "scores": {"total": round(sum(r["points"] for r in rows), 2), "by_round": by_round, "lines": lines, "rank": rank, "zone_size": len(ranking)},
             "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": used("buzzer")},
             "release": {"round": number, "available": running}, "mission": mission,
-            "uploads": self.allow_uploads, "demo": self.demo,
+            "uploads": self.allow_uploads, "demo": self.demo, "workspace": self.ws_summary(team_id),
         }
 
     # ------------------------------------------------------------------------------------ leaderboard, projector
@@ -262,7 +262,7 @@ class ViewsMixin:
             doctor = loads(t["doctor"], None)
             roster.append({"id": t["id"], "name": t["name"], "role": t["role"], "status": t["status"], "seat": t["seat"], "tier": t["tier"],
                            "ally": t["ally"], "tests": run, "last_submission": last, "doctor_ok": bool(doctor and doctor.get("ok")),
-                           "total": self.total(t["id"])})
+                           "client": "browser" if self.ws_active(t["id"], number) else "laptop", "total": self.total(t["id"])})
         events = []
         for e in self.db.query("SELECT * FROM sabotage_events WHERE zone = ? AND round_no = ? ORDER BY id", (zone, number)):
             applied = self.db.scalar("SELECT COUNT(*) FROM deliveries WHERE event_id = ? AND status = 'applied'", (e["id"],), default=0)

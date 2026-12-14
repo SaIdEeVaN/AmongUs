@@ -4,6 +4,7 @@ Nothing here hands a role, an ally, a PIN, an e-mail address or a phone number t
 what a team may know before the game: who is in its zone, whether their laptops are ready, when the MC starts.
 """
 import csv
+import hmac
 import io
 import re
 
@@ -86,7 +87,7 @@ class LobbyMixin:
         return self.start_time()
 
     def public_status(self):
-        return {"registration": self.registration_open(), "start_at": self.start_time()}
+        return {"registration": self.registration_open(), "start_at": self.start_time(), "registration_code": bool(config.env("REGISTRATION_CODE"))}
 
     # ------------------------------------------------------------------------------------ registration
     def _next_team_id(self):
@@ -107,6 +108,12 @@ class LobbyMixin:
         are balanced by tier when the roles are assigned, so it is never honoured automatically."""
         if not self.registration_open():
             raise GameError("Registration is closed.", 403)
+        needed = (config.env("REGISTRATION_CODE") or "").strip().lower()
+        if needed:  # an invite: the organizers hand this code to the people who may register
+            self._register_throttle(client)
+            self.__dict__["_signups"][client].append(self.now())  # a wrong guess counts as an attempt, so the code cannot be brute-forced
+            if not hmac.compare_digest(str(body.get("code") or "").strip().lower().encode("utf-8"), needed.encode("utf-8")):
+                raise GameError("That event code is not right. Ask the organizers for it.", 403)
         name = _clean(body.get("name"), 40)
         if len(name) < 2:
             raise GameError("Give your team a name (2 to 40 characters).")

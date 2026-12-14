@@ -171,7 +171,7 @@ export function useToast() {
   useEffect(() => () => clearTimeout(timer.current), [])
   const err = toast?.tone === 'err'
   const view = toast && (
-    <div role="status" className={`pop fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,430px)] -translate-x-1/2 items-start gap-3 px-4 py-3 md:bottom-8 ${err ? 'hull hull-alarm' : 'hull hull-cyan'}`}>
+    <div role="status" className={`pop fixed bottom-24 left-1/2 z-[60] flex w-[min(92vw,430px)] -translate-x-1/2 items-start gap-3 px-4 py-3 max-md:bottom-40 md:bottom-8 ${err ? 'hull hull-alarm' : 'hull hull-cyan'}`}>
       <Icon name={err ? 'alert' : 'checkCircle'} size={22} className={`mt-0.5 ${err ? 'text-coral' : 'text-mint'}`} />
       <div className="min-w-0">
         <div className={`font-title text-lg leading-none tracking-wide ${err ? 'text-coral' : 'text-mint'}`}>{toast.title || (err ? 'HOLD ON' : 'DONE')}</div>
@@ -210,7 +210,7 @@ export function Login({ title, subtitle, fields, onSubmit, error, hint, kicker =
           </form>
           {children}
         </div>
-        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Demo server: {hint}</p>}
+        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Showcase server: {hint}</p>}
       </main>
     </>
   )

@@ -81,7 +81,7 @@ function Registration({ data, act }) {
   const start = r.start_at ? new Date(r.start_at * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''
   return (
     <Card title="Registration and schedule" aside={<div className="flex flex-wrap gap-2"><Chip tone={r.open ? 'mint' : 'amber'}>{r.open ? 'registration open' : 'registration closed'}</Chip><Chip>Registered on the web <Mono className="text-cyan">{r.web_teams}</Mono></Chip></div>}>
-      <p className="m-0 text-sm text-muted">{r.demo ? "This is a public demo: registration stays open unless you close it, and a visitor's team may join while an event is running." : 'Teams register at /register only while this is open. Close it before the event. Contact details never leave the admin console.'}</p>
+      <p className="m-0 text-sm text-muted">{r.demo ? "This is a public showcase: registration stays open unless you close it, and a visitor's team may join while an event is running." : 'Teams register at /register only while this is open. Close it before the event. Contact details never leave the admin console.'}</p>
       <div className="flex flex-wrap gap-2">
         <Btn tone={r.open ? 'outlineDanger' : 'mint'} onClick={() => act('/api/admin/registration', r.open ? 'Registration closed' : 'Registration opened', { open: !r.open })}>{r.open ? 'Close registration' : 'Open registration'}</Btn>
         <a className="btn btn-ghost inline-flex items-center no-underline" href={authedUrl('/api/admin/export/registrations.csv')}>Download contacts (CSV)</a>
