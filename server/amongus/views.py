@@ -138,7 +138,7 @@ class ViewsMixin:
         doctor = loads(team["doctor"], None)
         upload = self.db.one("SELECT status, late, received_at FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number)) if number else None
         mission = {
-            "brief": list(config.ROUND_BRIEFS.get(number, ())),
+            "brief": list((config.ROUND_BRIEFS_WEB if self.ws_active(team_id, number) else config.ROUND_BRIEFS).get(number, ())),
             "tests": {"modules": loads(tests["modules"], {}), "passed": tests["passed"], "failed": tests["failed"], "at": tests["at"]} if tests else None,
             "doctor": {"ok": bool(doctor.get("ok")), "at": team["doctor_at"]} if doctor else None,
             "upload": {"status": upload["status"], "late": bool(upload["late"]), "at": upload["received_at"]} if upload else None,

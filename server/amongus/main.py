@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from . import config, sandbox
@@ -150,11 +150,11 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             hub.remove(websocket)
 
     @app.get("/{path:path}", include_in_schema=False)
-    def portal(path: str):
+    def portal(path: str, request: Request):
         if path.startswith("api/"):
             from fastapi.responses import JSONResponse
             return JSONResponse({"error": "Not found."}, status_code=404)
-        return spa_response(dist, path)
+        return spa_response(dist, path, request.headers.get("accept-encoding", ""))
 
     return app
 

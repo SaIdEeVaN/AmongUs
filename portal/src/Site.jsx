@@ -16,6 +16,7 @@ import { navigate, useRoute } from './router.jsx'
 import { Chip, Icon, Login, Mono, useToast } from './ui.jsx'
 import { api, mmss, noteServerTime, roundTime, session, useHealth, useLive, useNow, useSession } from './api.js'
 import { audio } from './audio.js'
+import { useWarmRunner } from './mission/workspace.js'
 import { previewEnabled, setPreview, usePreview } from './preview.js'
 
 const GAME = ['/lobby', '/mission', '/role', '/clues', '/voting', '/result', '/leaderboard']
@@ -84,6 +85,7 @@ function GameShell({ route, demo }) {
   const [toast, toastView] = useToast()
   useEffect(() => { if (state) noteServerTime(state.now) }, [state])
   const mine = state?.reactor?.some((r) => r.zone === state.team.zone)
+  useWarmRunner(!!state?.workspace?.enabled && !preview && state?.event?.status !== 'finished')  // download and boot the in-browser Python while the team waits in the lobby
   useEffect(() => { if (mine) audio.play('alarm') }, [mine])
   if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-center text-muted"><div>{error ? error.message : 'Connecting…'}{error && <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>Try again</button><button type="button" className="btn btn-outline" onClick={() => { setPreview(null); session.clear('team'); navigate('/') }}>Sign out</button></div>}</div></main></>
   const ev = state.event

@@ -89,7 +89,8 @@ class WorkspaceMixin:
         editable = set(self.pack.editable)
         files = {name: data.decode("utf-8") for name, data in release.items() if name not in editable and name != "README.md"}
         digest = hashlib.sha256(self.pack.release_zip(number)).hexdigest()
-        return {"round": number, "etag": digest[:16], "files": files, "module_map": self.pack.module_map, "editable": list(self.pack.editable)}
+        return {"round": number, "etag": digest[:16], "files": files, "module_map": self.pack.module_map, "editable": list(self.pack.editable),
+                "visible_ids": list(self.pack.round(number)["visible_ids"])}
 
     def ws_open(self, team_id):
         """Start (or resume) the team's workspace for the running round, seeded from the release."""

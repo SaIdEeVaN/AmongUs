@@ -1,4 +1,4 @@
-"""python -m amongus serve | seed | demo | credentials | export"""
+"""python -m amongus serve | rehearse | seed | demo | credentials | export"""
 import argparse
 import os
 import socket
@@ -49,6 +49,34 @@ def serve(args):
     import uvicorn
     app = build_app(args)
     banner(app, args.port)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65)
+
+
+def rehearse(args):
+    """A REAL event with no bots, ready to play: teams added, roles sealed, round 1 running. For a dress rehearsal on the venue
+    network (real registration, real code in the browser, real scoring in the sandbox) and for browser tests. It writes who is who
+    to rehearsal.json in the data folder, which is git-ignored: a rehearsal is not an event, so printing roles here is fine."""
+    import json
+    import uvicorn
+    app = build_app(args)
+    game = app.state.game
+    if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
+        tiers = ("beginner", "intermediate", "advanced")
+        for n in range(1, args.teams + 1):
+            game.add_team("T%02d" % n, "Rehearsal Team %d" % n, ["Tester A%d" % n, "Tester B%d" % n], "rehearsal@example.invalid", tiers[n % 3], pin="%04d" % (1000 + n))
+        game.assign_roles(seed=args.seed)
+        game.open_reveal()
+        game.start_round(1)
+        if abs(args.scale - 1.0) > 1e-9:
+            game.set_scale(args.scale, "rehearsal")
+    teams = game.db.query("SELECT id, name, role, zone, pin FROM teams ORDER BY id")
+    roster = {"port": args.port, "teams": [{"id": r["id"], "role": r["role"], "zone": r["zone"], "pin": "%04d" % (1000 + int(r["id"][1:]))} for r in teams],
+              "staff": app.state.secrets["staff"]}
+    (Path(game.data_dir) / "rehearsal.json").write_text(json.dumps(roster, indent=2), encoding="utf-8")
+    banner(app, args.port)
+    print("  REHEARSAL: %d real teams, roles sealed, round 1 is running. Team T01 has PIN 1001, T02 1002, ..." % len(teams))
+    print("  Who is who: %s" % (Path(game.data_dir) / "rehearsal.json"))
+    print("  Code you run here is scored by the %s runner.\n" % game.runner_name)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65)
 
 
@@ -148,6 +176,14 @@ def main(argv=None):
     s.add_argument("--host", default="0.0.0.0")
     s.add_argument("--port", type=int, default=8000)
     s.set_defaults(func=serve)
+    r = sub.add_parser("rehearse", help="a real event with no bots: teams, roles and round 1 ready, for a dress rehearsal")
+    common(r)
+    r.add_argument("--host", default="0.0.0.0")
+    r.add_argument("--port", type=int, default=8000)
+    r.add_argument("--teams", type=int, default=12)
+    r.add_argument("--seed", default="rehearsal")
+    r.add_argument("--scale", type=float, default=1.0, help="round seconds per real second (1 is real time)")
+    r.set_defaults(func=rehearse)
     d = sub.add_parser("seed", help="add demo teams or import a CSV, then assign roles")
     common(d)
     d.add_argument("--teams", type=int, default=60)

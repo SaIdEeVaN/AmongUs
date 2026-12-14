@@ -234,6 +234,18 @@ def test_a_team_that_opens_its_workspace_late_receives_every_earlier_drop(world)
     assert 'Decimal("0.08")' in file_of(view(world, team), BILLING)["content"]
 
 
+def test_a_browser_team_reads_a_brief_that_never_mentions_ship_commands(world):
+    world.start()
+    laptop, browser = crew(world)[:2]
+    open_ws(world, browser)
+    mine = " ".join(world.get(world.team(browser), "/api/state").json()["mission"]["brief"]).lower()
+    theirs = " ".join(world.get(world.team(laptop), "/api/state").json()["mission"]["brief"]).lower()
+    assert "run code" in mine and "ship" not in mine
+    assert "ship test" in theirs  # a laptop team still gets the commands
+    for number, lines in config.ROUND_BRIEFS_WEB.items():
+        assert len(lines) == 3 and "ship" not in " ".join(lines).lower(), "round %d brief" % number
+
+
 def test_the_ship_status_and_scan_tools_still_work_for_a_browser_team(world):
     world.start()
     team = crew(world)[0]

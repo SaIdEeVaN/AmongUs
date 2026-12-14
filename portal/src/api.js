@@ -41,6 +41,7 @@ export async function api(path, { method = 'GET', body, kind = 'team' } = {}) {
     if (response.status === 401 && who) session.clear(kind)
     const error = new Error((data && data.error) || 'Request failed')
     error.status = response.status
+    error.data = data  // e.g. the current copy of a file a stale save was refused for
     throw error
   }
   return data
