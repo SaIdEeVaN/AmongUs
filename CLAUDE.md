@@ -1,0 +1,188 @@
+# CLAUDE.md
+
+Working notes for Claude Code (and any other coding agent) in this repository. Read it before you change anything. It is short on
+purpose: `README.md` says what the project does, `docs/RUNBOOK.md` how to run an event, `docs/DECISIONS.md` why it is built this way.
+This file says how to work on it without breaking it. If a command here drifts, `.github/workflows/ci.yml` is the reference.
+
+## What this is
+
+A LAN game server, a React portal, a one-file laptop client and a content pack for a live team-coding event in the style of Among Us.
+60 to 70 teams of two fix bugs in a small shop app ("Orbit Mart", five modules) over five rounds of 30 minutes. Impostor teams queue
+sabotage patches that land in the Crewmates' code, a clue is revealed, everyone discusses, then they vote a team out. A team codes on
+its own laptop (the `ship` CLI) or in the browser (the Mission console: editor, Run code, Submit fix).
+
+One round, in round-seconds: `0:00` start, `4:00` `9:00` `14:00` patch drop windows, `20:00` clue draft, **`22:00` hard stop**
+(auto-upload, sandbox scoring, clue shown), `25:00` discussion, `27:30` to `29:00` vote, `29:00` tally. A leader needs **a third of the
+valid votes**, not a majority; a tie ejects nobody. Every number lives in `server/amongus/config.py`.
+
+## Rules that do not bend
+
+- **This repository is public.** Never commit a PIN, role list, staff password, signing key, roster, database, contact detail or token.
+  They live in `data/`, which is git-ignored (`secrets.json`, `*.sqlite*`, `roles_sealed*`, `team_cards*.html`, `.env*`). `pack/` is
+  *sample* material whose hidden tests anyone can read; a real event points `AMONGUS_PACK` at a private pack. Keep personal details of
+  organizers and participants out of code, docs, fixtures and commit messages.
+- **No model name or version in any repo file** (code, comments, docs, PR text). Commit trailers follow what the harness asks for.
+- **Finished work goes straight to `main` of `origin`, in small slices, after `git fetch`** (other sessions push there too). Never
+  force-push. No PR unless asked. Delete no branch you did not create (the two other branches in `git branch -r` are kept on purpose).
+  If the user or your harness says to use a branch or a PR, they win.
+- **Hidden tests never leave the scorer.** A browser gets only the visible tests, `conftest.py` and `pytest.ini` (`ws_kit`).
+- **Roles are secret until the finale.** No team-facing read model, the lobby, the public board or the projector may carry a role, or
+  anything that spells one out. `test_game_flow.py` and `test_lobby.py` pin this: extend them whenever you add a field to a view.
+- **Nothing may need the internet at runtime.** The event runs on a venue LAN. Fonts, art and the Pyodide runtime are bundled and served
+  by the game server. No CDN, remote font, remote image or analytics tag.
+- **Stop only the processes you started** (note the pid or task id when you start one).
+
+## Commands
+
+```bash
+make setup                  # venv, server deps, portal deps   (Windows: run the commands in the Makefile directly)
+.venv/bin/python -m pytest  # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
+make ui                     # rebuild portal/dist, then commit it (see Gotchas)
+make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
+make demo-fast              # 60 bot teams, 20x speed, nothing real runs: every screen in minutes (make demo-lite is real time)
+python -m amongus rehearse --teams 12 --port 8210 --data /tmp/rehearsal   # a REAL event with no bots; writes rehearsal.json
+python -m amongus serve     # a real event: AMONGUS_RUNNER=docker, docs/RUNBOOK.md has the rest
+python -m amongus credentials | seed --csv teams.csv | export <kind>
+cd portal && npm run dev    # Vite on :5173; proxies /api and /ws to a game server on :8000
+```
+
+Browser tests (Playwright 1.63, Chromium only) run from `portal/` against a running server:
+
+```bash
+node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds
+python -m amongus demo --lite --teams 40 --port 8100 &                        # then:
+BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, the tour, a phone width
+AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &   # then:
+BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit, run, sabotage, submit, scored
+python -m sim.portal_load --url http://127.0.0.1:8100 --teams 70 --seconds 25 --p95-budget 2500   # 70 teams of browsers, with typists
+```
+
+## If you change... run...
+
+| Area | Run |
+| --- | --- |
+| Rules, scoring, voting (`engine.py`, `actions.py`, `config.py`) | `pytest server/tests/test_rules.py server/tests/test_game_flow.py` |
+| Workspace or patching (`workspace.py`, `patching.py`, `ship/ship.py`) | `test_workspace.py`, `test_e2e_ship.py`. The parity test makes both patchers agree on every pack patch |
+| Lobby, registration, read models (`lobby.py`, `views.py`) | `test_lobby.py`, `test_game_flow.py` (the role-leak tests) |
+| Limits, caching, static files (`guard.py`, `api.py`, `main.py`) | `test_guard.py`, `test_static.py`, then `sim.portal_load` |
+| Sandbox (`sandbox.py`) | `test_sandbox.py` (the isolation tests need Docker; CI has a job for them) |
+| `challenge/` or `pack/` | `make pack && make verify`, and commit the regenerated pack |
+| Anything in `portal/src` | `make ui`, then `smoke.mjs`; the Mission console or workspace also `runner.mjs` and `mission.mjs` |
+| `portal/src/mission/runner.py`, `results.js`, `portal/public/runtime/` | `node e2e/runner.mjs` |
+
+Done means: the change has a test (a new guard or limit also gets a mutation check: remove the guard and the test must fail), `pytest`
+exits 0, `portal/dist` is rebuilt if the portal changed, docs are updated if organizer-visible behaviour changed, the push is on
+`main`, and CI is green. Say what you ran and what you did not.
+
+## Layout
+
+```
+server/amongus/   the game server: FastAPI + SQLite, three runtime dependencies on purpose
+  __main__.py     CLI: serve, rehearse, demo, seed, credentials, export
+  main.py         app factory; tick, backup and workspace loops; runner and public-host rules
+  api.py          routes; ViewCache (shared read models); static files (gzip cache, .wasm type); SPA fallback
+  guard.py        ASGI abuse limits per session, per address, per failed sign-in, per socket; loopback is exempt
+  hub.py          WebSocket nudges: "version N is ready", never data
+  engine.py       GameCore: state machine, round clock, rules; touch() bumps the state version
+  actions.py      team, Impostor and staff actions, and the ship API (ship_pending, ship_submit, ship_doctor ...)
+  views.py        read models (team, board, projector, moderator, admin): decides what each viewer may see
+  lobby.py        registration (with an optional event code), lobby, ballot
+  workspace.py    the browser workspace: files, versions, patch application, submit, the hard-stop upload
+  patching.py     `git apply --3way` on a throw-away repo; mirrors ship/ship.py:apply_patch
+  sandbox.py      runners (Docker is the only security boundary; Local; lite) and the scorer
+  clock.py config.py db.py pack.py demo.py game.py   (Game = GameCore + Actions + Views + Lobby + Workspace mixins)
+server/tests/     conftest.py: World = 12 teams, a fake clock and a fake scorer; fixtures `world` and `bare`; world.at(seconds) moves the clock
+portal/           React 19, Vite 7, Tailwind v4. src/*.jsx are the screens, src/mission/ the in-browser IDE (CodeMirror 6)
+  dist/           the COMMITTED build: the game server serves it and the hosted image bakes it in
+  public/art/     scene backdrops (webp); public/runtime/ the vendored Pyodide + pytest wheels (README, SHA256SUMS)
+  e2e/            Playwright scripts (above)
+ship/ship.py      the laptop client: ONE file, standard library only
+challenge/        builds the pack: orbitmart/ (the clean app), catalogue/ (organic bugs, sabotage, herrings), pool/ (test pools)
+pack/             the generated SAMPLE pack: releases, patches, visible and hidden tests, solutions, manifest.json
+sim/              bots.py (real pipeline), lite.py (in-process bots), portal_load.py (browser-like load tool)
+deploy/           Dockerfile (hosted lite showcase), sandbox.Dockerfile (the scoring sandbox image)
+docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is #36)
+```
+
+## Architecture you must not break
+
+- **One process, one SQLite connection behind an RLock.** Handlers run in a thread pool; the async tick loop owns time. Every state
+  change goes through a `Game` method that calls `touch()` (bumps `version`, marks dirty). The loop then *nudges* every socket, at least
+  `AMONGUS_NUDGE_GAP` apart, and clients refetch. A socket never carries data, and a lost socket falls back to polling. A private change
+  that must not wake 280 screens (a team saving a file) does not `touch()`.
+- **Read models are cached.** `ViewCache` reuses a build while `game.version` is unchanged, for at most `AMONGUS_VIEW_CACHE` seconds, so a
+  value that changes with the clock but not the version can be that stale: bump the version or accept it. `now` is always injected fresh.
+- **Time is round-seconds** (`clock.py`, with a scale factor). Tests move it with `world.at(seconds)`. No `sleep` in a test and no wall
+  clock inside a rule.
+- **The ship API is the single rulebook.** A laptop and the browser workspace are two clients of the same endpoints (decision #32):
+  releases, patch drops, readiness, reactor, revert, submit. In a round a team has one client: opening the workspace moves that round's
+  patches there and re-delivers what a laptop already took, so switching never escapes a sabotage. A laptop's `ship doctor` outranks a
+  browser's readiness report.
+- **A patch is applied with `git apply --3way` after the release is committed** (`patching.py`, as in `ship/ship.py`). Change one patcher
+  and you change the other, then run the parity test. Submission zips are deterministic (fixed timestamps) so a repeat is recognised.
+- **Scoring copies only the allowlisted source files** from a submission and overlays pristine tests. `LocalRunner` is *not* a security
+  boundary; only Docker is. The lite scorer believes the zip's own `result.json` and runs nothing, so it never shares a server with open
+  uploads (`main.py` forces them off). A public host (`AMONGUS_PUBLIC=1`) takes no uploads with a non-Docker runner unless `AMONGUS_UPLOADS=1`.
+- **The browser workspace is not a second game.** Files live in `workspaces` and `workspace_files`, one row per file with a version; a
+  stale save gets 409 and the current copy. Run code is real pytest 9 on Pyodide (CPython 3.14) in a Web Worker with a 25 s hard stop,
+  entirely client-side. The server uploads a team's files itself at hard stop + 3 s, in its own loop so git never blocks the clock.
+- **Dependencies stay tiny.** `ship/ship.py` is one stdlib-only file (teams copy it to a laptop) and the server needs only fastapi,
+  uvicorn and websockets, because an organizer may install from an offline wheel folder. Anything new must be vendored or stdlib.
+
+## Modes and environment
+
+| Command | Teams | Code runs | Use |
+| --- | --- | --- | --- |
+| `serve` | real | Docker sandbox (`AMONGUS_RUNNER=docker`) | the event |
+| `rehearse` | 12, no bots, roles sealed, round 1 live | local sandbox | dress rehearsal and the browser tests |
+| `demo` | bots | real git and pytest, local runner | the full pipeline on one machine |
+| `demo --lite` | in-process bots | nothing | the hosted showcase and screen tours |
+
+All variables are `AMONGUS_*`: `DATA` `PACK` `UI` `RUNNER` (`auto` `docker` `local`) `RUNS` `WORKERS` `SANDBOX_IMAGE` `STANDBY_DIR`
+`STAFF_PASSWORD` `LITE` `DEMO` `PUBLIC` `UPLOADS` `WORKSPACE` (`0` is off) `REGISTRATION_CODE` `VIEW_CACHE` `NUDGE_GAP` `GUARD` (`0` is
+off) `RATE` `BURST` `IP_RATE` `IP_BURST` `AUTH_FAILS` `WS_PER_IP` `TRUST_PROXY` `MAX_CONNECTIONS`; the ship CLI reads `SHIP_HOME`.
+`TRUST_PROXY=N` only behind N proxies that write `X-Forwarded-For`: on a LAN any laptop could claim any address. A demo server uses a
+well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expose and never put real data on one.
+
+## Gotchas
+
+- **pytest `addopts` already holds `-q`.** A second `-q` hides the final "N passed" line. Run plain `pytest` or trust the exit code.
+- Use `.venv/bin/python`; the system Python has no fastapi. CI runs the server tests on **Python 3.11 and 3.12**, so no newer syntax.
+- **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI only *warns* when it is stale. Run `make ui`
+  and commit it with the change. Build without `VITE_PREVIEW`: it turns on the screen tour, which only a showcase server may offer
+  (`health.demo` gates it at runtime).
+- CI cancels a running workflow when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure: wait for the last push.
+- Pyodide in Node wants `new Uint8Array(buffer)` for `unpackArchive`, not a `Buffer`. pytest 9 imports pygments when it loads, so pygments
+  is vendored with the wheels. Do not bump runtime versions casually: `runner.mjs` is what proves the browser and the scorer agree on which tests fail.
+- `test_smoke.py` maps to `null` in the manifest's `module_map`: it is not a module, so never group it.
+- Phones: a grid child with long content widens the whole page. Use `grid-cols-[minmax(0,1fr)]` and look at 390 px wide; the e2e scripts assert no sideways scroll.
+- Server error strings reach participants verbatim (`GameError` becomes `error.message`). Write them as plain sentences.
+- A free Render host sleeps and loses its disk, so it can only be a showcase, never an event server.
+
+## UI
+
+The owner rejected a generic, template-looking interface twice and supplied a screen recording to match. The look is a spaceship at night:
+dark glass panels with thin cyan borders, red calls to action, italic comic titles (Bangers), Fredoka and Nunito text, JetBrains Mono for
+digits, a perspective ship interior behind every screen and a full-body crew character in twelve suit colours. Tokens are the `--color-*`
+and `--font-*` variables in `portal/src/index.css`; scenes are `art.jsx` and `public/art/`; the crew is `crew.jsx`; `/lab` shows them all.
+
+- Stay inside that language and reuse `ui.jsx` and `shell.jsx`. Avoid the default-dashboard look: stock Tailwind palettes, purple
+  gradients, emoji as icons, a centred hero over three feature cards, filler copy.
+- No screen says "demo" unless it is gated by `health.demo`. Say "showcase" or "Try as a Crewmate". Every screen runs on real data and has empty and error states.
+- White text on the red button must stay at least 4.5:1: the primary gradient is `#ec3d3d` to `#bd1b27`.
+- Design connectors (v0, Lovable, Figma, Claude Design, Mobbin) are for ideas and review; the code that ships is hand-written in `portal/src`.
+  Generated art goes in `portal/public/art/` under the same file name as the scene it replaces.
+
+## Hosting
+
+The portal is served as static files from Vercel (the README has the address), and `portal/vercel.json` rewrites `/api` to the game
+server named in that file, so read it before assuming which host answers. The Render service builds `deploy/Dockerfile`: the lite showcase,
+uploads off, real time, a fresh event after each finale. Both deploy from `main`. They share accounts with unrelated projects: touch
+only this repository's own.
+
+## What is proven, and what is not
+
+CI runs seven jobs: server tests on 3.11 and 3.12, the Docker sandbox, the content pack, the portal build, a 70-team load smoke, and the
+browser job (smoke, runner and mission). A fresh `main` should be green on all of them. Not proven: a real LAN with 70 physical laptops,
+the browser-to-Docker submit path end to end (the Docker sandbox has its own job, and `mission.mjs` scores with the local runner), and
+any browser but Chromium.
