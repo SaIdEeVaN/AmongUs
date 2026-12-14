@@ -21,10 +21,12 @@ valid votes**, not a majority; a tie ejects nobody. Every number lives in `serve
   They live in `data/`, which is git-ignored (`secrets.json`, `*.sqlite*`, `roles_sealed*`, `team_cards*.html`, `.env*`). `pack/` is
   *sample* material whose hidden tests anyone can read; a real event points `AMONGUS_PACK` at a private pack. Keep personal details of
   organizers and participants out of code, docs, fixtures and commit messages.
-- **No model name or version in any repo file** (code, comments, docs, PR text). Commit trailers follow what the harness asks for.
-- **Finished work goes straight to `main` of `origin`, in small slices, after `git fetch`** (other sessions push there too). Never
-  force-push. No PR unless asked. Delete no branch you did not create (the two other branches in `git branch -r` are kept on purpose).
-  If the user or your harness says to use a branch or a PR, they win.
+- **No identifier of the coding assistant's own model (name, version or id) in any repo file**: code, comments, docs, PR text. Commit
+  trailers follow what the harness asks for. The README's credit for the image models that made the art is provenance, and stays.
+- **Finished work goes straight to `main` of `origin`, in small slices, after `git fetch`** (other sessions push there too). That is the
+  owner's standing rule and this file records it, so a harness-assigned branch name such as `claude/...` is not a reason to push
+  elsewhere; only an instruction from the user in the current session overrides it. Never force-push. No PR unless asked. Delete no
+  branch you did not create (the two other branches in `git branch -r` are kept on purpose).
 - **Hidden tests never leave the scorer.** A browser gets only the visible tests, `conftest.py` and `pytest.ini` (`ws_kit`).
 - **Roles are secret until the finale.** No team-facing read model, the lobby, the public board or the projector may carry a role, or
   anything that spells one out. `test_game_flow.py` and `test_lobby.py` pin this: extend them whenever you add a field to a view.
@@ -34,34 +36,45 @@ valid votes**, not a majority; a tie ejects nobody. Every number lives in `serve
 
 ## Commands
 
+Python commands run from the repository root with the venv active (`source .venv/bin/activate`; on Windows `.venv\Scripts\activate`).
+Without it, call `.venv/bin/python`: the system Python has no fastapi. The `node e2e/...` scripts run from `portal/`.
+
 ```bash
 make setup                  # venv, server deps, portal deps   (Windows: run the commands in the Makefile directly)
-.venv/bin/python -m pytest  # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
+python -m pytest            # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
 make ui                     # rebuild portal/dist, then commit it (see Gotchas)
 make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
 make demo-fast              # 60 bot teams, 20x speed, nothing real runs: every screen in minutes (make demo-lite is real time)
 python -m amongus rehearse --teams 12 --port 8210 --data /tmp/rehearsal   # a REAL event with no bots; writes rehearsal.json
 python -m amongus serve     # a real event: AMONGUS_RUNNER=docker, docs/RUNBOOK.md has the rest
-python -m amongus credentials | seed --csv teams.csv | export <kind>
+python -m amongus credentials             # print the staff passwords
+python -m amongus seed --csv teams.csv    # import teams, then assign roles
+python -m amongus export scores           # CSV on stdout: scores, totals, votes, audit, roles, registrations (contact details: never commit)
 cd portal && npm run dev    # Vite on :5173; proxies /api and /ws to a game server on :8000
 ```
 
-Browser tests (Playwright 1.63, Chromium only) run from `portal/` against a running server:
+Browser checks need a running server and Chromium. Start servers from the repo root and stop only the pids you started. Where no
+browser is preinstalled, run `npx playwright install chromium` once in `portal/`. Playwright is pinned to 1.63.0; only Chromium is tested.
 
 ```bash
-node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds
-python -m amongus demo --lite --teams 40 --port 8100 &                        # then:
-BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, the tour, a phone width
-AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &   # then:
-BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit, run, sabotage, submit, scored
-python -m sim.portal_load --url http://127.0.0.1:8100 --teams 70 --seconds 25 --p95-budget 2500   # 70 teams of browsers, with typists
+# from the repo root
+python -m amongus demo --lite --teams 40 --port 8100 &
+AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &
+python -m sim.portal_load --url http://127.0.0.1:8100 --teams 40 --seconds 25 --p95-budget 2500   # browser-like load, with typists; --teams <= the demo's
+
+# from portal/
+node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds; needs no server
+BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, the tour, a phone width (the lite demo above)
+BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit, run, sabotage, submit, scored (the rehearsal above)
 ```
 
 ## If you change... run...
 
+Test files live in `server/tests/`; run one as `python -m pytest server/tests/<file>`.
+
 | Area | Run |
 | --- | --- |
-| Rules, scoring, voting (`engine.py`, `actions.py`, `config.py`) | `pytest server/tests/test_rules.py server/tests/test_game_flow.py` |
+| Rules, scoring, voting (`engine.py`, `actions.py`, `config.py`) | `test_rules.py`, `test_game_flow.py` |
 | Workspace or patching (`workspace.py`, `patching.py`, `ship/ship.py`) | `test_workspace.py`, `test_e2e_ship.py`. The parity test makes both patchers agree on every pack patch |
 | Lobby, registration, read models (`lobby.py`, `views.py`) | `test_lobby.py`, `test_game_flow.py` (the role-leak tests) |
 | Limits, caching, static files (`guard.py`, `api.py`, `main.py`) | `test_guard.py`, `test_static.py`, then `sim.portal_load` |
@@ -112,8 +125,8 @@ docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is 
   that must not wake 280 screens (a team saving a file) does not `touch()`.
 - **Read models are cached.** `ViewCache` reuses a build while `game.version` is unchanged, for at most `AMONGUS_VIEW_CACHE` seconds, so a
   value that changes with the clock but not the version can be that stale: bump the version or accept it. `now` is always injected fresh.
-- **Time is round-seconds** (`clock.py`, with a scale factor). Tests move it with `world.at(seconds)`. No `sleep` in a test and no wall
-  clock inside a rule.
+- **Time is round-seconds** (`clock.py`, with a scale factor). Rule and API tests move it with `world.at(seconds)` and never sleep (only
+  the tests that start a real server poll with short sleeps); no wall clock inside a rule.
 - **The ship API is the single rulebook.** A laptop and the browser workspace are two clients of the same endpoints (decision #32):
   releases, patch drops, readiness, reactor, revert, submit. In a round a team has one client: opening the workspace moves that round's
   patches there and re-delivers what a laptop already took, so switching never escapes a sabotage. A laptop's `ship doctor` outranks a
@@ -133,10 +146,13 @@ docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is 
 
 | Command | Teams | Code runs | Use |
 | --- | --- | --- | --- |
-| `serve` | real | Docker sandbox (`AMONGUS_RUNNER=docker`) | the event |
-| `rehearse` | 12, no bots, roles sealed, round 1 live | local sandbox | dress rehearsal and the browser tests |
-| `demo` | bots | real git and pytest, local runner | the full pipeline on one machine |
+| `serve` | real | the sandbox: set `AMONGUS_RUNNER=docker` | the event |
+| `rehearse` | 12, no bots, roles sealed, round 1 live | the sandbox (`auto`) | dress rehearsal and the browser tests |
+| `demo` | bots | real git and pytest, through the sandbox (`auto`) | the full pipeline on one machine |
 | `demo --lite` | in-process bots | nothing | the hosted showcase and screen tours |
+
+`AMONGUS_RUNNER=auto` (the default) uses Docker when it is there and **silently falls back to the local runner**, which is not a security
+boundary, so a real event sets `docker` explicitly. `/api/health` reports the runner that is live.
 
 All variables are `AMONGUS_*`: `DATA` `PACK` `UI` `RUNNER` (`auto` `docker` `local`) `RUNS` `WORKERS` `SANDBOX_IMAGE` `STANDBY_DIR`
 `STAFF_PASSWORD` `LITE` `DEMO` `PUBLIC` `UPLOADS` `WORKSPACE` (`0` is off) `REGISTRATION_CODE` `VIEW_CACHE` `NUDGE_GAP` `GUARD` (`0` is
@@ -147,7 +163,7 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 ## Gotchas
 
 - **pytest `addopts` already holds `-q`.** A second `-q` hides the final "N passed" line. Run plain `pytest` or trust the exit code.
-- Use `.venv/bin/python`; the system Python has no fastapi. CI runs the server tests on **Python 3.11 and 3.12**, so no newer syntax.
+- CI runs the server tests on **Python 3.11 and 3.12** while a local venv may be newer, so use no newer syntax.
 - **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI only *warns* when it is stale. Run `make ui`
   and commit it with the change. Build without `VITE_PREVIEW`: it turns on the screen tour, which only a showcase server may offer
   (`health.demo` gates it at runtime).
@@ -175,10 +191,13 @@ and `--font-*` variables in `portal/src/index.css`; scenes are `art.jsx` and `pu
 
 ## Hosting
 
-The portal is served as static files from Vercel (the README has the address), and `portal/vercel.json` rewrites `/api` to the game
-server named in that file, so read it before assuming which host answers. The Render service builds `deploy/Dockerfile`: the lite showcase,
-uploads off, real time, a fresh event after each finale. Both deploy from `main`. They share accounts with unrelated projects: touch
-only this repository's own.
+The portal is served as static files from Vercel (the README has the address). Two settings decide which game server the hosted portal
+talks to, and they must name the **same** server: `portal/vercel.json` rewrites `/api` to it, and the Vercel project's build variable
+`VITE_WS_ORIGIN` (`wss://` plus the host; it is not in the repo) is its live-update socket. If they differ, nudges come from one server
+and data from another, so updates arrive late (a portal polls every 15 s while its socket is open, every 4 s without one). They, not the
+README's general hosting text, say where the hosted portal's data comes from; check both when the game server moves. `VITE_PREVIEW` is `0` there. The Render
+service builds `deploy/Dockerfile`: the lite showcase, uploads off, real time, a fresh event after each finale. Vercel and Render deploy
+from `main`. Those accounts also hold unrelated projects: touch only this repository's own.
 
 ## What is proven, and what is not
 
