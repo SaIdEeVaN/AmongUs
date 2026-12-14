@@ -117,6 +117,33 @@ if `AMONGUS_STANDBY_DIR` is set, to the standby. To fail over: stop the server, 
 `event-latest.sqlite` to `event.sqlite` in the standby's data folder (alongside `secrets.json`), start the server on the
 standby, and move the static IP. Team tokens survive (they are in the database). `ship watch` retries on its own.
 
+## 6b. Teams that code in the browser
+
+A team can work on its own laptop with the `ship` client (sections above) **or in the browser**: on the Mission screen, *Start coding*
+opens the team's own copy of Orbit Mart on the server. Both are first-class; a team chooses per round, and a moderator sees which in the
+Roster (a *browser* chip).
+
+| Question | Answer |
+| --- | --- |
+| What does the team see? | Five files, a Python editor, the visible tests with the reason each one fails, **Run code**, **Submit fix** |
+| Where does Run code run? | In the team's own browser (real pytest on Pyodide). The server never runs a team's code for this. It works with no internet: the runtime is part of the portal and is cached after the first load |
+| Where is the score decided? | Exactly as for a laptop: the hidden tests, in the scorer's sandbox. **Use `AMONGUS_RUNNER=docker`.** The visible-test results are a hint |
+| How does sabotage reach them? | The server applies the released patch to the team's files with `git apply --3way`, the same rule as `ship watch`. The page shows the diff and marks the patched line. A conflict is listed to the moderator like a laptop's (*apply it by hand*) |
+| Upload at 22:00? | The server uploads every browser workspace 3 seconds after the hard stop. Nobody has to press Submit. Edits are locked at 22:00 (a 3-second grace for an autosave already on its way) |
+| Revert Token? | Restores the file in the workspace at once (a laptop team runs `ship revert`) |
+| A team switches client mid-round? | Opening the workspace moves that round's patches to it, and re-delivers any a laptop already took, so changing client is no escape. `ship watch` then receives nothing |
+| Readiness (*Laptops ready*) | A browser that can run Python reports ready; a laptop's own `ship doctor` always outranks that report |
+| Two teammates at once? | Allowed. Every save carries the version it started from; a stale save is refused with the current copy and nothing is overwritten |
+
+**Rehearse first.** `python -m amongus rehearse --teams 12` starts a real event with no bots (teams T01 to T12, PINs 1001 to 1012, roles
+sealed, round 1 running) and writes who is who to `data/rehearsal.json`. Use it for the dress rehearsal on the venue network, with
+`AMONGUS_RUNNER=docker`. `python -m sim.portal_load --url http://SERVER:8000 --teams 70` now also makes every team save to a browser workspace.
+
+**Never put the local runner on a public address.** It is not a security boundary: whoever can submit code can run Python on that machine.
+A public host (`AMONGUS_PUBLIC=1`) therefore takes no uploads with the local runner unless you set `AMONGUS_UPLOADS=1`
+knowingly. Keep registration by invitation with `AMONGUS_REGISTRATION_CODE` (the form then asks for it). A free host that sleeps loses its
+database each time: it can show the product, it cannot hold an event.
+
 ## 7. Penalty ladder and disputes
 
 Warning, then a 20-point penalty (judges: *Score adjustment*, kind *Penalty*), then disqualification. A team tells

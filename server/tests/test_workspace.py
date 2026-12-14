@@ -5,6 +5,7 @@ import json
 import sys
 import zipfile
 
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import PACK, ROOT
@@ -333,16 +334,65 @@ def test_with_uploads_switched_off_a_team_can_edit_but_not_submit(world):
     assert world.game.db.scalar("SELECT COUNT(*) FROM submissions", default=0) == 0
 
 
-def test_a_lite_demo_has_no_workspace(tmp_path):
+def test_a_lite_showcase_lets_a_visitor_write_and_test_code_but_never_runs_or_scores_it(tmp_path):
     app = create_app(data_dir=tmp_path, pack_dir=PACK, demo=True, lite=True, start_loops=False)
-    seed_demo(app.state.game, 6, "demo")
+    game = app.state.game
+    seed_demo(game, 12, "demo")
+    game.start_round(1)
     client = TestClient(app)
-    token = client.post("/api/login", json={"code": "T01", "pin": "1001"}).json()["token"]
-    who = {"Authorization": "Bearer " + token}
-    assert client.get("/api/workspace", headers=who).json()["enabled"] is False
-    assert client.post("/api/workspace/open", headers=who).status_code == 404
-    assert client.get("/api/state", headers=who).json()["workspace"]["enabled"] is False
+    who = {"Authorization": "Bearer " + client.post("/api/login", json={"code": "T01", "pin": "1001"}).json()["token"]}
+    assert client.get("/api/state", headers=who).json()["workspace"]["enabled"] is True
+    opened = client.post("/api/workspace/open", headers=who).json()
+    item = next(f for f in opened["files"] if f["path"] == BILLING)
+    assert client.put("/api/workspace/file", headers=who, json={"path": BILLING, "content": item["content"] + "# mine\n", "base_version": 1}).status_code == 200
+    assert client.get("/api/workspace/kit", headers=who).status_code == 200  # the browser can run the visible tests
+    assert opened["uploads"] is False and client.get("/api/state", headers=who).json()["uploads"] is False
+    refused = client.post("/api/workspace/submit", headers=who)
+    assert refused.status_code == 403 and "switched off" in refused.json()["error"]  # nothing a visitor writes reaches the scorer
+    game.skip_to(config.HARD_STOP + config.WEB_FINAL_DELAY + 1)
+    game.ws_tick()
+    assert game.db.scalar("SELECT COUNT(*) FROM submissions WHERE team_id = 'T01'", default=0) == 0
+    game.pool.shutdown(wait=False, cancel_futures=True)
+
+
+@pytest.mark.parametrize("env,uploads", [
+    ({"AMONGUS_PUBLIC": "1", "AMONGUS_RUNNER": "local"}, False),                           # a public host and a runner that is not a boundary
+    ({"AMONGUS_PUBLIC": "1", "AMONGUS_RUNNER": "local", "AMONGUS_UPLOADS": "1"}, True),   # unless the organizer says so, knowingly
+    ({"AMONGUS_PUBLIC": "1", "AMONGUS_RUNNER": "docker"}, True),                           # an isolated runner is fine
+    ({"AMONGUS_RUNNER": "local"}, True),                                                   # a laptop on the venue LAN: the playbook's setup
+])
+def test_a_public_host_takes_no_uploads_with_a_runner_that_is_not_a_boundary(tmp_path, monkeypatch, env, uploads):
+    for key in ("AMONGUS_PUBLIC", "AMONGUS_RUNNER", "AMONGUS_UPLOADS"):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    app = create_app(data_dir=tmp_path, pack_dir=PACK, demo=False, start_loops=False)
+    assert app.state.game.allow_uploads is uploads
     app.state.game.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def test_a_browser_that_can_run_python_makes_a_team_ready_but_never_overrules_a_laptops_check(world):
+    a, b = crew(world)[:2]
+
+    def ready(team):
+        return next(r for r in world.get(world.staff("mod1"), "/api/mod/overview").json()["roster"] if r["id"] == team)["doctor_ok"]
+
+    assert ready(a) is False
+    world.post(world.team(a), "/api/ship/doctor", {"ok": True, "via": "browser", "checks": [{"name": "Python runs in this browser", "ok": True}]})
+    assert ready(a) is True  # the lobby's READY light for a team that codes in the browser
+    world.post(world.team(b), "/api/ship/doctor", {"ok": False, "checks": [{"name": "git", "ok": False}]})  # a laptop's own check failed
+    world.post(world.team(b), "/api/ship/doctor", {"ok": True, "via": "browser"})  # an open browser tab must not hide that
+    assert ready(b) is False
+    world.post(world.team(a), "/api/ship/doctor", {"ok": False, "checks": [{"name": "clock", "ok": False}]})  # and a laptop's word replaces a browser's
+    assert ready(a) is False
+
+
+def test_moderators_see_which_teams_code_in_the_browser(world):
+    world.start()
+    browser, laptop = crew(world)[:2]
+    open_ws(world, browser)
+    roster = {r["id"]: r["client"] for r in world.get(world.staff("mod1"), "/api/mod/overview").json()["roster"]}
+    assert roster[browser] == "browser" and roster[laptop] == "laptop"
 
 
 def test_the_kit_for_the_in_browser_runner_is_the_same_for_everyone_and_cacheable(world):

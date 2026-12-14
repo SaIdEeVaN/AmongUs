@@ -262,7 +262,7 @@ class ViewsMixin:
             doctor = loads(t["doctor"], None)
             roster.append({"id": t["id"], "name": t["name"], "role": t["role"], "status": t["status"], "seat": t["seat"], "tier": t["tier"],
                            "ally": t["ally"], "tests": run, "last_submission": last, "doctor_ok": bool(doctor and doctor.get("ok")),
-                           "total": self.total(t["id"])})
+                           "client": "browser" if self.ws_active(t["id"], number) else "laptop", "total": self.total(t["id"])})
         events = []
         for e in self.db.query("SELECT * FROM sabotage_events WHERE zone = ? AND round_no = ? ORDER BY id", (zone, number)):
             applied = self.db.scalar("SELECT COUNT(*) FROM deliveries WHERE event_id = ? AND status = 'applied'", (e["id"],), default=0)

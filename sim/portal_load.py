@@ -31,6 +31,7 @@ class Meter:
         self.messages = 0
         self.reconnects = 0
         self.retried = 0  # a keep-alive connection the server had just closed: a browser retries these silently
+        self.refused = 0  # normal refusals of a workspace call in a live round (no round, stale version, locked)
 
     def ok(self, kind, seconds):
         self.latency.setdefault(kind, []).append(seconds * 1000)
@@ -107,6 +108,66 @@ class Client:
             listener.cancel()
 
 
+class Typist:
+    """A team that codes in the browser: it opens its workspace when a round runs, fetches the shared kit once, then autosaves a small edit to
+    one of its files every few seconds (the portal saves 1.6 s after the last keystroke; people type in bursts) and takes the server's copy
+    when a save is refused as stale. Refusals that are normal in a live round (no round running, a stale version, the hard-stop lock) are
+    counted apart: they are not server errors."""
+
+    def __init__(self, token, base, meter, until, every):
+        self.token, self.base, self.meter, self.until, self.every = token, base, meter, until, every
+        self.headers = {"Authorization": "Bearer " + token}
+        self.files = {}  # path -> [text, version]
+
+    async def call(self, http, kind, method, path, body=None):
+        started = time.perf_counter()
+        try:
+            response = await http.request(method, self.base + path, headers=self.headers, json=body)
+        except Exception as error:
+            self.meter.fail(kind, type(error).__name__)
+            return None
+        if response.status_code in (200, 304):
+            self.meter.ok(kind, time.perf_counter() - started)
+        elif response.status_code in (409, 423, 429):
+            self.meter.refused += 1
+        else:
+            self.meter.fail(kind, "HTTP %d" % response.status_code)
+        return response
+
+    async def open(self, http):
+        reply = await self.call(http, "workspace open", "POST", "/api/workspace/open")
+        if reply is None or reply.status_code != 200:
+            return False
+        self.files = {f["path"]: [f["content"], f["version"]] for f in reply.json()["files"]}
+        await self.call(http, "workspace kit", "GET", "/api/workspace/kit")
+        return True
+
+    async def run(self, http):
+        opened = False
+        count = 0
+        while time.time() < self.until:
+            await asyncio.sleep(self.every * (0.5 + random.random()))
+            if not opened:
+                opened = await self.open(http)
+                continue
+            path = random.choice(sorted(self.files))
+            text, version = self.files[path]
+            count += 1
+            edited = text + "\n# edit %d" % count
+            reply = await self.call(http, "workspace save", "PUT", "/api/workspace/file", {"path": path, "content": edited, "base_version": version})
+            if reply is None:
+                continue
+            if reply.status_code == 200:
+                self.files[path] = [edited, reply.json()["version"]]
+            elif reply.status_code == 409 and "current" in reply.json():  # a patch landed, or a new round: take the server's copy
+                current = reply.json()["current"]
+                self.files[path] = [current["content"], current["version"]]
+            elif reply.status_code == 409:
+                opened = False  # no workspace for this round yet: open again
+            elif reply.status_code == 423:
+                opened = False
+
+
 async def login(http, base, path, body):
     response = await http.post(base + path, json=body)
     response.raise_for_status()
@@ -130,9 +191,12 @@ async def main_async(args):
             logins.append((code, login(http, base, "/api/login", {"code": code, "pin": pin})))
         tokens = await asyncio.gather(*[task for _code, task in logins], return_exceptions=True)
         failed = [code for (code, _t), token in zip(logins, tokens) if isinstance(token, Exception)]
-        for (code, _t), token in zip(logins, tokens):
+        typists = []
+        for index, ((code, _t), token) in enumerate(zip(logins, tokens)):
             if not isinstance(token, Exception):
                 clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, until))
+                if index < args.typists:
+                    typists.append(Typist(token, base, meter, until, args.type_every))
         clients.append(Client("projector /api/projector", "/api/projector", "", base, meter, args.poll, until))
         staff = [("admin", "/api/admin/overview")] + [("mod%d" % z, "/api/mod/overview") for z in range(1, args.zones + 1)]
         for name, path in staff:
@@ -141,9 +205,10 @@ async def main_async(args):
                 clients.append(Client("staff " + path, path, token, base, meter, args.poll, until))
             except Exception as error:
                 failed.append("%s (%s)" % (name, type(error).__name__))
-        print("%d interfaces open (team portals, the projector and %d staff consoles); running %d s" % (len(clients), len(staff), args.seconds))
+        print("%d interfaces open (team portals, the projector and %d staff consoles), %d of them typing in a browser workspace; running %d s"
+              % (len(clients), len(staff), len(typists), args.seconds))
         started = time.time()
-        await asyncio.gather(*[client.run(http) for client in clients])
+        await asyncio.gather(*[client.run(http) for client in clients], *[typist.run(http) for typist in typists])
         elapsed = time.time() - started
 
     print("\n%-28s %7s %6s %7s %7s %7s %7s" % ("endpoint", "calls", "errors", "p50 ms", "p95 ms", "p99 ms", "max ms"))
@@ -161,6 +226,8 @@ async def main_async(args):
           % (calls, elapsed, calls / max(elapsed, 1), meter.messages, meter.reconnects, len(failed), failed[:5] if failed else ""))
     for kind, reasons in meter.errors.items():
         print("  errors on %s: %s" % (kind, sorted(set(reasons))[:4]))
+    if meter.refused:
+        print("  %d workspace call(s) were refused the way a live round refuses them (no round running, a stale version, the hard-stop lock)" % meter.refused)
     if meter.retried:
         print("  %d request(s) were retried once on a fresh connection (an idle keep-alive closed at the same moment)" % meter.retried)
     problems = []
@@ -181,6 +248,8 @@ def main(argv=None):
     parser.add_argument("--poll", type=float, default=4.0, help="fallback poll interval, as in the portal")
     parser.add_argument("--credentials", help='JSON {"T01": "1234", ...}; default is the demo PIN scheme')
     parser.add_argument("--staff-password", default="demo")
+    parser.add_argument("--typists", type=int, default=1000, help="how many teams also code in a browser workspace (0 for none; default: all of them)")
+    parser.add_argument("--type-every", type=float, default=4.0, help="seconds between one typist's autosaves, on average")
     parser.add_argument("--p95-budget", type=int, default=600, help="fail when any endpoint's p95 exceeds this many ms")
     parser.add_argument("--max-errors", type=int, default=0)
     args = parser.parse_args(argv)

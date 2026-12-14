@@ -8,7 +8,7 @@ import { api, session } from './api.js'
 import { usePreview } from './preview.js'
 import { audio } from './audio.js'
 
-const EMPTY = { name: '', tier: '', zone_pref: '', m1: '', m2: '', e1: '', e2: '', college: '', phone: '', consent: false }
+const EMPTY = { code: '', name: '', tier: '', zone_pref: '', m1: '', m2: '', e1: '', e2: '', college: '', phone: '', consent: false }
 const ZONES = ['Cafeteria', 'Navigation', 'Reactor', 'Electrical', 'Medbay']
 
 export default function Register({ health }) {
@@ -25,7 +25,7 @@ export default function Register({ health }) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      const r = await api('/api/register', { method: 'POST', body: { name: form.name, tier: form.tier, zone_pref: form.zone_pref || null, members: [form.m1, form.m2], emails: [form.e1, form.e2].filter(Boolean), phone: form.phone, college: form.college, consent: form.consent } })
+      const r = await api('/api/register', { method: 'POST', body: { name: form.name, tier: form.tier, zone_pref: form.zone_pref || null, members: [form.m1, form.m2], emails: [form.e1, form.e2].filter(Boolean), phone: form.phone, code: form.code, college: form.college, consent: form.consent } })
       setDone(r)
       audio.play('win')
       toast(`Assigned ID ${r.team.id}${r.zone ? ` in zone ${r.zone}` : ''}`, 'ok', 'SQUAD ENROLLED!')
@@ -55,6 +55,12 @@ export default function Register({ health }) {
           <form onSubmit={submit} className="hull hull-cyan rise flex flex-col gap-4 p-6 sm:p-7">
             <div className="text-center"><div className="kicker">Screen 02 · Squad enrollment</div><h1 className="title mt-2 text-5xl"><span className="skew">Team registration</span></h1><p className="m-0 mt-2 text-sm font-semibold text-muted">Register your two-member team for the 5-round technical event</p></div>
             {!open && <div role="status" className="rounded-lg border border-amber/40 bg-[#3a2c08]/90 px-4 py-3 text-sm font-bold text-[#ffd873]">Registration is closed. If your team is already registered, <Link to="/login" className="underline">sign in</Link> with the code and PIN on your team card.</div>}
+            {health.registration_code && (
+              <Field label="Event code">
+                <input className={inputClass} required autoComplete="off" maxLength={40} value={form.code} onChange={set('code')} placeholder="From your organisers" aria-label="Event code" />
+                <span className="text-[.7rem] font-semibold normal-case tracking-normal text-muted">Registration is by invitation: your organisers gave this code to the teams they expect.</span>
+              </Field>
+            )}
             <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
               <Field label="Team name"><input className={inputClass} required minLength={2} maxLength={40} value={form.name} onChange={set('name')} placeholder="e.g. ByteBandits" /></Field>
               <Field label="Skill tier"><select className={inputClass} required value={form.tier} onChange={set('tier')}><option value="" disabled>Choose…</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></Field>

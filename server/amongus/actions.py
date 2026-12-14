@@ -541,6 +541,10 @@ class ActionsMixin:
         self.touch()
 
     def ship_doctor(self, team_id, report):
+        if report.get("via") == "browser":  # the page says its in-browser Python runs: that makes a browser team ready for the lobby
+            earlier = loads(self.team(team_id)["doctor"], None)
+            if earlier and earlier.get("via") != "browser":
+                return  # but a laptop's own `ship doctor`, pass or fail, always outranks it
         self.db.execute("UPDATE teams SET doctor = ?, doctor_at = ? WHERE id = ?", (dumps(report), self.now(), team_id))
         self.db.audit(team_id, "ship_doctor", None, {"ok": report.get("ok")})
         self.touch()

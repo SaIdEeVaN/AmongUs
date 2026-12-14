@@ -67,7 +67,10 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         runner_name = runner.name
     else:
         runner, runner_name = sandbox.LocalRunner(), "custom"
-    uploads = config.env("UPLOADS", "0" if demo and config.env("PUBLIC") == "1" else "1") == "1" and not lite
+    # On a public host nothing a visitor sends is run by the server, unless its runner is isolated (Docker) or the organizer switches
+    # uploads on knowingly with AMONGUS_UPLOADS=1: the local runner is not a security boundary.
+    public = config.env("PUBLIC") == "1"
+    uploads = config.env("UPLOADS", "0" if public and (demo or runner_name in ("local", "custom")) else "1") == "1" and not lite
     game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
                 runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
     game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)

@@ -210,7 +210,7 @@ export function Login({ title, subtitle, fields, onSubmit, error, hint, kicker =
           </form>
           {children}
         </div>
-        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Demo server: {hint}</p>}
+        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Showcase server: {hint}</p>}
       </main>
     </>
   )

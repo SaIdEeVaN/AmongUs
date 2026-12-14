@@ -15,7 +15,7 @@ export function setPreview(next) {
   subs.forEach((fn) => fn())
 }
 export function usePreview() { return useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn) }, getPreview, getPreview) }
-export const previewEnabled = Boolean(import.meta.env && import.meta.env.VITE_PREVIEW)
+export const previewEnabled = !['', '0', 'false', 'off', 'no'].includes(String((import.meta.env && import.meta.env.VITE_PREVIEW) || '').toLowerCase())
 
 /** The 13 screens of the tour: the route, the moment of the game it shows, and the role it is seen as. */
 export const SCREENS = [

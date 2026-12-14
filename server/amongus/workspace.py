@@ -33,8 +33,9 @@ class WorkspaceMixin:
     # ------------------------------------------------------------------------------------ switches and release data
     @property
     def workspace_enabled(self):
-        """Off on a lite demo (nothing runs there) and when AMONGUS_WORKSPACE=0."""
-        return self.runner_name != "lite" and config.env("WORKSPACE", "1") == "1"
+        """On unless AMONGUS_WORKSPACE=0. A lite showcase has it too: a visitor can edit, run the visible tests in the browser and be
+        sabotaged by the bots, while uploads stay off there, so the server never executes (or scores) what a visitor writes."""
+        return config.env("WORKSPACE", "1") == "1"
 
     def _ws_require(self):
         if not self.workspace_enabled:

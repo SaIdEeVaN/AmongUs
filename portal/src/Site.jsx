@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
 import Landing from './Landing.jsx'
@@ -16,7 +16,7 @@ import { navigate, useRoute } from './router.jsx'
 import { Chip, Icon, Login, Mono, useToast } from './ui.jsx'
 import { api, mmss, noteServerTime, roundTime, session, useHealth, useLive, useNow, useSession } from './api.js'
 import { audio } from './audio.js'
-import { useWarmRunner } from './mission/workspace.js'
+import { useRunnerPhase, useWarmRunner } from './mission/workspace.js'
 import { previewEnabled, setPreview, usePreview } from './preview.js'
 
 const GAME = ['/lobby', '/mission', '/role', '/clues', '/voting', '/result', '/leaderboard']
@@ -86,6 +86,14 @@ function GameShell({ route, demo }) {
   useEffect(() => { if (state) noteServerTime(state.now) }, [state])
   const mine = state?.reactor?.some((r) => r.zone === state.team.zone)
   useWarmRunner(!!state?.workspace?.enabled && !preview && state?.event?.status !== 'finished')  // download and boot the in-browser Python while the team waits in the lobby
+  const runner = useRunnerPhase()
+  const told = useRef(false)
+  useEffect(() => {  // the lobby's READY light: this browser can run Python, so the team is ready to code (a laptop's own ship doctor outranks this on the server)
+    if (runner === 'ready' && !told.current && state?.workspace?.enabled && !preview) {
+      told.current = true
+      api('/api/ship/doctor', { method: 'POST', body: { ok: true, via: 'browser', checks: [{ name: 'Python runs in this browser', ok: true }] } }).catch(() => {})
+    }
+  }, [runner, state?.workspace?.enabled, preview])
   useEffect(() => { if (mine) audio.play('alarm') }, [mine])
   if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-center text-muted"><div>{error ? error.message : 'Connecting…'}{error && <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>Try again</button><button type="button" className="btn btn-outline" onClick={() => { setPreview(null); session.clear('team'); navigate('/') }}>Sign out</button></div>}</div></main></>
   const ev = state.event

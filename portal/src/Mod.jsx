@@ -49,7 +49,7 @@ function Console({ who, out }) {
                 <td className="whitespace-nowrap p-2"><Mono className="text-muted">{t.seat || '-'}</Mono></td>
                 <td className="p-2"><Mono>{t.tests ? `${t.tests.passed}/${t.tests.failed}` : '-'}</Mono></td>
                 <td className="p-2"><Mono>{t.total}</Mono></td>
-                <td className="p-2">{t.last_submission?.late ? <span className="text-coral">late</span> : t.doctor_ok ? <span className="text-mint">ready</span> : <span className="text-muted">?</span>}</td>
+                <td className="whitespace-nowrap p-2">{t.last_submission?.late ? <span className="text-coral">late</span> : t.doctor_ok ? <span className="text-mint">ready</span> : <span className="text-muted">?</span>}{t.client === 'browser' && <span className="ml-2 rounded bg-cyan/15 px-1.5 py-px text-[.62rem] font-extrabold uppercase tracking-wider text-cyan">browser</span>}</td>
               </tr>))}</tbody>
           </table></div>
         </Card>
