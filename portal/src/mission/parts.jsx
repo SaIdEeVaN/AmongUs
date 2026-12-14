@@ -8,7 +8,7 @@ import { sortTests } from './results.js'
 export const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
 
 /** test_a_nearly_sold_out_item_is_flagged -> "A nearly sold out item is flagged" */
-export function humanTest(name) {
+function humanTest(name) {
   const [base, ...rest] = String(name).split('[')
   const text = base.replace(/^test_/, '').replace(/_/g, ' ').trim()
   return (text.charAt(0).toUpperCase() + text.slice(1)) + (rest.length ? ' [' + rest.join('[') : '')
@@ -20,7 +20,7 @@ export function ago(ts) {
   return s < 10 ? 'just now' : s < 90 ? `${s}s ago` : `${Math.round(s / 60)} min ago`
 }
 
-export function Dot({ tone = 'muted', className = '' }) {
+function Dot({ tone = 'muted', className = '' }) {
   const colors = { mint: 'bg-mint', coral: 'bg-coral', amber: 'bg-amber', muted: 'bg-muted/50', cyan: 'bg-cyan' }
   return <i aria-hidden="true" className={`inline-block size-2 shrink-0 rounded-full ${colors[tone]} ${className}`} />
 }

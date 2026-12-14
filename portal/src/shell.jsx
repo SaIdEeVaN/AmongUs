@@ -14,7 +14,7 @@ const useTourOpen = () => useSyncExternalStore((fn) => { tourSubs.add(fn); retur
 // The screen tour needs its sample data (fixtures.js); it stays hidden until that is registered.
 export const TOUR_READY = true
 
-export function Wordmark({ compact = false }) {
+function Wordmark({ compact = false }) {
   return (
     <Link to="/" className="flex items-center gap-3 no-underline" aria-label="Among Us Live Event, home">
       <Logo size={compact ? 34 : 40} />
@@ -26,7 +26,7 @@ export function Wordmark({ compact = false }) {
   )
 }
 
-export function AudioControl() {
+function AudioControl() {
   const { muted, volume } = useAudio()
   return (
     <div className="flex items-center gap-2 rounded-[10px] border border-cyan/25 bg-[#050b17]/80 px-2.5 py-1.5">

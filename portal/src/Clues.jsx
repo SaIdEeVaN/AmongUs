@@ -12,7 +12,6 @@ export default function Clues({ state, rt }) {
   const ev = state.event
   const clue = state.clue
   const round = state.clue?.round ?? ev.round
-  const toVote = ev.voting_at - rt
   const label = rt < ev.discussion_at ? 'Discussion opens' : rt < ev.voting_at ? 'Discussion' : rt < ev.voting_lock ? 'Votes lock in' : 'Round ends'
   const clock = rt < ev.discussion_at ? ev.discussion_at - rt : rt < ev.voting_at ? ev.voting_at - rt : rt < ev.voting_lock ? ev.voting_lock - rt : ev.round_seconds - rt
   return (

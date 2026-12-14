@@ -91,19 +91,6 @@ export function Field({ label, children, className = '' }) {
 
 export const inputClass = 'field'
 
-export function Tabs({ tabs, value, onChange }) {
-  return (
-    <nav className="flex gap-2 overflow-x-auto px-1 pb-2 pt-1" aria-label="Sections">
-      {tabs.map(([id, label]) => (
-        <button key={id} onClick={() => onChange(id)} aria-current={value === id ? 'page' : undefined}
-          className={`btn whitespace-nowrap ${value === id ? 'btn-outline' : 'btn-ghost'}`}>
-          {label}
-        </button>
-      ))}
-    </nav>
-  )
-}
-
 export function Ring({ value, size = 200, stroke = 12, color = '#2ad8f7', children }) {
   const r = (size - stroke) / 2 - 3
   const c = 2 * Math.PI * r

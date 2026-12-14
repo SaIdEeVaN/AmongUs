@@ -107,12 +107,6 @@ html { scroll-behavior: smooth; }
     linear-gradient(180deg, rgba(52,40,10,.94), rgba(28,21,5,.95));
   box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 28px rgba(255,200,61,.18), 0 14px 38px rgba(0,0,0,.5);
 }
-/* a light card: the pinned clue, the printed ballot */
-.paper {
-  border: 1.5px solid rgba(255,255,255,.65); border-radius: 14px; color: #0a1424;
-  background: linear-gradient(180deg, #eef5ff 0%, #d2e1f8 100%);
-  box-shadow: 0 14px 32px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.4);
-}
 /* dark readout with scanlines */
 .screen {
   border: 1.5px solid rgba(42,216,247,.4); border-radius: 14px; background-color: #040a14;
@@ -181,18 +175,13 @@ select.field { color-scheme: dark; }
 .bob { animation: bob 3s ease-in-out infinite; }
 @keyframes rise { from { transform: translateY(14px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 .rise { animation: rise .55s cubic-bezier(.2,.9,.3,1) both; }
-@keyframes twinkle { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
-.twinkle { animation: twinkle 3.2s ease-in-out infinite; }
 @keyframes drift { 0% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-14px) rotate(8deg); } 100% { transform: translateY(0) rotate(0); } }
 .drift { animation: drift 7s ease-in-out infinite; }
 @keyframes fall { from { transform: translateY(-12vh) rotate(0); } to { transform: translateY(110vh) rotate(720deg); } }
 .confetti { position: fixed; top: 0; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; z-index: 5; animation: fall linear infinite; }
-@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
-.scanline { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.scanline::after { content: ""; position: absolute; left: 0; right: 0; height: 30%; background: linear-gradient(180deg, transparent, rgba(42,216,247,.14), transparent); animation: scan 4s linear infinite; }
 @keyframes glitch { 0%, 92%, 100% { transform: translate(0); } 93% { transform: translate(-3px, 1px); } 95% { transform: translate(3px, -1px); } 97% { transform: translate(-2px, 0); } }
 .glitch { animation: glitch 3.6s steps(1) infinite; }
-@media (prefers-reduced-motion: reduce) { .alarm, .flip-in, .pop, .bob, .red-flash, .rise, .twinkle, .drift, .confetti, .scanline::after, .glitch { animation: none; } .red-flash { opacity: .6; } .confetti { display: none; } }
+@media (prefers-reduced-motion: reduce) { .alarm, .flip-in, .pop, .bob, .red-flash, .rise, .drift, .confetti, .glitch { animation: none; } .red-flash { opacity: .6; } .confetti { display: none; } }
 
 /* ---- the Mission console's code area: a dark readout with scanlines, and the flash when a failing test sends you to a line */
 .code-surface {

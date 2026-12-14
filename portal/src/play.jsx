@@ -2,14 +2,8 @@ import { useState } from 'react'
 import { api, mmss, useLive } from './api.js'
 import { Btn, Card, Chip, Field, Icon, Mono, inputClass } from './ui.jsx'
 
-export const PHASE = {
-  live: ['Live: hands on keyboards', 'mint'], clue: ['Clue reveal', 'cyan'], discussion: ['Discussion', 'amber'],
-  voting: ['Voting is open', 'amber'], resolution: ['Resolution', 'violet'], ended: ['Round over', 'muted'],
-  setup: ['Waiting for the MC', 'muted'], break: ['Break', 'muted'], finished: ['Event finished', 'violet'],
-}
-export const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
-export const FILES = MODULES.map((m) => `orbitmart/${m}.py`)
-
+const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
+const FILES = MODULES.map((m) => `orbitmart/${m}.py`)
 
 export function ReactorBanner({ r, rt, mine }) {
   return (

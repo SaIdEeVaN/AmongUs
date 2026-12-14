@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react'
-import { CREW_COLORS, CrewFull, byName } from './crew.jsx'
+import { CrewFull, byName } from './crew.jsx'
 
 // Cinematic backgrounds, drawn in SVG from nothing: a one-point-perspective ship interior (walls, ceiling, floor, window onto a
 // planet, neon strips, holo screens), with a few variants. They sit fixed behind the page, are a few KB, and stay crisp at any
@@ -19,7 +19,7 @@ const fit = (TL, TR, BL, w, h) => `matrix(${((TR[0] - TL[0]) / w).toFixed(4)} ${
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
 
-export function Stars({ x0, y0, x1, y1, n = 150, seed = 7 }) {
+function Stars({ x0, y0, x1, y1, n = 150, seed = 7 }) {
   const r = rng(seed)
   return (
     <g>{Array.from({ length: n }, (_, i) => {
@@ -83,7 +83,7 @@ function Neon({ id, d, color, blur = 7, opacity = 1, width }) {
   )
 }
 
-function HoloLeft({ id, color }) {
+function HoloLeft({ color }) {
   const TL = Lw(0.74, 0.22), TR = Lw(0.56, 0.22), BL = Lw(0.74, 0.58)
   const BR = Lw(0.56, 0.58)
   return (
@@ -98,7 +98,7 @@ function HoloLeft({ id, color }) {
   )
 }
 
-function HoloRight({ id, color }) {
+function HoloRight({ color }) {
   const TL = Rw(0.56, 0.2), TR = Rw(0.74, 0.2), BL = Rw(0.56, 0.58)
   const BR = Rw(0.74, 0.58)
   return (
@@ -215,7 +215,7 @@ const HAZARD = (
 )
 
 /** Small background crew at the console, for depth. */
-function Distant({ id }) {
+function Distant() {
   return (
     <g opacity=".92">
       <g transform="translate(700 540)"><CrewFull color={byName('yellow')} size={120} rim="#ffb13c" legs /></g>
@@ -240,15 +240,15 @@ const VectorScene = memo(function VectorScene({ variant = 'bridge', crew = false
   const window = <SpaceWindow id={id} tone={v.right} />
   const walls = (
     <g>
-      {variant !== 'meeting' && <HoloLeft id={id} color={v.left} />}
-      {variant !== 'meeting' && <HoloRight id={id} color={v.right} />}
+      {variant !== 'meeting' && <HoloLeft color={v.left} />}
+      {variant !== 'meeting' && <HoloRight color={v.right} />}
       {variant === 'meeting' && <MeetingSign />}
     </g>
   )
   const props = (
     <g>
       {HAZARD}
-      {(variant === 'bridge' || variant === 'bay' || variant === 'lobby') && <Distant id={id} />}
+      {(variant === 'bridge' || variant === 'bay' || variant === 'lobby') && <Distant />}
       {(variant === 'bridge' || variant === 'bay' || variant === 'lobby') && <><Crate x={0} y={840} w={250} h={240} color={v.left} /><Crate x={1920} y={840} w={250} h={240} color={v.right} flip /></>}
       {variant === 'meeting' && <MeetingTable id={id} />}
       {crew && variant === 'bridge' && (
@@ -460,5 +460,3 @@ export function Confetti({ n = 46 }) {
     </div>
   )
 }
-
-export { CREW_COLORS }

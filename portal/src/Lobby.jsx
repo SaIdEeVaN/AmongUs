@@ -2,7 +2,7 @@ import { Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
 import { Link, navigate } from './router.jsx'
 import { Chip, Icon, Mono } from './ui.jsx'
-import { mmss, serverNow, useLive, useNow } from './api.js'
+import { mmss, useLive, useNow } from './api.js'
 
 const BRIEFING = [
   ['shield', 'Keep your role private from the desks around you.'],

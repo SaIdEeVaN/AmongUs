@@ -12,7 +12,6 @@ const members = (n) => [FIRST[(n * 7) % FIRST.length], FIRST[(n * 11 + 3) % FIRS
 const ME = 5
 const ZONE = 3
 const MY_ZONE_TEAMS = [1, 5, 6, 15, 19, 20, 30, 37, 40, 41, 50, 56]
-const IMPOSTORS = [30, 41, 56]
 const WINDOWS = [{ id: 1, label: 'before minute 4' }, { id: 2, label: 'between minute 4 and minute 9' }, { id: 3, label: 'between minute 9 and minute 14' }]
 const MODULES = ['accounts', 'inventory', 'shipping', 'billing', 'reports']
 const PHASE_RT = { live: 700, discussion: 1540, voting: 1670, resolution: 1752 }

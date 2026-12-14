@@ -76,9 +76,9 @@ function connect() {
 
 const SAFETY_POLL_MS = 15000
 /** True while the live-update socket is open, so screens can skip their fallback poll. */
-export function liveOpen() { return !!socket && socket.readyState === 1 }
+function liveOpen() { return !!socket && socket.readyState === 1 }
 
-export function onLive(token, fn) {
+function onLive(token, fn) {
   socketToken = token || ''
   listeners.add(fn)
   connect()

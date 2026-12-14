@@ -115,5 +115,3 @@ export function Logo({ size = 40 }) {
     </span>
   )
 }
-
-export const Alarm = Logo
