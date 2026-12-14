@@ -157,7 +157,7 @@ class ViewsMixin:
             "scores": {"total": round(sum(r["points"] for r in rows), 2), "by_round": by_round, "lines": lines, "rank": rank, "zone_size": len(ranking)},
             "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": used("buzzer")},
             "release": {"round": number, "available": running}, "mission": mission,
-            "uploads": self.allow_uploads, "demo": self.demo,
+            "uploads": self.allow_uploads, "demo": self.demo, "workspace": self.ws_summary(team_id),
         }
 
     # ------------------------------------------------------------------------------------ leaderboard, projector

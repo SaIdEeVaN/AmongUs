@@ -214,6 +214,40 @@ def build_router(game):
     def ship_submission(submission_id: int, s=Depends(team_session)):
         return game.submission_status(s["subject"], submission_id)
 
+    # ------------------------------------------------------------------------------------ browser workspace
+    @router.get("/workspace")
+    def workspace(s=Depends(team_session)):
+        return game.ws_view(s["subject"])
+
+    @router.post("/workspace/open")
+    def workspace_open(s=Depends(team_session)):
+        return game.ws_open(s["subject"])
+
+    @router.get("/workspace/kit")
+    def workspace_kit(request: Request, s=Depends(team_session)):
+        kit = game.ws_kit()
+        tag = '"%s"' % kit["etag"]
+        headers = {"ETag": tag, "Cache-Control": "private, max-age=600"}
+        if request.headers.get("if-none-match") == tag:
+            return Response(status_code=304, headers=headers)
+        return JSONResponse(kit, headers=headers)
+
+    @router.put("/workspace/file")
+    def workspace_save(body: dict = Body(...), s=Depends(team_session)):
+        return game.ws_save(s["subject"], body.get("path"), body.get("content"), body.get("base_version"))
+
+    @router.post("/workspace/test-report")
+    def workspace_report(body: dict = Body(...), s=Depends(team_session)):
+        return game.ws_report(s["subject"], body.get("modules"))
+
+    @router.post("/workspace/submit")
+    def workspace_submit(s=Depends(team_session)):
+        return game.ws_submit(s["subject"])
+
+    @router.post("/workspace/reactor")
+    def workspace_reactor(s=Depends(team_session)):
+        return game.ws_reactor(s["subject"])
+
     # ------------------------------------------------------------------------------------ moderator
     @router.get("/mod/overview")
     def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
@@ -386,7 +420,7 @@ def build_router(game):
 def install_error_handlers(app):
     @app.exception_handler(GameError)
     async def game_error(_request, error: GameError):
-        return JSONResponse({"error": error.message}, status_code=error.status)
+        return JSONResponse({"error": error.message, **error.data}, status_code=error.status)
 
 
 def spa_response(dist: Path, path: str):

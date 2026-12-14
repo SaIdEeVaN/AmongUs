@@ -117,6 +117,17 @@ CREATE TABLE IF NOT EXISTS registrations (
   team_id TEXT PRIMARY KEY, college TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emails TEXT NOT NULL DEFAULT '[]',
   zone_pref INTEGER, consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'web', created_at REAL NOT NULL
 );
+-- A team's code when it works in the browser instead of with the ship client. One row per file; the version moves on every save, every
+-- patch that lands and every revert, so two writers (the team and a sabotage patch) can never overwrite each other silently.
+CREATE TABLE IF NOT EXISTS workspaces (
+  team_id TEXT NOT NULL, round_no INTEGER NOT NULL, opened_at REAL NOT NULL, saves INTEGER NOT NULL DEFAULT 0,
+  last_saved_at REAL, last_submit_at REAL, PRIMARY KEY (team_id, round_no)
+);
+CREATE TABLE IF NOT EXISTS workspace_files (
+  team_id TEXT NOT NULL, round_no INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL, origin TEXT NOT NULL DEFAULT 'release',   -- release | edit | patch | revert
+  PRIMARY KEY (team_id, round_no, path)
+);
 """
 
 

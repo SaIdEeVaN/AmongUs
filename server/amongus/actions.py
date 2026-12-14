@@ -306,8 +306,9 @@ class ActionsMixin:
             raise GameError("Your Revert Token is spent: one per game.", 409)
         self._use(team_id, "revert", ev["round_no"], {"file": file})
         self.db.audit(team_id, "revert_token", file)
+        restored = self.ws_revert_file(team_id, ev["round_no"], file)  # a browser team's copy is restored here; a laptop does `git checkout`
         self.touch()
-        return {"file": file}
+        return {"file": file, "restored": restored}
 
     def use_hint(self, team_id):
         self.team(team_id)
@@ -485,16 +486,27 @@ class ActionsMixin:
             raise GameError("The next release is locked until the MC starts the round.", 423)
         return ev["round_no"], self.pack.release_zip(ev["round_no"])
 
+    def _pending_events(self, team, number):
+        """Released sabotage events of the team's zone that were not delivered to it yet. Impostors stay on the clean release and
+        ghosts receive no patches."""
+        if team["role"] not in CREW or team["status"] != "active":
+            return []
+        out = []
+        for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND zone = ? AND status = 'released' ORDER BY id", (number, team["zone"])):
+            if not self.db.one("SELECT 1 FROM deliveries WHERE event_id = ? AND team_id = ?", (event["id"], team["id"])):
+                out.append(event)
+        return out
+
     def ship_pending(self, team_id):
         team = self.team(team_id)
         ev = self.event()
-        if ev["status"] != "running" or team["role"] not in CREW or team["status"] != "active":
-            return []  # Impostors stay on the clean release and ghosts receive no patches
+        if ev["status"] != "running":
+            return []
         number = ev["round_no"]
+        if self.ws_active(team_id, number):
+            return []  # a browser team: the server applies its patches, so none may land twice
         out = []
-        for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND zone = ? AND status = 'released' ORDER BY id", (number, team["zone"])):
-            if self.db.one("SELECT 1 FROM deliveries WHERE event_id = ? AND team_id = ?", (event["id"], team_id)):
-                continue
+        for event in self._pending_events(team, number):
             diff = event["diff"] if event["diff"] else self.pack.patch_bytes(number, event["patch_id"]).decode("utf-8")
             out.append({"id": event["id"], "patch": event["patch_id"], "window": event["window"], "sha256": event["sha256"],
                         "signature": event["signature"], "diff": diff, "kind": event["kind"], "zone": event["zone"], "round": number})

@@ -83,10 +83,13 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             game.recover_queue()
             tasks.append(asyncio.create_task(tick_loop()))
             tasks.append(asyncio.create_task(backup_loop()))
+            if game.workspace_enabled:
+                tasks.append(asyncio.create_task(workspace_loop()))
         yield
         for task in tasks:
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
+        game.ws_shutdown()
 
     async def tick_loop():
         last_beat = 0.0
@@ -105,6 +108,18 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             except Exception as error:  # the clock must keep running whatever one tick hits
                 print("tick error:", repr(error))
             await asyncio.sleep(0.5)
+
+    async def workspace_loop():
+        """Browser teams: land released patches and upload at the hard stop. Its own loop, because git takes a moment and the
+        clock above must never wait for it."""
+        while True:
+            try:
+                await run_in_threadpool(game.ws_tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                print("workspace error:", repr(error))
+            await asyncio.sleep(1.0)
 
     async def backup_loop():
         while True:

@@ -111,6 +111,13 @@ SHIP_POLL_SECONDS = 10
 BACKUP_SECONDS = 60
 PENALTY_LADDER = ("warning", "20-point penalty", "disqualification")
 
+# ---------------------------------------------------------------- browser workspace (a team that works without the ship client)
+WEB_MAX_FILE_BYTES = 120 * 1024  # one editable file; the real ones are 3 to 6 KB
+WEB_SAVE_GRACE = 3  # seconds after the hard stop in which an autosave that was already on its way still lands
+WEB_FINAL_DELAY = 3  # the server uploads every browser workspace this long after the hard stop
+WEB_SUBMIT_COOLDOWN = 15  # seconds between two manual submissions of different code from the browser
+WEB_SAVES_PER_MINUTE = 90
+
 
 def env(name, default=None):
     return os.environ.get("AMONGUS_" + name, default)
