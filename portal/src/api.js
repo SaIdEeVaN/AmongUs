@@ -73,6 +73,10 @@ function connect() {
   socket.onclose = () => { clearTimeout(retry); retry = setTimeout(connect, 1500) }
 }
 
+const SAFETY_POLL_MS = 15000
+/** True while the live-update socket is open, so screens can skip their fallback poll. */
+export function liveOpen() { return !!socket && socket.readyState === 1 }
+
 export function onLive(token, fn) {
   socketToken = token || ''
   listeners.add(fn)
@@ -99,7 +103,14 @@ export function useLive(path, { kind = 'team', interval = 4000, enabled = true }
     const off = onLive(token, (message) => {
       if (message.t === 'v') { clearTimeout(timer.current); timer.current = setTimeout(load, 120 + Math.random() * 500) }  // jitter: every portal gets the same nudge at once
     })
-    const poll = setInterval(load, interval)
+    // The socket's nudges carry every change, so while it is open the poll only runs as a slow safety net (every 15 s).
+    // When it is down every screen polls at the normal interval. This cuts a full room's steady load by about three quarters.
+    let last = Date.now()
+    const poll = setInterval(() => {
+      if (liveOpen() && Date.now() - last < SAFETY_POLL_MS) return
+      last = Date.now()
+      load()
+    }, interval)
     return () => { off(); clearInterval(poll); clearTimeout(timer.current) }
   }, [load, kind, interval, enabled, tour])
   return { data, error, reload: load }

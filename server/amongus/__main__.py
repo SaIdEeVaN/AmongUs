@@ -11,6 +11,16 @@ from . import config
 
 REPO = Path(__file__).resolve().parents[2]
 
+# Connection limits for the one server process. Screens only ever send "ping" on the socket, so a 64 KB frame cap is
+# plenty; compression is off because every message is a few dozen bytes and compressing each copy cost real CPU at
+# 280 open screens. Past AMONGUS_MAX_CONNECTIONS open connections new requests get a quick 503 instead of queueing.
+SERVER_LIMITS = {
+    "ws_per_message_deflate": False,
+    "ws_max_size": 64 * 1024,
+    "limit_concurrency": int(os.environ.get("AMONGUS_MAX_CONNECTIONS", "1000")),
+    "backlog": 2048,
+}
+
 
 def lan_address():
     try:
@@ -49,7 +59,7 @@ def serve(args):
     import uvicorn
     app = build_app(args)
     banner(app, args.port)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65, **SERVER_LIMITS)
 
 
 def seed(args):
@@ -79,7 +89,7 @@ def demo(args):
     if abs(float(game.event()["time_scale"] or 1.0) - args.scale) > 1e-9:
         game.set_scale(args.scale, "demo")  # also when a database already exists: the flag always wins
     banner(app, args.port, demo=True)
-    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65))
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65, **SERVER_LIMITS))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
