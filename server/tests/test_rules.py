@@ -318,7 +318,7 @@ def test_survival_share_never_drops_below_a_floor_of_point_three():
 
 
 def test_misdirection_pays_when_the_ejected_team_was_a_crewmate():
-    teams, sab = scenario()
+    teams, _ = scenario()
     teams["C2"].ejected_now = True
     entries = scoring.score_round(1, teams, [], [])
     assert "misdirection" in categories(entries, "I1") and "survive" not in categories(entries, "C2")

@@ -108,10 +108,6 @@ def an_impostor(world):
     return world.with_role("impostor")[0]
 
 
-def first_of(world, tier):
-    return next(e for e in world.pack.menu(1) if e["tier"] == tier)
-
-
 def test_a_sabotage_is_queued_for_the_next_drop_window(world):
     world.start()
     imp = world.team(an_impostor(world))

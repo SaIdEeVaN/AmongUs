@@ -149,7 +149,6 @@ class Ship:
         self.home.mkdir(parents=True, exist_ok=True)
         self.config_path = self.home / "config.json"
         self.config = json.loads(self.config_path.read_text()) if self.config_path.exists() else {}
-        self.offset = 0.0
         self.server_config = {}
 
     # --- http
@@ -211,11 +210,7 @@ class Ship:
             offset = reply["now"] - (sent + rtt / 2)
             if best is None or rtt < best[0]:
                 best = (rtt, offset)
-        self.offset = best[1]
-        return self.offset, best[0]
-
-    def server_now(self):
-        return time.time() + self.offset
+        return best[1], best[0]
 
     # --- rounds
     def refresh(self):
@@ -353,7 +348,6 @@ class Ship:
 
     # --- watch loop
     def watch(self, root=None, log=print, once=False, stop=lambda: False):
-        self.sync_clock()
         self.refresh()
         submitted = set()
         current = None
@@ -511,7 +505,6 @@ def main(argv=None):
             print("\nDOCTOR: %s" % ("PASS" if report["ok"] else "FAIL"))
             return 0 if report["ok"] else 1
         elif args.command == "start":
-            ship.sync_clock()
             ship.refresh()
             workdir, number, fresh = ship.start(args.dir)
             print("Round %d release %s in %s\nOpen that folder in VS Code, then leave `ship watch` running." % (number, "unpacked" if fresh else "already", workdir))
@@ -521,7 +514,6 @@ def main(argv=None):
             except KeyboardInterrupt:
                 print("stopped")
         elif args.command == "test":
-            ship.sync_clock()
             ship.refresh()
             result = ship.run_tests(current_dir(ship))
             print(result["output"])

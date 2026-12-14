@@ -113,7 +113,6 @@ STRATEGY_MAX = 10
 VOTE_FLOOR_NUMERATOR, VOTE_FLOOR_DENOMINATOR = 1, 3
 
 PRIZES = (5000, 3000, 2000)  # rupees
-PRIZE_POOL = sum(PRIZES)
 
 # ---------------------------------------------------------------- operations
 RUNS_PER_SUBMISSION = 3  # the median of three runs ignores flaky results
@@ -122,7 +121,6 @@ SANDBOX_TIMEOUT = 20
 SANDBOX_MEMORY_MB = 256
 SHIP_POLL_SECONDS = 10
 BACKUP_SECONDS = 60
-PENALTY_LADDER = ("warning", "20-point penalty", "disqualification")
 
 # ---------------------------------------------------------------- browser workspace (a team that works without the ship client)
 WEB_MAX_FILE_BYTES = 120 * 1024  # one editable file; the real ones are 3 to 6 KB

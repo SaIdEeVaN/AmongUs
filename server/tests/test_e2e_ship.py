@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
@@ -56,12 +57,11 @@ def _client(live, team_id):
     client = shiplib.Ship(live.tmp / ("home-" + team_id))
     client.login(live.url, team_id, "%04d" % (2000 + int(team_id[1:])))
     client.config["root"] = str(live.tmp / ("work-" + team_id))
-    client.sync_clock()
     client.refresh()
     return client
 
 
-def fix_everything(live, client, workdir):
+def fix_everything(live, workdir):
     for bug in live.pack.organic(1):
         diff = (PACK / bug["fix"]).read_text()
         status, detail = shiplib.apply_patch(workdir, diff, live.pack.editable)
@@ -82,7 +82,7 @@ def test_a_team_plays_a_round_with_ship_against_the_real_sandbox(live):
 
     # the release starts broken: the visible tests are red, the syntax bugs break imports
     assert team.run_tests(workdir, report=False)["failed"] > 0
-    fix_everything(live, team, workdir)
+    fix_everything(live, workdir)
     green = team.run_tests(workdir)
     assert green["failed"] == 0 and green["modules"]["billing"]["failed"] == 0
 
@@ -156,6 +156,16 @@ def test_ship_refuses_tampered_patches_and_unsafe_diffs():
     assert "unsafe" in shiplib.check_patch_shape(good.replace("+++ b/orbitmart/billing.py", "+++ b/../evil.py"), editable)
     assert "plain text" in shiplib.check_patch_shape("rename from a\nrename to b\n" + good, editable)
     assert "plain text" in shiplib.check_patch_shape("new file mode 100644\n" + good, editable)
+
+
+def test_clock_check_returns_offset_and_round_trip_of_fastest_sample(tmp_path, monkeypatch):
+    client = shiplib.Ship(tmp_path)
+    times = iter([10, 14, 20, 21, 30, 32])
+    replies = iter([{"now": 15}, {"now": 21}, {"now": 35}])
+    monkeypatch.setattr(shiplib, "time", SimpleNamespace(time=lambda: next(times)))
+    monkeypatch.setattr(client, "ok", lambda *_: next(replies))
+
+    assert client.sync_clock() == (0.5, 1)
 
 
 def test_doctor_reports_each_check_and_flags_a_missing_server():

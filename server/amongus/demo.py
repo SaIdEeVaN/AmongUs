@@ -1,5 +1,4 @@
 """Demo and rehearsal helpers: seed an event of fake teams so one machine can run everything."""
-import json
 from pathlib import Path
 
 ADJECTIVES = ["Orbital", "Quantum", "Lunar", "Cosmic", "Solar", "Nebula", "Vector", "Binary", "Stellar", "Photon", "Kernel", "Pixel"]
@@ -50,7 +49,3 @@ def import_csv(game, path):
         team_id, pin = game.add_team("T%02d" % index, name, [m1, m2], contact, (tier or "intermediate").strip().lower())
         made.append((team_id, name, pin))
     return made
-
-
-def staff_summary(secrets):
-    return json.dumps(secrets["staff"], indent=2)

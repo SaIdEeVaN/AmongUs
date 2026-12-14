@@ -20,12 +20,6 @@ class RoundClock:
         real = max(0.0, until - self.started_at - self.paused_total)
         return min(real * self.scale, float(config.ROUND_SECONDS))
 
-    def real_time_of(self, round_seconds):
-        """Server epoch at which `round_seconds` will be reached (ignores future pauses)."""
-        if self.started_at is None:
-            return None
-        return self.started_at + self.paused_total + round_seconds / self.scale
-
 
 def phase_at(round_seconds):
     for name, start, end in config.PHASES:

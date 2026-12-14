@@ -65,7 +65,7 @@ def test_the_projector_and_login_hint_work_on_a_demo_server(tmp_path):
 
 
 def test_a_whole_lite_event_plays_to_the_finale_and_awards_prizes(tmp_path, capsys):
-    app, game = lite_app(tmp_path, teams=24)
+    _, game = lite_app(tmp_path, teams=24)
     game.db.execute("UPDATE event SET time_scale = 600 WHERE id = 1")  # a round in three seconds (set_scale caps at 120 for real events)
     event = LiteEvent(game, loop=False, tick=0.05)
     worker = threading.Thread(target=event.run, daemon=True)

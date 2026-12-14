@@ -76,7 +76,7 @@ def test_registration_refuses_incomplete_or_clashing_forms(bare, change, fragmen
 
 
 def test_one_connection_cannot_flood_the_registration_page(tmp_path):
-    client, game = demo_app(tmp_path, teams=10)
+    client, _ = demo_app(tmp_path, teams=10)
     for n in range(6):
         assert client.post("/api/register", json={**FORM, "name": "Visitor %d" % n}).status_code == 200
     assert client.post("/api/register", json={**FORM, "name": "Visitor 7"}).status_code == 429

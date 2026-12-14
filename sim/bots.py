@@ -49,7 +49,6 @@ class Bot(threading.Thread):
         self.ship.login(url, team, pin)
         self.manifest = json.loads((self.pack_dir / "manifest.json").read_text())
         self.round = None
-        self.plan = {}
 
     # --- per-round plan -------------------------------------------------------------------------------
     def new_round(self, number):
@@ -143,7 +142,7 @@ class Bot(threading.Thread):
                 if self.round >= 3 and self.rng.random() < 0.3:
                     pool = [m for m in options if m["tier"] == "critical"] or pool
                 choice = {"patch": self.rng.choice(pool)["id"], "vent": (not menu["vent_used"]) and self.rng.random() < 0.12}
-            status, reply = self.api("POST", "/api/role/sabotage", choice)
+            status, _ = self.api("POST", "/api/role/sabotage", choice)
             self.sabotages_sent += 1
             self.stats.bump("sabotage_" + ("queued" if status == 200 else "refused"))
             if self.sabotages_sent == 1 and self.rng.random() < 0.6:
@@ -190,7 +189,6 @@ class Bot(threading.Thread):
     # --- main loop ------------------------------------------------------------------------------------
     def run(self):
         try:
-            self.ship.sync_clock()
             self.ship.refresh()
         except shiplib.ShipError as error:
             self.stats.error(self.team, "setup: %s" % error)
@@ -229,7 +227,7 @@ def menu_last_stand(bot):
 
 
 def last_stand_patch(bot):
-    status, menu = bot.api("GET", "/api/role/sabotage")
+    _, menu = bot.api("GET", "/api/role/sabotage")
     critical = [m for m in menu["menu"] if m["tier"] == "critical"]
     return critical[0]["id"] if critical else menu["menu"][0]["id"]
 
