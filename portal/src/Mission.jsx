@@ -93,6 +93,7 @@ export default function Mission({ state, rt, toast }) {
   const autoRan = useRef(false)
 
   const files = ws.files
+  useEffect(() => { if (ws.open && m.upload) ws.reload() }, [m.upload?.status, m.upload?.at])  // the server uploads at the hard stop by itself: pick that up
   // the visible tests run once when the workspace opens, so the numbers on screen are always the real ones (it does not count as an attempt)
   useEffect(() => {
     if (ws.open && ws.total && files.length && !autoRan.current) { autoRan.current = true; ws.runCode({ report: false }) }
@@ -237,7 +238,7 @@ export default function Mission({ state, rt, toast }) {
                     <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted md:flex">
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>Enter</kbd> run</span>
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>S</kbd> save</span>
-                      <span className="min-w-0 truncate">{sub ? <>Last upload: <strong className="text-ink">{sub.status}</strong>{sub.summary ? ` · ${sub.summary.hidden_passed} hidden checks passed` : ''} · {ago(sub.received_at)}</> : 'Not uploaded yet: your work goes up by itself at the hard stop.'}</span>
+                      <span className="min-w-0 truncate">{sub || m.upload ? <>Last upload: <strong className="text-ink">{sub?.status || m.upload.status}</strong>{sub?.summary ? ` · ${sub.summary.hidden_passed} hidden checks passed` : ''} · {ago(sub?.received_at || m.upload.at)}</> : 'Not uploaded yet: your work goes up by itself at the hard stop.'}</span>
                     </div>
                     <div className="flex w-full items-center gap-2 md:w-auto">
                       <button type="button" className="btn btn-outline flex-1 md:flex-none md:min-w-36" onClick={ws.runCode} disabled={ws.run.state === 'running' || !!commsDown || !active} title={commsDown ? 'Comms Down: Run code is disabled for a few minutes.' : 'Run the visible tests in your browser'}>

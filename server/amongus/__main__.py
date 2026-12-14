@@ -115,7 +115,7 @@ def demo(args):
     sys.path.insert(0, str(REPO))
     if lite:
         from sim.lite import LiteEvent
-        print("  Lite demo: the bots call the game directly (no git, no pytest, no code runs). Ctrl-C to stop.\n")
+        print("  Lite showcase: the bots call the game directly. No pytest runs and no submitted code is ever executed; visitors can edit code in the browser workspace (uploads are off). Ctrl-C to stop.\n")
         try:
             LiteEvent(game, loop=args.loop, dwell=args.dwell).run()
         except KeyboardInterrupt:

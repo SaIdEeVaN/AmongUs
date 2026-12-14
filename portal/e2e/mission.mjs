@@ -120,7 +120,24 @@ try {
   await page.getByText('ALREADY SENT').waitFor({ timeout: 10000 })
   check(true, 'submitting the same code again is recognised, not scored twice')
 
-  // 6. a phone
+  // 6. the hard stop: the editor locks, and the server uploads the work of a team that never pressed Submit
+  const second = roster.teams.filter((t) => t.role === 'crewmate')[1]
+  const secondToken = (await post('/api/login', { code: second.id, pin: second.pin })).token
+  await fetch(base + '/api/workspace/open', { method: 'POST', headers: { Authorization: 'Bearer ' + secondToken } })
+  check((await get('/api/workspace', secondToken)).submission === null, 'a second team opened its workspace and has never submitted')
+  await post('/api/admin/round/skip', { rt: 1326 }, adminToken)
+  await page.getByText(/Hands off: locked at 22:00/).waitFor({ timeout: 20000 })
+  check(true, 'at 22:00 the editor locks with a visible notice')
+  check((await get('/api/workspace', login.token)).locked === true, 'the server agrees the workspace is locked')
+  const late = await fetch(base + '/api/workspace/file', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + login.token }, body: JSON.stringify({ path: 'orbitmart/accounts.py', content: 'x = 1\n', base_version: 1 }) })
+  check(late.status === 423, 'a save after the buzzer is refused (423)')
+  let forced = null
+  for (let i = 0; i < 40 && !forced; i++) { forced = (await get('/api/workspace', secondToken)).submission; if (!forced) await new Promise((r) => setTimeout(r, 750)) }
+  check(!!forced && ['queued', 'running', 'scored'].includes(forced.status) && !forced.late, `the server uploaded that team's work at the hard stop by itself (${forced?.status})`)
+  await page.getByText(/Last upload: scored/).waitFor({ timeout: 30000 })
+  check(true, 'and the first team\'s page shows its upload')
+
+  // 7. a phone
   const phone = await open({ width: 390, height: 844 })
   await phone.goto(base + '/mission')
   await phone.getByRole('tab').first().waitFor({ timeout: 20000 })
