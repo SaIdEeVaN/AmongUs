@@ -43,11 +43,19 @@ def fake_scorer(pack):
     return scorer
 
 
+ZIP_STAMP = (2020, 1, 1, 0, 0, 0)
+
+
 def make_zip(**verdict):
+    """A submission zip. Equal content is equal bytes: the server recognises a resubmission by the hash of the bytes, and zipfile
+    would stamp every entry with the wall clock at two-second resolution, so two builds a moment apart differed whenever a
+    boundary fell between them (a CI run failed on exactly that)."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("result.json", json.dumps(verdict))
-        archive.writestr("orbitmart/accounts.py", "# team copy\n")
+        for name, text in (("result.json", json.dumps(verdict)), ("orbitmart/accounts.py", "# team copy\n")):
+            entry = zipfile.ZipInfo(name, date_time=ZIP_STAMP)
+            entry.external_attr = 0o600 << 16  # what writestr gives a plain name
+            archive.writestr(entry, text)
     return buffer.getvalue()
 
 

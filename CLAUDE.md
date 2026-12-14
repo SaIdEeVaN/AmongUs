@@ -167,7 +167,11 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 - **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI only *warns* when it is stale. Run `make ui`
   and commit it with the change. Build without `VITE_PREVIEW`: it turns on the screen tour, which only a showcase server may offer
   (`health.demo` gates it at runtime).
-- CI cancels a running workflow when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure: wait for the last push.
+- CI cancels a run that is still going when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure, but a run
+  that had already finished stands on its own: check every run you caused, not only the last (`gh api repos/<owner>/<repo>/actions/runs`).
+- A test that expects equal content to be equal bytes must pin its zip timestamps. The server recognises a resubmission by the hash of the
+  raw bytes, and `zipfile` stamps entries with the wall clock at two-second resolution, so two builds can differ by luck (one CI run
+  failed on it). Use `make_zip()` from `conftest.py`; the server's own workspace zip is pinned the same way.
 - Pyodide in Node wants `new Uint8Array(buffer)` for `unpackArchive`, not a `Buffer`. pytest 9 imports pygments when it loads, so pygments
   is vendored with the wheels. Do not bump runtime versions casually: `runner.mjs` is what proves the browser and the scorer agree on which tests fail.
 - `test_smoke.py` maps to `null` in the manifest's `module_map`: it is not a module, so never group it.

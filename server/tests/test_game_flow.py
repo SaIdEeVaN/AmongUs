@@ -1,5 +1,9 @@
 """A whole event through the HTTP API, with a fake clock. Every rule the playbook names appears here once."""
+import itertools
 import json
+import time
+import types
+import zipfile
 
 import pytest
 
@@ -369,6 +373,15 @@ def test_identical_resubmissions_reuse_the_scored_result(world):
     world.clock.t += 31
     second = world.client.post("/api/ship/submit", headers=team, content=make_zip()).json()
     assert first["status"] == "queued" and second["status"] == "scored"
+
+
+def test_a_test_zip_is_the_same_bytes_whatever_the_clock_says(monkeypatch):
+    """zipfile stamps entries with the wall clock at two-second resolution, so two builds a moment apart used to differ whenever a
+    boundary fell between them, and a CI run of the test above failed on exactly that. Equal content must be equal bytes."""
+    ticks = itertools.count(1_700_000_000, 7)  # every stamp zipfile asks for lands in a different two-second bucket
+    clock = types.SimpleNamespace(localtime=lambda *_: time.localtime(next(ticks)), time=time.time)
+    monkeypatch.setattr(zipfile, "time", clock)
+    assert make_zip(passed=["a"]) == make_zip(passed=["a"])
 
 
 def test_bad_zips_are_refused(world):
