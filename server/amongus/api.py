@@ -9,10 +9,12 @@ from starlette.concurrency import run_in_threadpool
 
 from . import config
 from .engine import GameError
+from .guard import client_address
 
 
 def build_router(game):
     router = APIRouter(prefix="/api")
+    views = ViewCache(game, float(config.env("VIEW_CACHE", "1.0")))
 
     # ------------------------------------------------------------------------------------ auth
     def session_of(request: Request):
@@ -66,11 +68,11 @@ def build_router(game):
 
     @router.get("/board")
     def board():
-        return game.board()
+        return views.get("board", game.board)
 
     @router.get("/projector")
     def projector():
-        return game.projector()
+        return views.get("projector", game.projector)
 
     @router.post("/login")
     def login(body: dict = Body(...)):
@@ -79,8 +81,9 @@ def build_router(game):
 
     @router.post("/register")
     def register(request: Request, body: dict = Body(...)):
-        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        return game.register_team(body, client=forwarded or (request.client.host if request.client else "web"))
+        # X-Forwarded-For is only believed behind a proxy that writes it (AMONGUS_TRUST_PROXY): on a LAN any laptop could
+        # send a new one with every request and dodge the per-connection registration limit. See guard.py.
+        return game.register_team(body, client=client_address(request.scope))
 
     @router.post("/demo/login")
     def demo_login(body: dict = Body(...)):
@@ -95,7 +98,8 @@ def build_router(game):
     # ------------------------------------------------------------------------------------ team
     @router.get("/state")
     def state(s=Depends(team_session)):
-        return game.team_state(s["subject"])
+        # Two members of a team, and every refetch after a nudge, share one build of the team's state.
+        return views.get(("state", s["subject"]), lambda: game.team_state(s["subject"]))
 
     @router.get("/lobby")
     def lobby(s=Depends(team_session)):
@@ -253,7 +257,8 @@ def build_router(game):
     # ------------------------------------------------------------------------------------ moderator
     @router.get("/mod/overview")
     def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
-        return game.mod_overview(zone_for(s, zone))
+        number = zone_for(s, zone)
+        return views.get(("mod", number), lambda: game.mod_overview(number))
 
     @router.post("/mod/clue/{clue_id}/{action}")
     def mod_clue(clue_id: int, action: str, s=Depends(mod_or_admin)):
@@ -319,7 +324,7 @@ def build_router(game):
 
     @router.get("/admin/overview")
     def admin_overview(s=Depends(admin_only)):
-        return game.admin_overview()
+        return views.get("admin", game.admin_overview)
 
     @router.post("/admin/round/{action}")
     def admin_round(action: str, body: dict = Body(default={}), s=Depends(admin_only)):
@@ -417,6 +422,45 @@ def build_router(game):
         return HTMLResponse(game.cards_html(str(request.base_url).rstrip("/")))
 
     return router
+
+
+class ViewCache:
+    """Reuse a read model for a moment, as long as the game state version has not moved.
+
+    Every portal refetches within about half a second of each nudge, and a team's two members fetch the same state, so
+    most builds repeat work that was done a few milliseconds earlier. A build is reused only while the state version is
+    unchanged (every action and phase change bumps it) and for at most `ttl` seconds, so a clock-driven detail that
+    does not bump the version (the vote form opening, a huddle ending) is never more than `ttl` seconds late. The
+    portal's own fallback poll is 4 s. `now` is always fresh, because the portals set their clocks from it.
+    AMONGUS_VIEW_CACHE=0 switches it off.
+    """
+
+    def __init__(self, game, ttl):
+        self.game, self.ttl = game, ttl
+        self.entries = {}
+        self.building = {}  # one lock per key: when four screens miss at once, one builds and three wait for it
+        self.lock = threading.Lock()
+
+    def _fresh(self, key):
+        version, stamp = self.game.version, self.game.now()
+        hit = self.entries.get(key)
+        return hit[2] if hit and hit[0] == version and 0 <= stamp - hit[1] < self.ttl else None
+
+    def get(self, key, build):
+        if self.ttl <= 0:
+            return build()
+        value = self._fresh(key)
+        if value is None:
+            with self.lock:
+                gate = self.building.setdefault(key, threading.Lock())
+            with gate:
+                value = self._fresh(key)  # someone may have built it while this request waited
+                if value is None:
+                    version, stamp = self.game.version, self.game.now()
+                    value = build()
+                    # stored under the version read before the build, so a change during the build forces a rebuild
+                    self.entries[key] = (version, stamp, value)
+        return {**value, "now": self.game.now()} if isinstance(value, dict) and "now" in value else value
 
 
 def install_error_handlers(app):

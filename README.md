@@ -80,6 +80,11 @@ for the team count (blank means "use the recommendation"):
 * **Throughput.** The sandbox runs one scoring thread per core but one (2 to 8; `AMONGUS_WORKERS` overrides). One submission, three runs plus lint, takes about 2 s on a 4-core laptop, so 70 uploads at the hard stop clear in well under a minute with the local runner.
 * **Interface.** The reveal wall switches to one row per team above seven teams a zone, so 14 (or 20) a zone fits the stage; the replay tightens its cards when a zone drops many patches. After each server nudge every portal waits a random 120 to 620 ms before refetching, so 70 laptops do not hit the server in the same instant.
 * **Measured** (one 4-core sandbox, everything on one machine). A whole 70-team event through the real pipeline at 12x speed (`python -m amongus demo --teams 70 --scale 12`: 1,396 patches applied with `git apply --3way` on 70 working copies, 1,017 `ship test` sessions, 350 hidden-suite scorings) finished with zero errors, and each round's 70 simultaneous uploads were scored within about 30 s of the hard stop. With 77 browser-like interfaces refetching constantly on a 70-team server at 60x speed, `/api/state` answered in 4 ms at the median and 17 ms at p95 (it was 168 ms and 362 ms before the refetch jitter).
+* **150 people.** `python -m sim.portal_load --teams 70 --per-team 2 --projectors 3 --ramp 30 --seconds 120` opens both
+  members' portals for 70 teams plus three projectors and the staff consoles (149 screens). With a state change every second
+  it passed with p95 15 to 40 ms and no errors on one 4-core machine. It slows (no errors, p95 about 2 to 3 s) from about
+  280 open screens; nudges are spaced 1.5 s apart (`AMONGUS_NUDGE_GAP`) and read models are shared for 1 s, so 566
+  screens answer at p95 2.8 s where they took 10 s before.
 * **Load check.** `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` opens 70 team portals, the projector and the staff consoles the way browsers do (WebSocket, refetch on nudge, 4 s polling) and prints latency percentiles; it exits non-zero over budget. `python -m sim.bots --teams 70` runs the real git, `ship` and sandbox pipeline.
 
 ## Look and feel
@@ -205,7 +210,8 @@ Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`,
 `AMONGUS_RUNS` (runs per submission, default 3), `AMONGUS_STANDBY_DIR`, `AMONGUS_STAFF_PASSWORD`,
 `AMONGUS_UPLOADS`, `AMONGUS_LITE`, `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
 `AMONGUS_REGISTRATION_CODE` (registration by invitation: the form asks for it), `AMONGUS_PUBLIC` (`1` on a public address: no uploads
-unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly).
+unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_VIEW_CACHE` (seconds a read model is shared, default 1, 0 is off),
+`AMONGUS_NUDGE_GAP` (seconds between live-update nudges, default 1.5), and the abuse limits under *Security and secrets*.
 
 ## Tests
 
@@ -235,6 +241,15 @@ submission; a full lite event through the finale.
   machine. The hosted showcase runs no submitted code at all and refuses client uploads and wildcard patches, and a public host with the local
   runner takes no uploads unless `AMONGUS_UPLOADS=1`. In the browser workspace the visible tests run in the team's own browser; the
   server only stores files and applies patches (git, no code), and the hidden tests run in the sandbox. Use Docker for an event.
+* **Abuse limits** (`server/amongus/guard.py`). Each signed-in screen gets 20 requests a second (bursts of 60), requests
+  without a session get the same per address, and one address gets 250 a second in all, so a room behind one NAT address
+  still fits. An address that fails 30 sign-ins in a minute (or sends tokens the server never issued) waits a minute, while
+  its screens that already work carry on. At most 250 live sockets per address. Measured on 149 screens: one laptop
+  flooding the server took everyone's p95 from 20 ms to 2.1 s before, 0.3 s after; 300 PIN guesses spread over all 70
+  teams all went through before, 30 after. The server machine itself (loopback) is exempt. Behind Render, Vercel or
+  Cloudflare set `AMONGUS_TRUST_PROXY` to the number of proxies (the Dockerfile sets 1); never on a LAN, where any laptop
+  could claim any address. Tune with `AMONGUS_RATE`, `AMONGUS_BURST`, `AMONGUS_IP_RATE`, `AMONGUS_IP_BURST`,
+  `AMONGUS_AUTH_FAILS`, `AMONGUS_WS_PER_IP`, `AMONGUS_MAX_CONNECTIONS` (1000); `AMONGUS_GUARD=0` turns it off.
 * Code that shares the test process can in principle tamper with its own results. Submissions that add
   imports of `os`, `atexit`, `subprocess`, `exec`, `eval` and the like are flagged to the judges, who should
   review flagged and top-five submissions before prizes are paid.

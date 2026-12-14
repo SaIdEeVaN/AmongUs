@@ -14,6 +14,7 @@ from . import config, sandbox
 from .api import build_router, install_error_handlers, spa_response
 from .db import Database
 from .game import Game
+from .guard import Guard
 from .hub import Hub
 from .pack import Pack
 
@@ -94,14 +95,22 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         game.pool.shutdown(wait=False, cancel_futures=True)
         game.ws_shutdown()
 
+    nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
+
     async def tick_loop():
         last_beat = 0.0
+        last_nudge = 0.0
         while True:
             try:
                 await run_in_threadpool(game.tick)
-                dirty, version = game.drain_dirty()
+                # Every nudge makes every open screen refetch, so nudges are spaced at least NUDGE_GAP seconds apart:
+                # changes inside the gap ride on the next nudge. Without this a busy round nudged twice a second and
+                # 280 open screens were enough to saturate the server.
+                ready = time.monotonic() - last_nudge >= nudge_gap
+                dirty, version = game.drain_dirty() if ready else (False, game.version)
                 stamp = game.now()
                 if dirty:
+                    last_nudge = time.monotonic()
                     await hub.broadcast({"t": "v", "v": version, "now": stamp})
                 elif stamp - last_beat >= 2.0:
                     last_beat = stamp
@@ -130,8 +139,12 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             targets = [data_dir / "backups"] + ([standby] if standby else [])
             await run_in_threadpool(game.backup_to, *targets)
 
-    app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    public = config.env("PUBLIC") == "1"  # an internet-facing demo hides the API browser
+    app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan,
+                  docs_url=None if public else "/api/docs", openapi_url=None if public else "/api/openapi.json")
     install_error_handlers(app)
+    guard = Guard(app)  # wraps the whole app below; see guard.py
+    app.state.guard = guard
     app.include_router(build_router(game))
     app.state.game = game
     app.state.hub = hub
@@ -159,7 +172,19 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             return JSONResponse({"error": "Not found."}, status_code=404)
         return spa_response(dist, path, request.headers.get("accept-encoding", ""))
 
+    app.add_middleware(GuardMiddleware, guard=guard)
     return app
+
+
+class GuardMiddleware:
+    """Starlette middleware shim around the shared Guard, so its counters stay reachable from app.state."""
+
+    def __init__(self, app, guard):
+        guard.app = app
+        self.guard = guard
+
+    async def __call__(self, scope, receive, send):
+        return await self.guard(scope, receive, send)
 
 
 def app_from_env():

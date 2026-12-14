@@ -3,6 +3,7 @@
 # Client uploads and wildcard patches are refused, so the public URL has no remote-code-execution surface.
 # Visitors can still write code in the browser workspace and run the visible tests in their own browser; git is here only to apply
 # the bots' sabotage patches to those files.
+# Render's proxy writes the last X-Forwarded-For entry, so AMONGUS_TRUST_PROXY=1 lets the rate limits see each visitor.
 FROM python:3.12-slim
 
 # git applies a sabotage patch to a visitor's browser workspace (it never runs anyone's code)
@@ -22,7 +23,8 @@ COPY portal/dist ./portal/dist
 RUN useradd --create-home demo && mkdir -p /data && chown demo /data
 USER demo
 
-ENV AMONGUS_DATA=/data AMONGUS_PACK=/app/pack AMONGUS_UI=/app/portal/dist AMONGUS_LITE=1 AMONGUS_PUBLIC=1
+ENV AMONGUS_DATA=/data AMONGUS_PACK=/app/pack AMONGUS_UI=/app/portal/dist AMONGUS_LITE=1 AMONGUS_PUBLIC=1 \
+    AMONGUS_TRUST_PROXY=1
 EXPOSE 8000
 
 # Real time (scale 1): a 30 minute round takes 30 minutes, all five rounds about 2h 40m, then a fresh event starts.

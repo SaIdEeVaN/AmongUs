@@ -46,7 +46,7 @@ Then in `/admin`:
 - [ ] **Assign zones and roles**; the seed is logged and a sealed list is saved as `data/roles_sealed_<seed>.json`. Print it, seal it, give a second copy to a judge.
 - [ ] **Print team cards and ballots** (PINs are on the cards; spare cards for walk-ins).
 - [ ] **Laptops ready** shows every team (for example 70 of 70; every laptop ran `ship doctor`, failures list which check).
-- [ ] Load: `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` (browser-like, must print PASS) and `python -m sim.bots --url http://SERVER:8000 --teams 70` (the real git, ship and sandbox pipeline, zero errors), both against a copy.
+- [ ] Load: `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --per-team 2 --projectors 3 --ramp 30 --seconds 120` (browser-like, both members of every team, must print PASS; run it from another laptop, since the server's own machine skips the abuse limits) and `python -m sim.bots --url http://SERVER:8000 --teams 70` (the real git, ship and sandbox pipeline, zero errors), both against a copy.
 - [ ] **Save snapshot** named `event`. After the dry round, **Restore** it and the database is back to a clean event.
 - [ ] Server, standby and router on separate power; UPS for server and router if you have one.
 
