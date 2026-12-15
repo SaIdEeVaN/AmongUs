@@ -1,0 +1,17 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 9ce61e80654077ba93b3b8ccc0216aee5a15b508..eedd4385a5afda5f0adb86789a3845d6d3e12325 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -118,7 +118,11 @@ int average_order_value(const Order* orders, int count) {
+ DateRange month_range(int year, int month) {
+     DateRange range;
+     range.start = date(year, month, 1);
+-    range.end = date(year, month + 1, 1);
++    if (month == 12) {
++        range.end = date(year + 1, 1, 1);
++    } else {
++        range.end = date(year, month + 1, 1);
++    }
+     return range;
+ }
+ 

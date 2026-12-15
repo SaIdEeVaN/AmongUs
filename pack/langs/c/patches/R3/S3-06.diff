@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 133099dee3c18ca1c326be4542061a533b1f0e9f..4dc0ef5a0c8aa6d0646019dd4927455d66349e96 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -139,7 +139,7 @@ Address parse_address(const char* raw) {
+         if (!comma) break;
+         start = comma + 1;
+     }
+-    if (count != 3 || parts[0][0] == '\0' || parts[1][0] == '\0' || parts[2][0] == '\0') {
++    if (count != 3) {
+         orbit_fail("address needs street, city and zip");
+         return address;
+     }

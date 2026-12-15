@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 54e64b25061689e67fb4d5e047ae1304e5c569ac..b62ebd9f96613d6aa5fc684bbab6fbfc8b4a791f 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -66,7 +66,7 @@ static bool domain_ok(const char* domain) {
+ bool valid_email(const char* email) {
+     const char* at = strchr(email, '@');
+     if (at == NULL || strchr(at + 1, '@') != NULL) return false;
+-    return local_part_ok(email, (size_t)(at - email)) && domain_ok(at + 1;
++    return local_part_ok(email, (size_t)(at - email)) && domain_ok(at + 1);
+ }
+ 
+ bool valid_password(const char* password) {

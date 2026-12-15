@@ -1,0 +1,12 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 9ce61e80654077ba93b3b8ccc0216aee5a15b508..f5a3d77fae0fb3abd3b566ebd145129accf555eb 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -210,6 +210,7 @@ bool growth_percent(int previous, int current, double* percent) {
+     return true;
+ }
+ 
++/* Headline numbers. Revenue here already excludes shipping and tax. */
+ Summary summary(const Order* orders, int count) {
+     Summary headline;
+     headline.orders = count;

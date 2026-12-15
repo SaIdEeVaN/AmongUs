@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 5a3210ae2e6eb3700bf1e2d0a1b7afd4de910dee..a0379661f3db9005ff8ab68896a9479377c5b7e3 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -39,7 +39,7 @@ DayTotals revenue_by_day(const Order* orders, int count) {
+     memset(&totals, 0, sizeof totals);
+     for (int i = 0; i < count; i++) {
+         char day[11];
+-        date_iso(orders[i].placed_at.date, day);
++        date_iso(with_offset_same_instant(orders[i].placed_at, 0).date, day);
+         int found = 0;
+         while (found < totals.count && strcmp(totals.items[found].day, day) != 0) found++;
+         if (found == totals.count) {

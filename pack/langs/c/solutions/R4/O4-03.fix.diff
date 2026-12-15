@@ -1,0 +1,14 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 9d3fc9ea865b2325b88dd6e3ebc7e315affda76d..29f39824f0be5d92a747cc6a2396ee11a2ad3937 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -200,6 +200,9 @@ int cancel_order(int order_id) {
+         orbit_fail("only paid orders can be cancelled");
+         return -1;
+     }
++    for (int i = 0; i < order->cart.count; i++) {
++        add_stock(order->cart.lines[i].sku, order->cart.lines[i].quantity);
++    }
+     snprintf(order->status, sizeof order->status, "cancelled");
+     order->refunded = order->invoice.total;
+     return order->refunded;

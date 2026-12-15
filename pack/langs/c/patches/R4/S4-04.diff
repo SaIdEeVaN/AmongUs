@@ -1,0 +1,12 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index b62ebd9f96613d6aa5fc684bbab6fbfc8b4a791f..fd5ec4dead138edbdf02bf9eeb031aa6dfdd0361 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -169,7 +169,6 @@ int add_points(const char* email, int points) {
+         return -1;
+     }
+     user->points += points;
+-    tier_cache[user - users][0] = '\0';
+     return user->points;
+ }
+ 

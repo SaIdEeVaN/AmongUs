@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 33dd818708353a112a6270861166792aabd398d4..9f200b45735e6d2ba6bd7d91b2abdec9aef32dfe 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -255,7 +255,7 @@ const char* format_money(int cents) {
+     const char* sign = cents < 0 ? "-" : "";
+     int amount = abs(cents);
+     char* text = orbit_text();
+-    snprintf(text, ORBIT_TEXT_SIZE, "%s$%d.%d", sign, amount / 100, amount % 100);
++    snprintf(text, ORBIT_TEXT_SIZE, "%s$%d.%02d", sign, amount / 100, amount % 100);
+     return text;
+ }
+ 

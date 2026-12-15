@@ -21,7 +21,7 @@ from pathlib import Path
 
 LANGS = {
     ".cpp": {"compiler": "g++", "flags": ["-std=c++20"], "runner": "testkit/runner.cpp", "header": ".hpp", "check": "testkit/check.hpp"},
-    ".c": {"compiler": "gcc", "flags": ["-std=c11", "-D_POSIX_C_SOURCE=200809L"], "runner": "testkit/runner.c", "header": ".h",
+    ".c": {"compiler": "gcc", "flags": ["-std=gnu11", "-Werror=implicit-function-declaration"], "runner": "testkit/runner.c", "header": ".h",
            "check": "testkit/check.h"},
 }
 INCLUDE = re.compile(r'^\s*#\s*include\s*"orbitmart/(\w+)\.(?:hpp|h)"', re.M)
@@ -86,7 +86,7 @@ class Judge:
         return done.returncode == 0, errors, count
 
     def link(self, objects, binary):
-        base = [self.lang["compiler"], "-no-pie", *map(str, objects), "-o", str(binary)]
+        base = [self.lang["compiler"], "-no-pie", *map(str, objects), "-o", str(binary), "-lm"]
         done = subprocess.run(base, capture_output=True, text=True, env=env(), timeout=COMPILE_SECONDS, cwd=self.work)
         if done.returncode == 0:
             return True

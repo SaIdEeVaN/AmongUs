@@ -1,0 +1,17 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 54e64b25061689e67fb4d5e047ae1304e5c569ac..e1a515ef257904fe31a17c4aa6b15b03767775b8 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -147,9 +147,9 @@ bool login(const char* email, const char* password) {
+ }
+ 
+ void unlock(const char* email) {
+-    User* user = get_user(email);
+-    user->locked = false;
+-    user->failed_logins = 0;
++    User* account = get_user(email);
++    account->locked = false;
++    account->failed_logins = 0;
+ }
+ 
+ const char* tier_for_points(int points) {

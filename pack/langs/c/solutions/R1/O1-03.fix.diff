@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 88847eab4fa3448a1a71bcb57a6cc7cbe08083a1..70423f3705b4d02ef3a0d985cbe8cde7e55ea81a 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -131,7 +131,7 @@ void commit(const char* sku, int quantity) {
+ SkuList low_stock(void) {
+     SkuList low = {{0}, 0};
+     for (int i = 0; i < CATALOG_SIZE; i++) {
+-        if (available(CATALOG[i].sku) <= TARGET_STOCK) {
++        if (available(CATALOG[i].sku) <= LOW_STOCK_THRESHOLD) {
+             low.items[low.count++] = CATALOG[i].sku;
+         }
+     }

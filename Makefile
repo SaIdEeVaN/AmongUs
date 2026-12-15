@@ -3,7 +3,7 @@
 
 PY ?= .venv/bin/python
 
-.PHONY: setup pack pack-java pack-cpp verify test ui run demo demo-lite demo-fast sandbox-image clean
+.PHONY: setup pack pack-java pack-cpp pack-c verify test ui run demo demo-lite demo-fast sandbox-image clean
 
 setup:            ## create venv, install server + dev deps, install UI deps
 	python3 -m venv .venv
@@ -19,6 +19,9 @@ pack-java:        ## regenerate and prove the Java pack in pack/langs/java (need
 
 pack-cpp:         ## regenerate and prove the C++ pack in pack/langs/cpp (needs g++, about 9 minutes)
 	$(PY) -m challenge.build_lang cpp
+
+pack-c:           ## regenerate and prove the C pack in pack/langs/c (needs gcc, about 2 minutes)
+	$(PY) -m challenge.build_lang c
 
 verify:           ## prove every patch applies to a clean release and 10 edited copies
 	$(PY) -m challenge.verify

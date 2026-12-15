@@ -117,7 +117,7 @@
   "pack": "orbit-mart-sample",
   "rounds": {
     "1": {
-      "bytes": 32610,
+      "bytes": 32603,
       "herring": [
         {
           "files": [
@@ -567,10 +567,10 @@
       ],
       "visible_tests": 30,
       "zip": "releases/R1.zip",
-      "zip_sha256": "b18c5466f8df733c25f53a592c872eed11fa9836f1fc0e73437fd84d56c3a9a4"
+      "zip_sha256": "52862d86e16a3e96621cf9a5efb90d67044fd27bafc59202806374bd5e143692"
     },
     "2": {
-      "bytes": 31483,
+      "bytes": 31476,
       "herring": [
         {
           "files": [
@@ -953,10 +953,10 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R2.zip",
-      "zip_sha256": "0a3fc016de33c025dfecff30a8b37df3edaeb8409251f2cac7b3a45499fc0959"
+      "zip_sha256": "2bcc465ee329d3a1cd18e813267dcd4a6e8681a7af431d405e178f3222b54fb5"
     },
     "3": {
-      "bytes": 31389,
+      "bytes": 31382,
       "herring": [
         {
           "files": [
@@ -1345,10 +1345,10 @@
       "visible_red_at_start": [],
       "visible_tests": 26,
       "zip": "releases/R3.zip",
-      "zip_sha256": "23c22bc57cf7c238fe21d14b854e759898a9ec529cadd1903f15ad31e66dc525"
+      "zip_sha256": "6fe678dcba4315bbc302c2e5aab1daff1e4bc5ca27172614cff553fe8a6b4b8d"
     },
     "4": {
-      "bytes": 31598,
+      "bytes": 31591,
       "herring": [
         {
           "files": [
@@ -1743,10 +1743,10 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R4.zip",
-      "zip_sha256": "9c6cf865f16a083ae5bcdef33f631a2bcb405bd4880aed977bcd8c4bfcfd82e0"
+      "zip_sha256": "3489c018e531b0489129634804d1f263f650dd5d0c054b4e39b3774ffa7bbef0"
     },
     "5": {
-      "bytes": 31516,
+      "bytes": 31509,
       "herring": [
         {
           "files": [
@@ -2154,7 +2154,7 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R5.zip",
-      "zip_sha256": "3fa079b21d4e6be294b2d341c8bdd8abff0263399822ab3a552ce1dd3933cfb3"
+      "zip_sha256": "ad102132cba954110b0fd9a2fa69d3012ab6583cc53d4a2cab9f5e83ddb0762e"
     }
   },
   "test_files": {

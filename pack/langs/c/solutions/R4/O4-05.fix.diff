@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 8438227c98dc62c5f1b6675c215c78317594c185..70423f3705b4d02ef3a0d985cbe8cde7e55ea81a 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -12,7 +12,7 @@ const Item CATALOG[CATALOG_SIZE] = {
+     {"ORB-001", "Orbit Mug", 1200, 350},
+     {"ORB-002", "Comet T-Shirt", 2500, 220},
+     {"ORB-003", "Nebula Notebook", 800, 300},
+-    {"ORB-004", "Rover Backpack", 6400, 110},
++    {"ORB-004", "Rover Backpack", 6400, 1100},
+     {"ORB-005", "Lunar Lamp", 3900, 900},
+     {"ORB-006", "Satellite Socks", 900, 100},
+ };

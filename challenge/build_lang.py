@@ -1,7 +1,8 @@
-"""Build the content pack for another language (Java, C++) next to the Python one:
+"""Build the content pack for another language (Java, C++, C) next to the Python one:
 
     python -m challenge.build_lang java            # writes ./pack/langs/java
     python -m challenge.build_lang cpp             # writes ./pack/langs/cpp
+    python -m challenge.build_lang c               # writes ./pack/langs/c
     python -m challenge.build_lang java --out DIR
 
 The Python catalogue says WHAT each bug and sabotage is (id, round, module, tier, detectors, visible hints); the language's own
@@ -93,7 +94,7 @@ class Cpp:
     def run(self, tree, translator, targets=("tests", "hidden")):
         results, raw = runtime.run_native_local(tree, self.editable, list(targets), translator, self.folder, timeout=120)
         if raw is None:
-            raise BuildError("the C++ judge produced no results in %s" % tree)
+            raise BuildError("the %s judge produced no results in %s" % (self.name, tree))
         return results, int(raw.get("lint", 0))
 
     def readme(self, round_no):
@@ -107,7 +108,31 @@ class Cpp:
         ) % (round_no, ROUNDS[round_no], ",".join(self.editable))
 
 
-LANGS = {"java": Java, "cpp": Cpp}
+class C(Cpp):
+    name = "c"
+    folder = ROOT / "langs" / "c"
+    ext = ".c"
+    kit = ("testkit/calendar.h", "testkit/support.h", "testkit/check.h", "testkit/runner.c", "testkit/judge.py")
+
+    def __init__(self):
+        self.catalogue = import_module("challenge.langs.c.catalogue")
+        self.module_files = dict(self.catalogue.MODULE_FILES)
+        self.editable = [path for m in MODULES for path in (self.module_files[m][:-2] + ".h", self.module_files[m])]
+
+    def readme(self, round_no):
+        return (
+            "# Orbit Mart (C), release R%d: %s\n\n"
+            "Fix the bugs. Only `orbitmart/*.h` and `orbitmart/*.c` count for scoring; do not edit anything else.\n\n"
+            "- Run the visible tests (they are a hint, not the score). You need gcc and Python 3:\n\n"
+            "      python3 testkit/judge.py --root . --modules %s --tests tests --out results.json\n\n"
+            "- There are no exceptions in C: a function that refuses its input calls orbit_fail(\"why\") and returns a value that\n"
+            "  means \"failed\" (see each header). Strings that functions return live in orbit_text() buffers.\n"
+            "- Hidden tests score you at the buzzer. If a file does not compile, the tests that need it cannot run.\n"
+            "- Other teams may be sabotaging your code during the round. Read the diffs before you trust them.\n"
+        ) % (round_no, ROUNDS[round_no], ",".join(self.editable))
+
+
+LANGS = {"java": Java, "cpp": Cpp, "c": C}
 
 
 def build(lang_name, out=None, verbose=True):

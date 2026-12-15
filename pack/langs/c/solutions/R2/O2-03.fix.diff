@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index cc39b54dfee17e48b60a762322d8f8563459f74e..9f200b45735e6d2ba6bd7d91b2abdec9aef32dfe 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -179,7 +179,7 @@ int place_order(const char* email, Cart cart, const char* region, const char* co
+     for (int i = 0; i < held; i++) {
+         commit(bill.lines[i].sku, bill.lines[i].quantity);
+     }
+-    add_points(email, points_for_total(bill.subtotal));
++    add_points(email, points_for_total(bill.total));
+     return order->id;
+ }
+ 

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 6e76a93758c850abbce1746c3afef97614aabbc8..dbdf984fbbe97e4b29e34ecbdd5878772524f68e 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -13,7 +13,7 @@ const Coupon COUPONS[2] = {
+     {"FIVEOFF", "fixed", 500},
+ };
+ const int MAX_COUPON_PERCENT = 50;
+-const char* const ROUNDING = "half_even";
++const char* const ROUNDING = "half_up";
+ const int CENTS_PER_POINT = 100;
+ 
+ static Order orders[MAX_ORDERS];

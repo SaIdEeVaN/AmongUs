@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 0e9a67783d16182c8b4164345eac76aaaf1db02b..dbdf984fbbe97e4b29e34ecbdd5878772524f68e 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -125,7 +125,7 @@ Invoice invoice(const char* email, Cart cart, const char* region, const char* co
+     int sub = subtotal(bill.lines, count);
+     int net = discounted_subtotal(email, sub, code);
+     int ship = quote(cart, region, net);
+-    int tax = tax_for(net + ship, region);
++    int tax = tax_for(net, region);  /* tax applies to goods only, not shipping */
+     bill.subtotal = sub;
+     bill.discounted = net;
+     bill.shipping = ship;

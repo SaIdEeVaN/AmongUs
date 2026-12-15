@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 93e12f8964d04107deaffb1809731d929f69f729..7c8cae57b06d5b0672224c2529139ed089f5b74e 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -62,7 +62,6 @@ int reserved(const char* sku) {
+ }
+ 
+ int available(const char* sku) {
+-    /* NOTE: known issue, this ignores reservations made after midnight */
+     return stock_on_hand[slot(sku)] - stock_reserved[slot(sku)];
+ }
+ 

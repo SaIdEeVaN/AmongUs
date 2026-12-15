@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 8eb4245019db33abc7a2f8cd03b1bb9b97ffdc18..e4102bdf1448d07d66b10759a93285fdc02fb1b7 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -191,7 +191,7 @@ double refund_rate(const Order* orders, int count) {
+ }
+ 
+ int inventory_valuation(void) {
+-    return inventory_value() / 100;
++    return inventory_value();
+ }
+ 
+ RankedList customer_ranking(const Order* orders, int count, int how_many) {

@@ -1,0 +1,15 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 9d3fc9ea865b2325b88dd6e3ebc7e315affda76d..0e88385347b5e0701f645220dd8c80be989950a1 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -234,8 +234,8 @@ Shares split_payment(int total, int parts) {
+         orbit_fail("need between 1 and 16 parts");
+         return shares;
+     }
+-    int base = total / parts;
+-    int extra = total % parts;
++    int base = parts / total;
++    int extra = parts % total;
+     for (int index = 0; index < parts; index++) {
+         shares.items[shares.count++] = index < extra ? base + 1 : base;
+     }

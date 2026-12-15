@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 68df7de9b6455f2d520cb0cf124a6042f1b9c081..4fa9dbf9cc25f2bec59ac6cf67920d876f8e821f 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -35,7 +35,7 @@ int base_cost(int weight_g) {
+         return 0;
+     }
+     for (int i = 0; i < 4; i++) {
+-        if (weight_g < WEIGHT_BANDS[i].max_grams) {
++        if (weight_g <= WEIGHT_BANDS[i].max_grams) {
+             return WEIGHT_BANDS[i].cents;
+         }
+     }

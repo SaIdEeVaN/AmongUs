@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index b36e5f862a88a785b188d35cbd42beb1b7f73acb..fdc36ae522788ab21c7c40a67737a416fd623292 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -11,7 +11,7 @@ const Region REGIONS[3] = {
+     {"EU", 15, 6, 4, 5},
+     {"IN", 12, 5, 6, 6},
+ };
+-const int FREE_SHIPPING_THRESHOLD = 7500;
++const int FREE_SHIPPING_THRESHOLD = 8500;
+ const int SAME_DAY_CUTOFF_HOUR = 14;
+ 
+ static const Region* region_of(const char* code) {

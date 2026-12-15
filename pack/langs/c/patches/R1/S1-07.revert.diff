@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 18205225debf621251be7f49298f50aaa43b8f41..88847eab4fa3448a1a71bcb57a6cc7cbe08083a1 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -107,6 +107,7 @@ bool reserve(const char* sku, int quantity) {
+         return false;
+     }
+     stock_reserved[slot(sku)] += quantity;
++    invalidate(sku);
+     return true;
+ }
+ 

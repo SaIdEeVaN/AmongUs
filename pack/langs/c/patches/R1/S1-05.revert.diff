@@ -1,0 +1,12 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 0d699e780b93384a9dfda13e916494ac9c83b9ce..33dd818708353a112a6270861166792aabd398d4 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -265,6 +265,6 @@ int prorate(int amount, int days_used, int days_total) {
+         orbit_fail("bad period");
+         return -1;
+     }
+-    int remaining = days_used - days_total;
++    int remaining = days_total - days_used;
+     return round_half_up((long long)amount * remaining, days_total);
+ }

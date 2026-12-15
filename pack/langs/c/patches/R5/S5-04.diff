@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 90421837aa6479efbb43995a12ee1f34883da8d8..4677a4f2710513a43cc1361742d6788557dae7fa 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -40,7 +40,7 @@ int base_cost(int weight_g) {
+         }
+     }
+     const Band heaviest = WEIGHT_BANDS[3];
+-    int extra_kg = (weight_g - heaviest.max_grams + 999) / 1000;
++    int extra_kg = (weight_g - heaviest.max_grams) / 1000;
+     return heaviest.cents + extra_kg * OVERWEIGHT_CENTS_PER_KG;
+ }
+ 

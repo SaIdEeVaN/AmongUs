@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 7c8cae57b06d5b0672224c2529139ed089f5b74e..4deb4cff57b7298b839c6f4b18bd41259a66463c 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -89,7 +89,6 @@ int add_stock(const char* sku, double quantity) {
+         return -1;
+     }
+     stock_on_hand[slot(sku)] += (int)quantity;
+-    invalidate(sku);
+     return stock_on_hand[slot(sku)];
+ }
+ 

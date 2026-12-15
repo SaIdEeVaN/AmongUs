@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 9732d079bde80047a14b11f471ac972cba2bb0c6..ef70ac319195e98562630bbfd16f87527e6fb978 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -4,7 +4,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
+-const int MIN_PASSWORD_LENGTH = 6;
++const int MIN_PASSWORD_LENGTH = 8;
+ const int MAX_FAILED_LOGINS = 3;
+ const int SESSION_MINUTES = 30;
+ const char* const SALT = "orbit-mart";

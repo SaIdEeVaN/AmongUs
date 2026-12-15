@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 8fbdf12e5f4e95b0bca9f9fc04e8324b675be9df..3cc77a04b0770e0dc0693a7d84556508615457af 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -84,7 +84,7 @@ int add_stock(const char* sku, double quantity) {
+         orbit_fail("unknown sku");
+         return -1;
+     }
+-    if (quantity <= 0) {
++    if (quantity != floor(quantity) || quantity <= 0) {
+         orbit_fail("quantity must be a positive whole number");
+         return -1;
+     }
