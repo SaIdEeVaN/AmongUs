@@ -7,14 +7,14 @@ import json
 
 class Hub:
     def __init__(self):
-        self.clients = {}
+        self.clients = set()
 
-    async def connect(self, websocket, info):
+    async def connect(self, websocket):
         await websocket.accept()
-        self.clients[websocket] = info
+        self.clients.add(websocket)
 
     def remove(self, websocket):
-        self.clients.pop(websocket, None)
+        self.clients.discard(websocket)
 
     async def broadcast(self, message):
         text = json.dumps(message)

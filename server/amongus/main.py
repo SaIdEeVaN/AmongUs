@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
 
 from . import config, sandbox
 from .api import build_router, install_error_handlers, spa_response
@@ -153,11 +154,11 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     app.state.secrets = secrets
 
     @app.websocket("/ws")
-    async def websocket_endpoint(websocket: WebSocket, token: str = ""):
-        found = game.session(token) if token else None
-        await hub.connect(websocket, {"kind": found["kind"] if found else "public", "subject": found["subject"] if found else None})
-        await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
+    async def websocket_endpoint(websocket: WebSocket):
+        # Public clock and version only. Personal state stays behind authenticated HTTP.
+        await hub.connect(websocket)
         try:
+            await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
             while True:
                 message = await websocket.receive_text()
                 if message == "ping":
@@ -186,7 +187,19 @@ class GuardMiddleware:
         self.guard = guard
 
     async def __call__(self, scope, receive, send):
-        return await self.guard(scope, receive, send)
+        if scope["type"] != "http":
+            return await self.guard(scope, receive, send)
+
+        async def send_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                if scope["path"].startswith("/api/"):
+                    headers.setdefault("Cache-Control", "no-store")  # keep explicit kit and asset caching
+            await send(message)
+
+        return await self.guard(scope, receive, send_headers)
 
 
 def app_from_env():

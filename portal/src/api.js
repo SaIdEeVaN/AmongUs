@@ -27,7 +27,7 @@ export function useSession(kind = 'team') {
   return useSyncExternalStore((fn) => { sessionSubs.add(fn); return () => sessionSubs.delete(fn) }, () => snapshot(kind), () => null)
 }
 
-export async function api(path, { method = 'GET', body, kind = 'team' } = {}) {
+export async function api(path, { method = 'GET', body, kind = 'team', fileType } = {}) {
   if (getPreview() && kind === 'team') return previewResponse(path, method, body)  // the screen tour never reaches the server
   const who = KEYS[kind] ? session.get(kind) : null
   const response = await fetch(path, {
@@ -35,6 +35,10 @@ export async function api(path, { method = 'GET', body, kind = 'team' } = {}) {
     headers: { ...(who?.token ? { Authorization: 'Bearer ' + who.token } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
+  if (response.ok && fileType) {
+    if (response.headers.get('content-type')?.split(';')[0] !== fileType) throw new Error('Unexpected file type. Try again.')
+    return response.blob()
+  }
   const isJson = (response.headers.get('content-type') || '').includes('json')
   const data = isJson ? await response.json() : await response.text()
   if (!response.ok) {
@@ -47,16 +51,9 @@ export async function api(path, { method = 'GET', body, kind = 'team' } = {}) {
   return data
 }
 
-/** Download links need the token in the query string because a browser link cannot send headers. */
-export function authedUrl(path, kind = 'staff') {
-  const who = session.get(kind)
-  return path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(who?.token || '')
-}
-
 // --- one shared WebSocket: the server only nudges ("version N is ready"); clients refetch.
 const listeners = new Set()
 let socket = null
-let socketToken = ''
 let retry = null
 
 // The game server serves this UI itself, so the socket normally lives on the page's own host. When the UI is
@@ -69,7 +66,7 @@ function connect() {
   if (socket && socket.readyState <= 1) return
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const base = WS_ORIGIN || `${proto}//${window.location.host}`
-  try { socket = new WebSocket(`${base}/ws?token=${encodeURIComponent(socketToken)}`) } catch { return }
+  try { socket = new WebSocket(`${base}/ws`) } catch { return }
   socket.onmessage = (event) => { try { const message = JSON.parse(event.data); listeners.forEach((fn) => fn(message)) } catch { /* ignore */ } }
   socket.onclose = () => { clearTimeout(retry); retry = setTimeout(connect, 1500) }
 }
@@ -78,8 +75,7 @@ const SAFETY_POLL_MS = 15000
 /** True while the live-update socket is open, so screens can skip their fallback poll. */
 function liveOpen() { return !!socket && socket.readyState === 1 }
 
-function onLive(token, fn) {
-  socketToken = token || ''
+function onLive(fn) {
   listeners.add(fn)
   connect()
   return () => listeners.delete(fn)
@@ -100,8 +96,7 @@ export function useLive(path, { kind = 'team', interval = 4000, enabled = true }
     if (!enabled) return undefined
     load()
     if (tour) { const id = setInterval(load, 1000); return () => clearInterval(id) }  // the tour redraws its canned data each second, so clocks tick
-    const token = session.get(kind)?.token || ''
-    const off = onLive(token, (message) => {
+    const off = onLive((message) => {
       if (message.t === 'v') { clearTimeout(timer.current); timer.current = setTimeout(load, 120 + Math.random() * 500) }  // jitter: every portal gets the same nudge at once
     })
     // The socket's nudges carry every change, so while it is open the poll only runs as a slow safety net (every 15 s).

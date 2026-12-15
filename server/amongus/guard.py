@@ -94,10 +94,6 @@ class Guard:
         for name, value in scope.get("headers") or ():
             if name == b"authorization" and value[:7].lower() == b"bearer ":
                 return value[7:71]
-        query = scope.get("query_string") or b""
-        for part in query.split(b"&"):
-            if part.startswith(b"token="):
-                return part[6:70]
         return None
 
     async def _refuse(self, send, wait, message):

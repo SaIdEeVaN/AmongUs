@@ -12,6 +12,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const browser = await chromium.launch()
 const watch = (page, label) => {
+  const checkUrl = (url) => {
+    if (new URL(url).searchParams.has('token')) fail(`[${label}] credential in URL`)
+  }
+  page.on('request', (r) => checkUrl(r.url()))
+  page.on('websocket', (ws) => checkUrl(ws.url()))
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) fail(`[${label}] console.${m.type()}: ${m.text().slice(0, 160)}`) })
   page.on('pageerror', (e) => fail(`[${label}] pageerror: ${e.message.slice(0, 160)}`))
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url()) && !/\/api\/login$/.test(r.url())) fail(`[${label}] HTTP ${r.status()} ${r.url().replace(base, '')}`) })
@@ -53,6 +58,27 @@ try {
   for (const [route, needle] of [['/mission', 'Round'], ['/role', 'Role'], ['/clues', 'Clue'], ['/voting', 'Voting'], ['/leaderboard', 'Leaderboard'], ['/result', 'Screen 11']]) {
     await page.goto(base + route); await sleep(1300); await expectText(page, route, needle)
   }
+  await ctx.close()
+
+  // Private downloads must still work without handing a bearer token to the address bar.
+  ctx = await browser.newContext()
+  page = await ctx.newPage(); watch(page, 'admin')
+  await page.goto(base + '/admin')
+  await page.fill('input[type=text]', 'admin')
+  await page.fill('input[type=password]', process.env.AMONGUS_STAFF_PASSWORD || 'demo')
+  await page.click('button[type=submit]')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'totals.csv' }).click()
+  const file = await download
+  if (file.suggestedFilename() === 'totals.csv' && !(await file.failure())) ok('admin CSV downloaded')
+  else fail('admin CSV download failed')
+  const popup = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Print team cards and ballots' }).click()
+  const cards = await popup
+  await cards.getByRole('heading', { name: 'Team cards' }).waitFor()
+  if (cards.url().startsWith('blob:') && await cards.locator('.card').count()) ok('printable team cards opened')
+  else fail('printable cards missing')
+  await cards.close()
   await ctx.close()
 
   // 3. the screen tour: twelve screens of sample data

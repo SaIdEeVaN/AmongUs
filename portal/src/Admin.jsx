@@ -1,8 +1,39 @@
 import { useEffect, useState } from 'react'
-import { api, authedUrl, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
+import { api, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Mono, inputClass, useToast } from './ui.jsx'
 import { StaffGate } from './Staff.jsx'
 import { Crew } from './crew.jsx'
+
+/** Fetch private files with the staff header so credentials stay out of links and browser history. */
+function StaffFile({ csv, className, children }) {
+  const [error, setError] = useState('')
+  async function openFile() {
+    setError('')
+    const tab = csv ? null : window.open('about:blank', '_blank')
+    if (!csv && !tab) return setError('Allow pop-ups to print team cards.')
+    if (tab) tab.opener = null
+    try {
+      const path = csv ? `/api/admin/export/${csv}.csv` : '/api/admin/cards'
+      const file = await api(path, { kind: 'staff', fileType: csv ? 'text/csv' : 'text/html' })
+      const url = URL.createObjectURL(file)
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+      if (tab) tab.location.replace(url)
+      else {
+        const link = document.createElement('a')
+        link.href = url
+        link.download = csv + '.csv'
+        link.click()
+      }
+    } catch (e) {
+      tab?.close()
+      setError(e.message)
+    }
+  }
+  return <>
+    <button type="button" className={className} onClick={openFile}>{children}</button>
+    {error && <span role="alert" className="text-sm text-red-400">{error}</span>}
+  </>
+}
 
 export default function Admin() {
   return <StaffGate title="Admin and MC console" subtitle="Admin runs the event, the MC drives the stage, judges rule on disputes." roles={['admin', 'mc', 'judge']}>{(who, out) => <Console who={who} out={out} />}</StaffGate>
@@ -84,7 +115,7 @@ function Registration({ data, act }) {
       <p className="m-0 text-sm text-muted">{r.demo ? "This is a public showcase: registration stays open unless you close it, and a visitor's team may join while an event is running." : 'Teams register at /register only while this is open. Close it before the event. Contact details never leave the admin console.'}</p>
       <div className="flex flex-wrap gap-2">
         <Btn tone={r.open ? 'outlineDanger' : 'mint'} onClick={() => act('/api/admin/registration', r.open ? 'Registration closed' : 'Registration opened', { open: !r.open })}>{r.open ? 'Close registration' : 'Open registration'}</Btn>
-        <a className="btn btn-ghost inline-flex items-center no-underline" href={authedUrl('/api/admin/export/registrations.csv')}>Download contacts (CSV)</a>
+        <StaffFile csv="registrations" className="btn btn-ghost">Download contacts (CSV)</StaffFile>
       </div>
       <div className="grid items-end gap-2 sm:grid-cols-[1fr_auto_auto]">
         <Field label={`Scheduled start, for the lobby countdown${start ? `: ${start}` : ''}`}><input className={inputClass} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
@@ -146,8 +177,8 @@ function Setup({ data, act, reload }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <input className={`${inputClass} w-48`} placeholder="Filter teams…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter teams" />
-          <a className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold text-cyan" href={authedUrl('/api/admin/cards')} target="_blank" rel="noreferrer">Print team cards and ballots</a>
-          {['totals', 'scores', 'votes', 'audit', 'roles'].map((k) => <a key={k} className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted hover:text-ink" href={authedUrl(`/api/admin/export/${k}.csv`)}>{k}.csv</a>)}
+          <StaffFile className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold text-cyan">Print team cards and ballots</StaffFile>
+          {['totals', 'scores', 'votes', 'audit', 'roles'].map((k) => <StaffFile key={k} csv={k} className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted hover:text-ink">{k}.csv</StaffFile>)}
         </div>
         <div className="max-h-96 overflow-auto"><table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th><th className="p-2"></th></tr></thead>

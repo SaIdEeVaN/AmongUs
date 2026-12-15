@@ -19,7 +19,7 @@ def build_router(game):
     # ------------------------------------------------------------------------------------ auth
     def session_of(request: Request):
         header = request.headers.get("authorization", "")
-        token = header[7:] if header.lower().startswith("bearer ") else request.query_params.get("token")
+        token = header[7:] if header.lower().startswith("bearer ") else None
         found = game.session(token)
         if not found:
             raise GameError("Sign in first.", 401)
