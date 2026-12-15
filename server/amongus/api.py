@@ -226,12 +226,18 @@ def build_router(game):
         return game.ws_view(s["subject"])
 
     @router.post("/workspace/open")
-    def workspace_open(s=Depends(team_session)):
-        return game.ws_open(s["subject"])
+    def workspace_open(body: dict = Body(default={}), s=Depends(team_session)):
+        language = body.get("language") if isinstance(body, dict) else None
+        return game.ws_open(s["subject"], str(language) if language else None)
+
+    @router.post("/workspace/run")
+    async def workspace_run(s=Depends(team_session)):
+        # Run code waits seconds for a compiler: it runs on its own threads, never on the pool that serves every screen's state
+        return await game.ws_run_async(s["subject"])
 
     @router.get("/workspace/kit")
-    def workspace_kit(request: Request, s=Depends(team_session)):
-        kit = game.ws_kit()
+    def workspace_kit(request: Request, language: str = "", s=Depends(team_session)):
+        kit = game.ws_kit(language or None)
         tag = '"%s"' % kit["etag"]
         headers = {"ETag": tag, "Cache-Control": "private, max-age=600"}
         if request.headers.get("if-none-match") == tag:

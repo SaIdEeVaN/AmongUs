@@ -53,6 +53,7 @@ class SabotageFacts:
     window: int = 0
     fixers: list = field(default_factory=list)  # Crewmate team ids in order of their first passing scored run
     points_scale: float = 1.0  # Cascade pays 1.5x
+    immune: tuple = ()  # Crewmates it could not reach (a wildcard written in Python, a team coding in Java): neither victims nor fixers
 
 
 @dataclass
@@ -125,7 +126,7 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
                 add(team.id, "misdirection", config.MISDIRECTION_POINTS)
 
     for sabotage in sabotages:
-        crew = zone_crew.get(sabotage.zone, [])
+        crew = [team for team in zone_crew.get(sabotage.zone, []) if team.id not in sabotage.immune]
         saboteur = teams.get(sabotage.team)
         if saboteur is not None and not saboteur.ghost:
             share = max(config.MIN_SURVIVAL_SHARE, survival_share(sabotage, crew))

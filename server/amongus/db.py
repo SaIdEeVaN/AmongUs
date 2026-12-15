@@ -67,7 +67,8 @@ CREATE TABLE IF NOT EXISTS ejections (
 CREATE TABLE IF NOT EXISTS submissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, round_no INTEGER NOT NULL, kind TEXT NOT NULL,
   received_at REAL NOT NULL, rt REAL, path TEXT, sha256 TEXT, size INTEGER, status TEXT NOT NULL,   -- queued | running | scored | error | late
-  late INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, result TEXT, scored_at REAL, runner TEXT, duration REAL, error TEXT
+  late INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, result TEXT, scored_at REAL, runner TEXT, duration REAL, error TEXT,
+  language TEXT NOT NULL DEFAULT 'python'
 );
 CREATE INDEX IF NOT EXISTS idx_sub_team ON submissions (team_id, round_no, status);
 CREATE TABLE IF NOT EXISTS scores (
@@ -121,7 +122,7 @@ CREATE TABLE IF NOT EXISTS registrations (
 -- patch that lands and every revert, so two writers (the team and a sabotage patch) can never overwrite each other silently.
 CREATE TABLE IF NOT EXISTS workspaces (
   team_id TEXT NOT NULL, round_no INTEGER NOT NULL, opened_at REAL NOT NULL, saves INTEGER NOT NULL DEFAULT 0,
-  last_saved_at REAL, last_submit_at REAL, PRIMARY KEY (team_id, round_no)
+  last_saved_at REAL, last_submit_at REAL, language TEXT NOT NULL DEFAULT 'python', last_run_at REAL, PRIMARY KEY (team_id, round_no)
 );
 CREATE TABLE IF NOT EXISTS workspace_files (
   team_id TEXT NOT NULL, round_no INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL,
@@ -129,6 +130,13 @@ CREATE TABLE IF NOT EXISTS workspace_files (
   PRIMARY KEY (team_id, round_no, path)
 );
 """
+
+
+ADDED_COLUMNS = (
+    ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
+    ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),
+    ("workspaces", "last_run_at", "REAL"),
+)
 
 
 def dumps(value):
@@ -161,6 +169,11 @@ class Database:
         with self.lock:
             self.conn.executescript(SCHEMA)
             self.conn.execute("INSERT OR IGNORE INTO event (id) VALUES (1)")
+            # columns added after the first events: a database (or snapshot) from an older build gains them with their defaults
+            for table, column, definition in ADDED_COLUMNS:
+                have = {row[1] for row in self.conn.execute("PRAGMA table_info(%s)" % table)}
+                if column not in have:
+                    self.conn.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, definition))
 
     def execute(self, sql, params=()):
         with self.lock:

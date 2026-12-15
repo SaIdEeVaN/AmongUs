@@ -14,12 +14,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from . import config
+from . import config, langs
 
 PYTEST_INI = "[pytest]\npythonpath = .\naddopts = -p no:cacheprovider --import-mode=importlib -q\n"
 MAX_ZIP_BYTES = 2 * 1024 * 1024
@@ -60,12 +61,17 @@ def read_member(archive, name):
 
 
 def build_tree(pack, round_no, submission_zip, destination):
-    """Assemble the tree the hidden tests run against. Returns the list of files taken from the team."""
+    """Assemble the tree the hidden tests run against. Returns the list of files taken from the team.
+
+    `pack` is the pack of the submission's language: Python gets its __init__.py and pytest.ini, a compiled language its test kit."""
     destination = Path(destination)
     release = zipfile.ZipFile(io.BytesIO(pack.release_zip(round_no)))
     team = inspect_zip(submission_zip) if submission_zip else None
     (destination / "orbitmart").mkdir(parents=True, exist_ok=True)
-    shutil.copy(pack.clean_dir / "orbitmart" / "__init__.py", destination / "orbitmart" / "__init__.py")
+    if pack.language == "python":
+        shutil.copy(pack.clean_dir / "orbitmart" / "__init__.py", destination / "orbitmart" / "__init__.py")
+    else:
+        shutil.copytree(pack.kit_dir, destination, dirs_exist_ok=True)
     taken = []
     for name in pack.editable:
         data = read_member(team, name) if team else None
@@ -76,8 +82,22 @@ def build_tree(pack, round_no, submission_zip, destination):
         (destination / name).write_bytes(data)
     shutil.copytree(pack.visible_dir(round_no), destination, dirs_exist_ok=True)
     shutil.copytree(pack.hidden_dir, destination / "hidden", dirs_exist_ok=True)
-    (destination / "pytest.ini").write_text(PYTEST_INI, encoding="utf-8")
+    if pack.language == "python":
+        (destination / "pytest.ini").write_text(PYTEST_INI, encoding="utf-8")
     return taken
+
+
+def build_visible_tree(pack, round_no, files, destination):
+    """The tree for Run code: the team's saved files, the round's visible tests and the kit. No hidden test is ever here."""
+    destination = Path(destination)
+    release = zipfile.ZipFile(io.BytesIO(pack.release_zip(round_no)))
+    (destination / "orbitmart").mkdir(parents=True, exist_ok=True)
+    if pack.language != "python":
+        shutil.copytree(pack.kit_dir, destination, dirs_exist_ok=True)
+    for name in pack.editable:
+        data = files.get(name)
+        (destination / name).write_bytes(data if data is not None else release.read(name))
+    shutil.copytree(pack.visible_dir(round_no), destination, dirs_exist_ok=True)
 
 
 SUSPECT_MODULES = {
@@ -120,6 +140,47 @@ def scan_submission(release_zip, team_zip, editable):
             added = _signals(mine.decode("utf-8")) - (_signals(base.decode("utf-8")) if base else set())
         except (SyntaxError, UnicodeDecodeError, ValueError):
             continue  # code that does not even parse cannot run
+        flags += ["%s: %s" % (name, item) for item in sorted(added)]
+    return flags
+
+
+JAVA_SUSPECT = {
+    "java.io": "uses java.io", "java.nio": "uses java.nio", "java.net": "uses java.net", "java.lang.reflect": "uses reflection",
+    "java.lang.invoke": "uses method handles", "Runtime": "uses Runtime", "ProcessBuilder": "starts a process", "System.exit": "calls System.exit",
+    "Thread": "uses threads", "Executor": "uses threads", "ClassLoader": "uses a class loader", "setAccessible": "uses setAccessible",
+    "getDeclared": "uses reflection", "Unsafe": "uses Unsafe", "native": "declares a native method", "System.set": "replaces System streams",
+    "System.getenv": "reads the environment", "System.getProperty": "reads system properties", "testkit": "touches the test kit",
+    "Class.forName": "loads classes by name", "StackWalker": "walks the stack", "getStackTrace": "reads the stack", "Judge": "touches the judge",
+}
+
+
+def _java_signals(source):
+    import re
+    without_comments = re.sub(r"/\*.*?\*/|//[^\n]*", " ", source, flags=re.S)
+    without_strings = re.sub(r'"(?:\\.|[^"\\])*"', '""', without_comments)
+    found = set()
+    for token, label in JAVA_SUSPECT.items():
+        if re.search(r"(?<![\w.])" + re.escape(token) + r"(?![\w])", without_strings):
+            found.add(label)
+    package = re.search(r"^\s*package\s+([\w.]+)\s*;", without_strings, flags=re.M)
+    if package and package.group(1) != "orbitmart":
+        found.add("declares package " + package.group(1))
+    return found
+
+
+def scan_java_submission(release_zip, team_zip, editable):
+    """scan_submission for Java: APIs Orbit Mart never needs, that a team ADDED. A hit goes to the judges; it does not stop a run."""
+    release = inspect_zip(release_zip)
+    team = inspect_zip(team_zip)
+    flags = []
+    for name in editable:
+        mine, base = read_member(team, name), read_member(release, name)
+        if mine is None:
+            continue
+        try:
+            added = _java_signals(mine.decode("utf-8")) - (_java_signals(base.decode("utf-8")) if base else set())
+        except UnicodeDecodeError:
+            continue
         flags += ["%s: %s" % (name, item) for item in sorted(added)]
     return flags
 
@@ -183,6 +244,12 @@ class LocalRunner:
             pass  # whatever finished is in the junit file; the rest counts as failed
         return parse_junit(junit)
 
+    def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
+        """A compiled language's judge on this machine. Returns ({canonical id: passed}, raw judge output)."""
+        timeout = timeout or config.SANDBOX_TIMEOUT
+        kit = langs.compiled_kit(pack.kit_dir)
+        return langs.run_java_local(tree, pack.editable, targets, pack.translator, kit, only=only, repeat=repeat, timeout=timeout)
+
     def lint(self, tree):
         try:
             done = subprocess.run([sys.executable, "-m", "pyflakes", "orbitmart"], cwd=tree, env=_clean_env(),
@@ -202,11 +269,11 @@ class DockerRunner:
     def __init__(self, image=None):
         self.image = image or config.env("SANDBOX_IMAGE", "amongus-sandbox:latest")
 
-    def _docker(self, tree, inner, timeout):
+    def _docker(self, tree, inner, timeout, memory_mb=None, cpus=1):
         name = "amongus-" + uuid.uuid4().hex[:12]
         command = [
             "docker", "run", "--rm", "--name", name, "--network", "none",
-            "--memory", "%dm" % config.SANDBOX_MEMORY_MB, "--cpus", "1", "--pids-limit", "128",
+            "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB), "--cpus", str(cpus), "--pids-limit", "128",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--read-only", "--tmpfs", "/tmp:rw,size=64m",
             "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONHASHSEED=0",
@@ -226,6 +293,18 @@ class DockerRunner:
                  "-o", "timeout=%d" % max(2, timeout // 2), *targets]
         self._docker(str(tree), inner, timeout)
         return parse_junit(Path(tree) / ".junit.xml")
+
+    def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
+        """The judge inside the container: the image holds a JDK and the compiled test kit in /opt/amongus/javakit."""
+        timeout = timeout or config.SANDBOX_TIMEOUT
+        native_only = [n for n in (pack.translator.native(t) for t in only or []) if n] or None
+        inner = ["java", *langs.JAVA_OPTIONS, "-cp", "/opt/amongus/javakit",
+                 *langs.judge_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000)]
+        out = Path(tree) / ".results.json"
+        if out.exists():
+            out.unlink()
+        self._docker(str(tree), inner, timeout + 15, memory_mb=config.SANDBOX_MEMORY_MB_COMPILED, cpus=config.SANDBOX_CPUS_COMPILED)
+        return langs.read_results(out, pack.translator, repeat)
 
     def lint(self, tree):
         done = self._docker(str(tree), ["python", "-m", "pyflakes", "orbitmart"], 30)
@@ -275,10 +354,34 @@ def median_results(runs, known):
 
 
 def make_scorer(pack, runner, runs=None):
-    """Returns scorer(round_no, zip_bytes, only=None) -> result dict."""
+    """Returns scorer(round_no, zip_bytes, only=None, language="python") -> result dict. Test ids in the result are canonical
+    (Python) ids whatever the language, so scoring rules never need to know it."""
     runs = runs or int(config.env("RUNS", config.RUNS_PER_SUBMISSION))
 
-    def scorer(round_no, zip_bytes, only=None):
+    def compiled(lang_pack, round_no, zip_bytes, only):
+        info = lang_pack.round(round_no)
+        hidden = info["hidden_suite"]
+        with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
+            tree = Path(temp)
+            build_tree(lang_pack, round_no, zip_bytes, tree)
+            repeat = 1 if only is not None else runs
+            median, raw = runner.run_compiled(lang_pack, tree, ["tests", "hidden"], only=only, repeat=repeat)
+        known = list(only) if only is not None else list(hidden) + list(info["visible_ids"])
+        outcome = {test: bool(median.get(test, False)) for test in known}
+        lint = int(raw.get("lint", 0)) if raw and only is None else None
+        flags = scan_java_submission(lang_pack.release_zip(round_no), zip_bytes, lang_pack.editable) if zip_bytes else []
+        visible = [test for test in known if test.startswith("tests/")]
+        return {
+            "passed": sorted(t for t, ok in outcome.items() if ok), "failed": sorted(t for t, ok in outcome.items() if not ok),
+            "runs": repeat, "runner": runner.name, "language": lang_pack.language,
+            "visible_green": bool(visible) and all(outcome[t] for t in visible),
+            "lint": lint, "lint_clean": lint == 0, "flags": flags,
+            "compile": (raw or {}).get("compile", [])[:12], "judge_seconds": (raw or {}).get("seconds"),
+        }
+
+    def scorer(round_no, zip_bytes, only=None, language=None):
+        if language and language != pack.language:
+            return compiled(pack.lang(language), round_no, zip_bytes, only)
         info = pack.round(round_no)
         hidden = info["hidden_suite"]
         with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
@@ -309,6 +412,34 @@ def make_scorer(pack, runner, runs=None):
         }
 
     return scorer
+
+
+def make_visible_runner(pack, runner):
+    """Returns run(language, round_no, files) -> the same shape the in-browser runner gives ({exit, rows, seconds, summary}), for a
+    language a browser cannot run by itself. Only the round's visible tests are in the tree; rows carry canonical ids."""
+
+    def run(language, round_no, files):
+        lang_pack = pack.lang(language)
+        started = time.time()
+        with tempfile.TemporaryDirectory(prefix="amongus-run-") as temp:
+            tree = Path(temp)
+            build_visible_tree(lang_pack, round_no, files, tree)
+            _results, raw = runner.run_compiled(lang_pack, tree, ["tests"], repeat=1, timeout=config.RUN_CODE_TIMEOUT)
+        if raw is None:
+            return {"exit": 3, "rows": [], "seconds": round(time.time() - started, 2), "summary": "The tests did not finish in time.",
+                    "timedOut": True}
+        rows = []
+        for row in raw.get("rows", []):
+            canon = lang_pack.translator.canonical(row["id"])
+            if canon:
+                rows.append({**row, "id": canon})
+        passed = sum(1 for row in rows if row.get("outcome") == "passed")
+        failed = len(rows) - passed
+        summary = "%d passed, %d failed in %.1f s" % (passed, failed, time.time() - started)
+        return {"exit": 0 if failed == 0 else 1, "rows": rows, "seconds": round(time.time() - started, 2), "summary": summary,
+                "compile": raw.get("compile", [])[:12]}
+
+    return run
 
 
 def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
@@ -362,7 +493,7 @@ def make_lite_scorer(pack):
     """
     import json
 
-    def scorer(round_no, zip_bytes, only=None):
+    def scorer(round_no, zip_bytes, only=None, language=None):
         archive = inspect_zip(zip_bytes)
         raw = read_member(archive, "result.json")
         verdict = json.loads(raw) if raw else {}

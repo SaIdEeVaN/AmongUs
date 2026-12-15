@@ -27,7 +27,7 @@ class Clock:
 
 def fake_scorer(pack):
     """The submission zip carries result.json: {"passed": [hidden ids], "visible": bool, "lint": bool}."""
-    def scorer(round_no, zip_bytes, only=None):
+    def scorer(round_no, zip_bytes, only=None, language=None):
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
             verdict = json.loads(archive.read("result.json")) if "result.json" in archive.namelist() else {}
         info = pack.round(round_no)

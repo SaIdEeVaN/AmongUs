@@ -4,6 +4,8 @@ a real event points AMONGUS_PACK at its own private pack.
 import json
 from pathlib import Path
 
+from . import langs
+
 
 class PackError(Exception):
     pass
@@ -19,7 +21,42 @@ class Pack:
         self.editable = list(self.manifest["editable_files"])
         self.module_map = dict(self.manifest.get("module_map", {}))
         self.allowlist = dict(self.manifest.get("allowlist", {}))
+        self.language = self.manifest.get("language", langs.DEFAULT)
+        self.translator = langs.Translator(self.manifest["test_files"]) if self.manifest.get("test_files") else None
         self._zips = {}
+        self._langs = {self.language: self}
+
+    # ------------------------------------------------------------------ languages
+    def languages(self):
+        """The languages this pack can be played in: the root pack's own, then every complete pack under langs/ that the server
+        knows how to run, in a fixed order."""
+        found = [self.language]
+        folder = self.path / "langs"
+        for name in langs.LANGUAGES:
+            if name not in found and (folder / name / "manifest.json").exists():
+                found.append(name)
+        return found
+
+    def lang(self, name=None):
+        """The pack for one language (the root pack for its own language). Raises PackError for a language it does not have."""
+        name = name or self.language
+        if name not in self._langs:
+            if name not in self.languages():
+                raise PackError("this pack has no %s version" % langs.label(name))
+            sub = Pack(self.path / "langs" / name)
+            if sub.rounds() != self.rounds():
+                raise PackError("the %s pack has rounds %s, the main pack %s" % (name, sub.rounds(), self.rounds()))
+            self._langs[name] = sub
+        return self._langs[name]
+
+    @property
+    def kit_dir(self):
+        return self.path / "kit"
+
+    def module_path(self, module):
+        """orbitmart/<module>.py, or the language's own file for that module."""
+        mapping = self.manifest.get("modules")
+        return mapping[module] if mapping else "orbitmart/%s.py" % module
 
     def rounds(self):
         return sorted(int(key) for key in self.manifest["rounds"])

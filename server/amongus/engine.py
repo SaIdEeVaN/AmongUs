@@ -580,7 +580,8 @@ class GameCore:
             sabotages.append(scoring.SabotageFacts(
                 id=str(event["id"]), team=event["team_id"], zone=event["zone"], kind=event["kind"], tier=event["tier"] or "minor",
                 detect=tuple(loads(event["detect"], [])), module=event["module"] or "", window=event["window"] or 0,
-                fixers=self._fixers(event, round_no), points_scale=event["points_scale"] or 1.0))
+                fixers=self._fixers(event, round_no), points_scale=event["points_scale"] or 1.0,
+                immune=tuple(r["team_id"] for r in self.db.query("SELECT team_id FROM deliveries WHERE event_id = ? AND status = 'skipped'", (event["id"],)))))
             if event["kind"] == "reactor":
                 limit = event["release_rt"] + config.REACTOR_COUNTDOWN
                 passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit))]
@@ -623,7 +624,9 @@ class GameCore:
         self.db.execute("UPDATE submissions SET status = 'running' WHERE id = ?", (submission_id,))
         started = time.time()
         try:
-            result = self.scorer(row["round_no"], Path(row["path"]).read_bytes())
+            language = row.get("language") or self.pack.language
+            data = Path(row["path"]).read_bytes()
+            result = self.scorer(row["round_no"], data, language=language) if language != self.pack.language else self.scorer(row["round_no"], data)
             outcome = ("scored", dumps(result), None)
         except Exception as error:  # a scoring crash must never take the server down
             outcome = ("error", None, "%s: %s" % (type(error).__name__, error))

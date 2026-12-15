@@ -12,15 +12,23 @@ A team is a "browser team" for a round once it opens its workspace. From then on
 hands a ship client nothing, so a patch can never land twice. Opening the workspace after some patches were delivered to a laptop
 re-delivers them to the fresh copy: switching client is not a way out of a sabotage.
 
-Code never runs here. The visible tests run in the team's own browser; the hidden tests run in the scorer's sandbox.
+Code never runs here for Python: its visible tests run in the team's own browser and its hidden tests in the scorer's sandbox.
+A team can also pick Java (or another compiled language the pack has) when it opens its workspace. A browser cannot compile those,
+so their Run code goes to the server, which runs the round's VISIBLE tests in the same sandbox as the scorer (`ws_run`), never the
+hidden ones. Everything else (patches, submit, revert, the Reactor) is the same game in the team's language: bug and patch ids and
+test ids are shared by every language, so scoring never needs to know which one a team chose.
 """
 import hashlib
 import io
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-from . import config, patching
+import threading
+import time
+
+from . import config, langs, patching
 from .engine import CREW, GameError
+from .pack import PackError
 
 ZIP_STAMP = (2026, 1, 1, 0, 0, 0)  # a fixed timestamp makes the same code the same bytes, so a repeat submission is recognised
 
@@ -41,17 +49,36 @@ class WorkspaceMixin:
         if not self.workspace_enabled:
             raise GameError("The browser workspace is not available on this server.", 404)
 
-    def _ws_release(self, number):
-        """Every file of the round's release zip, as bytes."""
-        cache = self.__dict__.setdefault("_ws_release_cache", {})
-        if number not in cache:
-            archive = zipfile.ZipFile(io.BytesIO(self.pack.release_zip(number)))
-            cache[number] = {info.filename: archive.read(info) for info in archive.infolist() if not info.is_dir()}
-        return cache[number]
+    def ws_languages(self):
+        return [{"id": name, "label": langs.label(name), "compiled": langs.is_compiled(name)} for name in self.pack.languages()]
 
-    def _ws_editable_bytes(self, number):
-        release = self._ws_release(number)
-        return {path: release[path] for path in self.pack.editable if path in release}
+    def _ws_lang_pack(self, language):
+        try:
+            return self.pack.lang(language or self.pack.language)
+        except PackError:
+            raise GameError("This server has no %s version of the code." % langs.label(language), 404)
+
+    def ws_language(self, team_id, number):
+        """The language of the team's workspace in this round (the pack's own language when it has none)."""
+        row = self.db.one("SELECT language FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
+        return row["language"] if row and row["language"] else self.pack.language
+
+    def _ws_pack(self, team_id, number):
+        return self._ws_lang_pack(self.ws_language(team_id, number))
+
+    def _ws_release(self, number, language=None):
+        """Every file of the round's release zip in that language, as bytes."""
+        lang_pack = self._ws_lang_pack(language)
+        cache = self.__dict__.setdefault("_ws_release_cache", {})
+        key = (lang_pack.language, number)
+        if key not in cache:
+            archive = zipfile.ZipFile(io.BytesIO(lang_pack.release_zip(number)))
+            cache[key] = {info.filename: archive.read(info) for info in archive.infolist() if not info.is_dir()}
+        return cache[key]
+
+    def _ws_editable_bytes(self, number, language=None):
+        release = self._ws_release(number, language)
+        return {path: release[path] for path in self._ws_lang_pack(language).editable if path in release}
 
     def _ws_executor(self):
         pool = self.__dict__.get("_ws_pool")
@@ -60,9 +87,10 @@ class WorkspaceMixin:
         return pool
 
     def ws_shutdown(self):
-        pool = self.__dict__.get("_ws_pool")
-        if pool is not None:
-            pool.shutdown(wait=False, cancel_futures=True)
+        for key in ("_ws_pool", "_ws_run_executor"):
+            pool = self.__dict__.get(key)
+            if pool is not None:
+                pool.shutdown(wait=False, cancel_futures=True)
 
     def ws_active(self, team_id, number):
         """Does this team work in the browser this round?"""
@@ -81,32 +109,56 @@ class WorkspaceMixin:
         return ev["status"] != "running" or self.rt(ev) >= config.HARD_STOP + config.WEB_SAVE_GRACE
 
     # ------------------------------------------------------------------------------------ the team's own endpoints
-    def ws_kit(self):
-        """What the in-browser test runner needs and is the same for every team: the visible tests, conftest and pytest.ini of the round."""
+    def ws_kit(self, language=None):
+        """What the in-browser test runner needs and is the same for every team of a language: the visible tests, conftest and pytest.ini
+        of the round (for a compiled language, the visible tests and the test kit to read; the server runs them)."""
         self._ws_require()
         ev, _rt = self._running()
         number = ev["round_no"]
-        release = self._ws_release(number)
-        editable = set(self.pack.editable)
+        lang_pack = self._ws_lang_pack(language)
+        release = self._ws_release(number, lang_pack.language)
+        editable = set(lang_pack.editable)
         files = {name: data.decode("utf-8") for name, data in release.items() if name not in editable and name != "README.md"}
-        digest = hashlib.sha256(self.pack.release_zip(number)).hexdigest()
-        return {"round": number, "etag": digest[:16], "files": files, "module_map": self.pack.module_map, "editable": list(self.pack.editable),
-                "visible_ids": list(self.pack.round(number)["visible_ids"])}
+        digest = hashlib.sha256(lang_pack.release_zip(number)).hexdigest()
+        names = {}
+        if lang_pack.translator:  # the file each canonical test id lives in, in this language
+            for canon in lang_pack.round(number)["visible_ids"]:
+                native = lang_pack.translator.native(canon)
+                if native:
+                    names[canon] = native.split("::")[0] + langs_ext(lang_pack)
+        return {"round": number, "etag": digest[:16], "files": files, "module_map": lang_pack.module_map, "editable": list(lang_pack.editable),
+                "visible_ids": list(lang_pack.round(number)["visible_ids"]), "language": lang_pack.language,
+                "runs_on": "server" if langs.is_compiled(lang_pack.language) else "browser", "test_files": names}
 
-    def ws_open(self, team_id):
-        """Start (or resume) the team's workspace for the running round, seeded from the release."""
+    def ws_open(self, team_id, language=None):
+        """Start (or resume) the team's workspace for the running round, seeded from the release in the team's chosen language.
+
+        The language is chosen once a round. Until the team saves its first edit it may pick again: the copy is rebuilt from the other
+        language's release and every patch that already landed is delivered again, so changing language is no way out of a sabotage."""
         self._ws_require()
         self.team(team_id)
         ev, _rt = self._running()
         number = ev["round_no"]
         if self._ws_locked(ev):
             raise GameError("The round is locked: hands off the keyboard.", 423)
+        if language is None:
+            language = self.ws_language(team_id, number) if self.ws_active(team_id, number) else self._ws_default_language(team_id, number)
+        if language not in self.pack.languages():
+            raise GameError("This server has no %s version of the code." % langs.label(language), 404)
+        if self.ws_active(team_id, number) and self.ws_language(team_id, number) != language:
+            row = self.db.one("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
+            if row and row["saves"]:
+                raise GameError("Your team already edited this round's %s code. You can pick another language next round." % langs.label(self.ws_language(team_id, number)), 409)
+            with self.db.tx():
+                self.db.execute("DELETE FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))
+                self.db.execute("DELETE FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
+                self.db.audit(team_id, "workspace_language", str(number), {"language": language})
         if not self.ws_active(team_id, number):
-            files = self._ws_editable_bytes(number)
+            files = self._ws_editable_bytes(number, language)
             with self.db.tx():
                 if not self.ws_active(team_id, number):
                     stamp = self.now()
-                    self.db.execute("INSERT INTO workspaces (team_id, round_no, opened_at) VALUES (?, ?, ?)", (team_id, number, stamp))
+                    self.db.execute("INSERT INTO workspaces (team_id, round_no, opened_at, language) VALUES (?, ?, ?, ?)", (team_id, number, stamp, language))
                     for path, data in files.items():
                         self.db.execute("INSERT INTO workspace_files (team_id, round_no, path, content, version, updated_at, origin) VALUES (?, ?, ?, ?, 1, ?, 'release')",
                                         (team_id, number, path, data.decode("utf-8"), stamp))
@@ -116,32 +168,44 @@ class WorkspaceMixin:
             self.touch()
         return self.ws_view(team_id)
 
+    def _ws_default_language(self, team_id, number):
+        """The language the team used last (a team that chose Java in round 1 starts round 2 in Java)."""
+        row = self.db.one("SELECT language FROM workspaces WHERE team_id = ? AND round_no < ? ORDER BY round_no DESC LIMIT 1", (team_id, number or 0))
+        return row["language"] if row and row["language"] in self.pack.languages() else self.pack.language
+
     def ws_view(self, team_id):
         ev = self.event()
         number = ev["round_no"]
-        base = {"enabled": self.workspace_enabled, "now": self.now(), "status": ev["status"], "round": number}
+        base = {"enabled": self.workspace_enabled, "now": self.now(), "status": ev["status"], "round": number,
+                "languages": self.ws_languages(), "language": self.ws_language(team_id, number) if self.ws_active(team_id, number)
+                else self._ws_default_language(team_id, number), "code_runs": self.code_runs_enabled}
         if not self.workspace_enabled:
             return {**base, "open": False, "rev": 0}
         locked = self._ws_locked(ev)
         row = self.db.one("SELECT * FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
         if not row:
             return {**base, "open": False, "rev": 0, "locked": locked, "available": ev["status"] == "running" and not locked}
-        release = self._ws_release(number)
+        language = self.ws_language(team_id, number)
+        lang_pack = self._ws_lang_pack(language)
+        release = self._ws_release(number, language)
+        module_of = {path: module for module, path in (lang_pack.manifest.get("modules") or {}).items()}
         files = []
-        for path in self.pack.editable:
+        for path in lang_pack.editable:
             record = self.db.one("SELECT content, version, origin, updated_at FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
             if not record:
                 continue
-            files.append({"path": path, "module": _module(path), "content": record["content"], "version": record["version"], "origin": record["origin"],
+            files.append({"path": path, "module": module_of.get(path) or _module(path), "content": record["content"], "version": record["version"], "origin": record["origin"],
                           "changed": record["content"].encode("utf-8") != release.get(path), "updated_at": record["updated_at"]})
         patches = []
         for delivery in self.db.query("SELECT d.event_id, d.status, d.detail, d.at, e.window, e.kind, e.diff, e.patch_id FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id "
                                       "WHERE d.team_id = ? AND e.round_no = ? ORDER BY d.at, d.event_id", (team_id, number)):
-            diff = delivery["diff"] or self.pack.patch_bytes(number, delivery["patch_id"]).decode("utf-8")
+            diff = self._event_diff(delivery, number, language)
             patches.append({"event": delivery["event_id"], "window": delivery["window"], "kind": delivery["kind"], "status": delivery["status"],
                             "detail": delivery["detail"] or "", "at": delivery["at"], "files": patching.patch_paths(diff), "diff": diff})
         last = self.db.one("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number))
+        can_switch = not (self.db.scalar("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number), default=0))
         return {**base, "open": True, "locked": locked, "rev": sum(f["version"] for f in files), "files": files, "patches": patches,
+                "can_switch": can_switch, "runs_on": "server" if langs.is_compiled(language) else "browser",
                 "submission": self.submission_status(team_id, last["id"]) if last else None,
                 "limits": {"max_file_bytes": config.WEB_MAX_FILE_BYTES, "save_grace": config.WEB_SAVE_GRACE, "submit_cooldown": config.WEB_SUBMIT_COOLDOWN},
                 "uploads": self.allow_uploads, "hard_stop": config.HARD_STOP}
@@ -162,8 +226,9 @@ class WorkspaceMixin:
         number = ev["round_no"]
         if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
             raise GameError("Hands off the keyboard: the round is locked.", 423)
-        if path not in self.pack.editable:
-            raise GameError("Only these files can be edited: " + ", ".join(self.pack.editable))
+        editable = self._ws_pack(team_id, number).editable
+        if path not in editable:
+            raise GameError("Only these files can be edited: " + ", ".join(editable))
         if not isinstance(content, str) or "\x00" in content:
             raise GameError("A source file must be text.")
         content = content.replace("\r\n", "\n").replace("\r", "\n")
@@ -195,7 +260,7 @@ class WorkspaceMixin:
         `git checkout HEAD -- file` on a laptop)."""
         if not self.workspace_enabled or not self.ws_active(team_id, number):
             return False
-        data = self._ws_release(number).get(path)
+        data = self._ws_release(number, self.ws_language(team_id, number)).get(path)
         if data is None:
             return False
         with self.db.tx():
@@ -210,7 +275,7 @@ class WorkspaceMixin:
             raise GameError("Open your workspace first.", 409)
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            for path in self.pack.editable:
+            for path in self._ws_pack(team_id, number).editable:
                 if path in contents:
                     info = zipfile.ZipInfo(path, date_time=ZIP_STAMP)
                     info.compress_type = zipfile.ZIP_DEFLATED
@@ -242,7 +307,7 @@ class WorkspaceMixin:
         wait = (row["last_submit_at"] or 0) + config.WEB_SUBMIT_COOLDOWN - stamp
         if wait > 0:
             raise GameError("Give the sandbox a moment: you can submit again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
-        reply = self.ship_submit(team_id, data, kind="final" if kind == "final" else "manual")
+        reply = self.ship_submit(team_id, data, kind="final" if kind == "final" else "manual", language=self.ws_language(team_id, number))
         self.db.execute("UPDATE workspaces SET last_submit_at = ? WHERE team_id = ? AND round_no = ?", (stamp, team_id, number))
         self.ship_event(team_id, "web_submit", {"id": reply["id"], "bytes": len(data)})
         return {**reply, "repeated": False}
@@ -251,7 +316,123 @@ class WorkspaceMixin:
         """`ship reactor` for a browser team: the server sends the team's own workspace to the check."""
         self._ws_require()
         ev, _rt = self._running()
-        return self.ship_reactor_check(team_id, self.ws_zip(team_id, ev["round_no"]))
+        number = ev["round_no"]
+        return self.ship_reactor_check(team_id, self.ws_zip(team_id, number), language=self.ws_language(team_id, number))
+
+    # ------------------------------------------------------------------------------------ Run code for a compiled language
+    @property
+    def code_runs_enabled(self):
+        """Run code on the server needs a server that may run what a team writes: the same rule as uploads (a lite showcase and a public
+        host without Docker never run a visitor's code)."""
+        return bool(self.allow_uploads) and getattr(self, "visible_runner", None) is not None
+
+    def ws_run(self, team_id):
+        """Compile the team's saved files and run the round's visible tests, on the server, for a language a browser cannot run.
+        Returns what the in-browser runner returns for Python, with canonical test ids. One run at a time per team, a few seconds apart,
+        and never more at once than the scorer has workers, so Run code cannot starve the scoring of submissions."""
+        self._ws_require()
+        ev, rt = self._running()
+        number = ev["round_no"]
+        if not self.ws_active(team_id, number):
+            raise GameError("Open your workspace first.", 409)
+        language = self.ws_language(team_id, number)
+        if not langs.is_compiled(language):
+            raise GameError("%s runs in your browser: press Run code there." % langs.label(language), 409)
+        if not self.code_runs_enabled:
+            raise GameError("This server does not run code, so %s cannot be tested here. Your code is still saved." % langs.label(language), 403)
+        if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
+            raise GameError("The round is locked: hands off the keyboard.", 423)
+        busy = self.__dict__.setdefault("_ws_running", set())
+        lock = self.__dict__.setdefault("_ws_run_lock", threading.Lock())
+        gate = self.__dict__.get("_ws_run_gate")
+        if gate is None:
+            gate = self.__dict__["_ws_run_gate"] = threading.BoundedSemaphore(max(1, config.workers()))
+        with lock:
+            if team_id in busy:
+                raise GameError("Your tests are already running.", 429)
+            row = self.db.one("SELECT last_run_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
+            wait = (row["last_run_at"] or 0) + config.RUN_CODE_COOLDOWN - self.now() if row else 0
+            if wait > 0:
+                raise GameError("Give it a moment: you can run again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
+            busy.add(team_id)
+            self.db.execute("UPDATE workspaces SET last_run_at = ? WHERE team_id = ? AND round_no = ?", (self.now(), team_id, number))
+        try:
+            files = {r["path"]: r["content"].encode("utf-8") for r in
+                     self.db.query("SELECT path, content FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
+            started = time.time()
+            result, cached = self._ws_run_shared(language, number, files, gate)
+            self.ship_event(team_id, "web_run", {"language": language, "seconds": round(time.time() - started, 2), "cached": cached})
+            return result
+        finally:
+            with lock:
+                busy.discard(team_id)
+
+    def _ws_run_pool(self):
+        pool = self.__dict__.get("_ws_run_executor")
+        if pool is None:
+            pool = self.__dict__["_ws_run_executor"] = ThreadPoolExecutor(max_workers=max(2, config.workers()) * 3, thread_name_prefix="run-code")
+        return pool
+
+    async def ws_run_async(self, team_id):
+        import asyncio
+        return await asyncio.get_running_loop().run_in_executor(self._ws_run_pool(), self.ws_run, team_id)
+
+    def _ws_run_shared(self, language, number, files, gate):
+        """Run the visible tests once per distinct code. The results hold nothing about a team, so teams with byte-identical files share
+        them: at the start of a round every Java team presses Run on the same untouched release, and the server compiles it once. A run
+        that is already going for the same code is waited for, not repeated."""
+        digest = hashlib.sha256(repr((language, number, sorted(files.items()))).encode("utf-8")).hexdigest()
+        cache = self.__dict__.setdefault("_ws_run_cache", {})
+        flights = self.__dict__.setdefault("_ws_run_flights", {})
+        lock = self.__dict__["_ws_run_lock"]
+        with lock:
+            if digest in cache:
+                cache[digest] = cache.pop(digest)  # most recently used last
+                return cache[digest], True
+            flight = flights.get(digest)
+            leader = flight is None
+            if leader:
+                flight = flights[digest] = {"done": threading.Event(), "result": None, "error": None}
+        if not leader:
+            if not flight["done"].wait(config.RUN_CODE_TIMEOUT + 40):
+                raise GameError("The server is busy testing other teams' code. Try again in a few seconds.", 503)
+            if flight["error"]:
+                raise flight["error"]
+            return flight["result"], True
+        try:
+            # a short queue, then an honest "busy": a long one only makes every team wait longer for the same machine
+            with lock:
+                waiting = self.__dict__.get("_ws_run_waiting", 0)
+                if waiting >= max(1, config.workers()) * 2:
+                    raise GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503)
+                self.__dict__["_ws_run_waiting"] = waiting + 1
+            try:
+                entered = gate.acquire(timeout=config.RUN_CODE_QUEUE_WAIT)
+            finally:
+                with lock:
+                    self.__dict__["_ws_run_waiting"] -= 1
+            if not entered:
+                raise GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503)
+            try:
+                result = self.visible_runner(language, number, files)
+            except langs.ToolMissing as error:
+                raise GameError(str(error), 503)
+            finally:
+                gate.release()
+            with lock:
+                if not result.get("timedOut"):
+                    cache[digest] = result
+                    while len(cache) > 400:
+                        cache.pop(next(iter(cache)))
+            flight["result"] = result
+            return result, False
+        except GameError as error:
+            flight["error"] = error
+            raise
+        finally:
+            flight["done"].set()
+            with lock:
+                flights.pop(digest, None)
 
     # ------------------------------------------------------------------------------------ the server plays the ship client
     def ws_tick(self):
@@ -290,12 +471,17 @@ class WorkspaceMixin:
                 print("workspace patch error:", repr(error))
         return landed
 
-    def _event_diff(self, event, number):
-        return event["diff"] if event["diff"] else self.pack.patch_bytes(number, event["patch_id"]).decode("utf-8")
+    def _event_diff(self, event, number, language=None):
+        """A pack patch in the team's language (every language has the same patch ids). A free-form wildcard has only the text its
+        Impostor wrote, in the pack's main language."""
+        if event["diff"]:
+            return event["diff"]
+        return self._ws_lang_pack(language).patch_bytes(number, event["patch_id"]).decode("utf-8")
 
     def _ws_apply_team(self, team_id, number):
-        editable = self.pack.editable
-        release = self._ws_editable_bytes(number)
+        language = self.ws_language(team_id, number)
+        editable = self._ws_lang_pack(language).editable
+        release = self._ws_editable_bytes(number, language)
         for _attempt in range(3):
             events = self._pending_events(self.team(team_id), number)
             if not events:
@@ -303,7 +489,16 @@ class WorkspaceMixin:
             rows = {row["path"]: row for row in self.db.query("SELECT path, content, version FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
             if not rows:
                 return 0
-            diffs = [(event["id"], self._event_diff(event, number)) for event in events]
+            skipped = [event for event in events if event["diff"] and language != self.pack.language]
+            if skipped:  # a wildcard is written in the pack's main language: it cannot land in code in another one
+                with self.db.tx():
+                    for event in skipped:
+                        self.ship_applied(team_id, event["id"], "skipped", "written for %s; your %s code was not touched" % (
+                            langs.label(self.pack.language), langs.label(language)))
+                events = [event for event in events if event not in skipped]
+                if not events:
+                    return len(skipped)
+            diffs = [(event["id"], self._event_diff(event, number, language)) for event in events]
             touched = {path for _key, diff in diffs for path in patching.patch_paths(diff) if path in rows}
             changed, results = patching.apply_diffs(release, {path: row["content"].encode("utf-8") for path, row in rows.items()}, diffs, editable)
             with self.db.tx():
@@ -328,7 +523,7 @@ class WorkspaceMixin:
         sent = 0
         for row in self.db.query("SELECT team_id FROM workspaces WHERE round_no = ? ORDER BY team_id", (number,)):
             try:
-                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final")
+                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final", language=self.ws_language(row["team_id"], number))
                 sent += 1
             except GameError as error:
                 self.db.audit("system", "workspace_final_skipped", row["team_id"], {"why": error.message})
@@ -337,6 +532,11 @@ class WorkspaceMixin:
         self.set_setting(key, "1")
         self.db.audit("system", "workspace_final", str(number), {"teams": sent})
         return sent
+
+
+def langs_ext(lang_pack):
+    editable = lang_pack.editable[0] if lang_pack.editable else ".py"
+    return "." + editable.rsplit(".", 1)[-1]
 
 
 __all__ = ["WorkspaceMixin", "CREW"]

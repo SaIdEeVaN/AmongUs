@@ -119,6 +119,11 @@ RUNS_PER_SUBMISSION = 3  # the median of three runs ignores flaky results
 SANDBOX_WORKERS = 4  # fallback when the CPU count is unknown; see workers()
 SANDBOX_TIMEOUT = 20
 SANDBOX_MEMORY_MB = 256
+SANDBOX_MEMORY_MB_COMPILED = 640  # a JVM that compiles and runs the tests needs more room than pytest
+SANDBOX_CPUS_COMPILED = 2  # a JVM on one CPU spends most of a run starting up (2.5 s against 1.5 s with two); the run is still capped
+RUN_CODE_TIMEOUT = 20  # Run code for a compiled language: compile and run the visible tests on the server
+RUN_CODE_COOLDOWN = 4  # seconds between two Run code presses of one team
+RUN_CODE_QUEUE_WAIT = 10  # a press waits this long for a free sandbox slot, then the team is told the server is busy
 SHIP_POLL_SECONDS = 10
 BACKUP_SECONDS = 60
 

@@ -75,6 +75,8 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
                 runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
     game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)
+    # Run code for a compiled language (Java) happens here, in the same runner as scoring, and only where uploads are allowed.
+    game.visible_runner = sandbox.make_visible_runner(pack, runner) if runner_name not in ("lite",) else None
     game.ensure_staff(staff_accounts(secrets["staff"]))
     hub = Hub()
     dist = Path(config.env("UI", REPO / "portal" / "dist"))

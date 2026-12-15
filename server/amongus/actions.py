@@ -300,8 +300,9 @@ class ActionsMixin:
     def use_revert(self, team_id, file):
         self._in_play(team_id)
         ev, _rt = self._running()
-        if file not in self.pack.editable:
-            raise GameError("Only these files can be reverted: " + ", ".join(self.pack.editable))
+        editable = self._ws_pack(team_id, ev["round_no"]).editable if self.ws_active(team_id, ev["round_no"]) else self.pack.editable
+        if file not in editable:
+            raise GameError("Only these files can be reverted: " + ", ".join(editable))
         if self._uses(team_id, "revert"):
             raise GameError("Your Revert Token is spent: one per game.", 409)
         self._use(team_id, "revert", ev["round_no"], {"file": file})
@@ -513,7 +514,7 @@ class ActionsMixin:
         return out
 
     def ship_applied(self, team_id, event_id, status, detail=""):
-        if status not in ("applied", "conflict", "rejected"):
+        if status not in ("applied", "conflict", "rejected", "skipped"):
             raise GameError("Unknown delivery status.")
         event = self.db.one("SELECT * FROM sabotage_events WHERE id = ?", (event_id,))
         if not event:
@@ -552,7 +553,7 @@ class ActionsMixin:
     def ship_event(self, team_id, kind, data=None):
         self.db.audit(team_id, "ship_" + str(kind)[:30], None, data)
 
-    def ship_submit(self, team_id, data, kind="manual", trusted=False):
+    def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None):
         if not (self.allow_uploads or trusted):
             raise GameError("Uploads are switched off on this server.", 403)
         ev, rt = self._running()
@@ -568,10 +569,13 @@ class ActionsMixin:
         path.write_bytes(data)
         late = rt > config.HARD_STOP + config.SUBMIT_GRACE
         twin = self.db.one("SELECT * FROM submissions WHERE team_id = ? AND round_no = ? AND sha256 = ? AND status = 'scored' ORDER BY id DESC LIMIT 1", (team_id, number, sha))
+        language = language or self.pack.language
+        if twin and (twin.get("language") or self.pack.language) != language:
+            twin = None  # the same bytes in another language are another program
         cursor = self.db.execute(
-            "INSERT INTO submissions (team_id, round_no, kind, received_at, rt, path, sha256, size, status, late, result, scored_at, runner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO submissions (team_id, round_no, kind, received_at, rt, path, sha256, size, status, late, result, scored_at, runner, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (team_id, number, kind, self.now(), rt, str(path), sha, len(data), "late" if late else ("scored" if twin else "queued"), 1 if late else 0,
-             twin["result"] if twin and not late else None, self.now() if twin and not late else None, twin["runner"] if twin else None))
+             twin["result"] if twin and not late else None, self.now() if twin and not late else None, twin["runner"] if twin else None, language))
         sub_id = cursor.lastrowid
         self.db.audit(team_id, "submission_received", str(sub_id), {"kind": kind, "late": late, "bytes": len(data), "cached": bool(twin)})
         if not late:
@@ -600,7 +604,7 @@ class ActionsMixin:
                           "hidden_passed": len([t for t in result["passed"] if t.startswith("hidden/")])} if result else None
         return row
 
-    def ship_reactor_check(self, team_id, data, trusted=False):
+    def ship_reactor_check(self, team_id, data, trusted=False, language=None):
         if not (self.allow_uploads or trusted):
             raise GameError("Uploads are switched off on this server.", 403)
         team = self._in_play(team_id)
@@ -622,7 +626,8 @@ class ActionsMixin:
         results = {}
         for event in live:
             detect = loads(event["detect"], [])
-            outcome = self.scorer(ev["round_no"], data, only=detect)
+            outcome = self.scorer(ev["round_no"], data, only=detect, language=language) if language and language != self.pack.language \
+                else self.scorer(ev["round_no"], data, only=detect)
             ok = all(test in set(outcome["passed"]) for test in detect)
             results[event["id"]] = ok
             if ok:

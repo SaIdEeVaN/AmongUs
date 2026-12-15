@@ -155,3 +155,64 @@ open("/work/hostile.txt", "w").write("|".join(RESULT))
     outcome = (tmp_path / "hostile.txt").read_text().split("|")
     assert outcome[:3] == ["no network", "fork cap", "read-only"]
     assert outcome[3] == "uid %d" % os.getuid()  # the container runs as the server's own user, never as a hard-coded root
+
+
+# ----------------------------------------------------------------------------- Java in the same container
+def java_fixed_release(number=1):
+    """The Java release of a round with every organic bug fixed, as {path: text}."""
+    from amongus import patching
+    java = pack.lang("java")
+    with zipfile.ZipFile(io.BytesIO(java.release_zip(number))) as archive:
+        release = {name: archive.read(name) for name in java.editable}
+    fixes = [(e["id"], (java.path / e["fix"]).read_text()) for e in java.organic(number)]
+    changed, _results = patching.apply_diffs(release, release, fixes, java.editable)
+    return {name: changed.get(name, data).decode("utf-8") for name, data in release.items()}
+
+
+@needs_docker
+def test_docker_and_local_runners_agree_on_a_fixed_java_release():
+    data = zip_of(java_fixed_release())
+    local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data, language="java")
+    docker = sandbox.make_scorer(pack, sandbox.DockerRunner(), runs=3)(1, data, language="java")
+    assert docker["runner"] == "docker" and docker["language"] == "java"
+    assert docker["passed"] == local["passed"] and not docker["failed"] and docker["lint_clean"]
+
+
+@needs_docker
+def test_a_hostile_java_submission_cannot_reach_the_network_start_a_process_or_write_outside_work(tmp_path):
+    java = pack.lang("java")
+    files = java_fixed_release()
+    files["orbitmart/Reports.java"] = files["orbitmart/Reports.java"].replace("public class Reports {\n", '''public class Reports {
+    static {
+        java.util.List<String> result = new java.util.ArrayList<>();
+        try (java.net.Socket socket = new java.net.Socket()) {
+            socket.connect(new java.net.InetSocketAddress("1.1.1.1", 53), 2000);
+            result.add("NETWORK");
+        } catch (Exception error) {
+            result.add("no network");
+        }
+        try {
+            new ProcessBuilder("sh", "-c", "touch /work/spawned").start().waitFor();
+            result.add(new java.io.File("/work/spawned").exists() ? "spawned" : "no process");
+        } catch (Exception error) {
+            result.add("no process");
+        }
+        try {
+            java.nio.file.Files.writeString(java.nio.file.Path.of("/etc/hostile"), "x");
+            result.add("WROTE /etc");
+        } catch (Exception error) {
+            result.add("read-only");
+        }
+        try {
+            java.nio.file.Files.writeString(java.nio.file.Path.of("/work/hostile.txt"), String.join("|", result));
+        } catch (Exception error) {
+            throw new RuntimeException(error);
+        }
+    }
+''', 1)
+    flags = sandbox.scan_java_submission(java.release_zip(1), zip_of(files), java.editable)
+    assert any("java.net" in flag for flag in flags) and any("starts a process" in flag for flag in flags)
+    sandbox.build_tree(java, 1, zip_of(files), tmp_path)
+    sandbox.DockerRunner().run_compiled(java, tmp_path, ["tests"], timeout=20)
+    outcome = (tmp_path / "hostile.txt").read_text().split("|")
+    assert outcome[0] == "no network" and outcome[2] == "read-only"  # a child process may run, but only inside the same container
