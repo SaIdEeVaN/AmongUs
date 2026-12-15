@@ -1,0 +1,14 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 58f500b61c80de4a1258e2489a1d23a1bb835000..50e3f91f6741a63701cf153a144931a04a379fbe 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -123,6 +123,9 @@ int place_order(const std::string& email, const Cart& cart, const std::string& r
+     std::vector<Line> held;
+     for (const Line& line : bill.lines) {
+         if (!inventory::reserve(line.sku, line.quantity)) {
++            for (const Line& held_line : held) {
++                inventory::release(held_line.sku, held_line.quantity);
++            }
+             throw std::invalid_argument("insufficient stock for " + line.sku);
+         }
+         held.push_back(line);

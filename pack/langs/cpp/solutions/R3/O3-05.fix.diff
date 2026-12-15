@@ -1,0 +1,14 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index ddc648772f06e3154d84c7487061b7484377b2da..1ce9e26f9a42574d57037415b76d4128633b892b 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -51,6 +51,9 @@ std::vector<Line> cart_lines(const Cart& cart) {
+     std::sort(sorted.begin(), sorted.end());
+     std::vector<Line> lines;
+     for (const auto& [sku, quantity] : sorted) {
++        if (!inventory::valid_sku(sku)) {
++            throw std::invalid_argument("unknown sku");
++        }
+         int unit = inventory::price_of(sku);
+         lines.push_back(Line{sku, quantity, unit, line_total(unit, quantity)});
+     }

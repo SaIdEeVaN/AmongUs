@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index ede6c5ae0b1ed4183668ab589d39fb5e9ae73e8e..1ce9e26f9a42574d57037415b76d4128633b892b 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -203,7 +203,7 @@ std::string format_money(int cents) {
+     const char* sign = cents < 0 ? "-" : "";
+     int amount = std::abs(cents);
+     char text[32];
+-    std::snprintf(text, sizeof text, "%s$%d.%d", sign, amount / 100, amount % 100);
++    std::snprintf(text, sizeof text, "%s$%d.%02d", sign, amount / 100, amount % 100);
+     return text;
+ }
+ 

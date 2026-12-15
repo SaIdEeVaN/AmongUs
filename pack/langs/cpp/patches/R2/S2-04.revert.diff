@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index de4096fd57561346ba41a3c40f97a12944c7830c..1e80e1d55cc8c635463349853afa241b839eb33c 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -100,7 +100,7 @@ int tax_for(int amount, const std::string& region) {
+     if (!TAX_RATES_BASIS_POINTS.count(region)) {
+         throw std::invalid_argument("unsupported region");
+     }
+-    return static_cast<int>(static_cast<long long>(amount) * TAX_RATES_BASIS_POINTS.at(region) / 10000);
++    return round_half_up(static_cast<long long>(amount) * TAX_RATES_BASIS_POINTS.at(region), 10000);
+ }
+ 
+ Invoice invoice(const std::string& email, const Cart& cart, const std::string& region, const std::optional<std::string>& code) {

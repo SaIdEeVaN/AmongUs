@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 078947afbe6af3027b22c76f9a3a1740f2b891fe..f1f99c6a6a4b17a0bbc27e576b4d9565864e602a 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -113,7 +113,6 @@ bool reserve(const std::string& sku, int quantity) {
+         return false;
+     }
+     stock_reserved[sku] += quantity;
+-    invalidate(sku);
+     return true;
+ }
+ 

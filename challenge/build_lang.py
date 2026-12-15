@@ -1,6 +1,7 @@
-"""Build the content pack for another language (Java for now) next to the Python one:
+"""Build the content pack for another language (Java, C++) next to the Python one:
 
     python -m challenge.build_lang java            # writes ./pack/langs/java
+    python -m challenge.build_lang cpp             # writes ./pack/langs/cpp
     python -m challenge.build_lang java --out DIR
 
 The Python catalogue says WHAT each bug and sabotage is (id, round, module, tier, detectors, visible hints); the language's own
@@ -74,7 +75,39 @@ class Java:
         ) % (round_no, ROUNDS[round_no], ",".join(self.editable))
 
 
-LANGS = {"java": Java}
+class Cpp:
+    name = "cpp"
+    folder = ROOT / "langs" / "cpp"
+    ext = ".cpp"
+    kit = ("testkit/calendar.hpp", "testkit/check.hpp", "testkit/runner.cpp", "testkit/judge.py")
+
+    def __init__(self):
+        self.catalogue = import_module("challenge.langs.cpp.catalogue")
+        self.module_files = dict(self.catalogue.MODULE_FILES)
+        # a header and its source per module; every bug and patch is in a .cpp, the headers only declare
+        self.editable = [path for m in MODULES for path in (self.module_files[m][:-4] + ".hpp", self.module_files[m])]
+
+    def test_file(self, folder, python_name):
+        return "%s/%s%s" % (folder, python_name[:-3], self.ext)
+
+    def run(self, tree, translator, targets=("tests", "hidden")):
+        results, raw = runtime.run_native_local(tree, self.editable, list(targets), translator, self.folder, timeout=120)
+        if raw is None:
+            raise BuildError("the C++ judge produced no results in %s" % tree)
+        return results, int(raw.get("lint", 0))
+
+    def readme(self, round_no):
+        return (
+            "# Orbit Mart (C++), release R%d: %s\n\n"
+            "Fix the bugs. Only `orbitmart/*.hpp` and `orbitmart/*.cpp` count for scoring; do not edit anything else.\n\n"
+            "- Run the visible tests (they are a hint, not the score). You need g++ (C++20) and Python 3:\n\n"
+            "      python3 testkit/judge.py --root . --modules %s --tests tests --out results.json\n\n"
+            "- Hidden tests score you at the buzzer. If a file does not compile, the tests that need it cannot run.\n"
+            "- Other teams may be sabotaging your code during the round. Read the diffs before you trust them.\n"
+        ) % (round_no, ROUNDS[round_no], ",".join(self.editable))
+
+
+LANGS = {"java": Java, "cpp": Cpp}
 
 
 def build(lang_name, out=None, verbose=True):

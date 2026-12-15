@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index d5137a49dcec94ed9a09ff0f3ab29fae165d0cd1..c74bb976bc0ca9db95aadd08ae95d2c77354af30 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -50,7 +50,7 @@ static bool sku_shape(const std::string& sku) {
+ }
+ 
+ bool valid_sku(const std::string& sku) {
+-    return sku_shape(sku);
++    return sku_shape(sku) && CATALOG.count(sku) > 0;
+ }
+ 
+ int price_of(const std::string& sku) {

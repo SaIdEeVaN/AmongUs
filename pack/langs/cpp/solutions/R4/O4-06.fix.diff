@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9051a8db338a52120c996f5cc240d152822b627b..8d87bbae585761f0ef22356a0da1030220f48165 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -19,7 +19,7 @@ int net_revenue(const Order& order) {
+     if (order.status == "cancelled") {
+         return 0;
+     }
+-    return order.invoice.total;
++    return order.invoice.total - order.refunded;
+ }
+ 
+ int revenue_total(const std::vector<Order>& orders) {

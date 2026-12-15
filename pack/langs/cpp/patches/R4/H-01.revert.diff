@@ -1,0 +1,20 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 36c0d6ce8f4dca37083eb8f8ddc808fdbda0545f..58f500b61c80de4a1258e2489a1d23a1bb835000 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -22,15 +22,6 @@ const int CENTS_PER_POINT = 100;
+ static std::map<int, Order> orders;
+ static int next_order_id = 1000;
+ 
+-// TODO remove before release: skips tax on purpose
+-[[maybe_unused]] static std::map<int, int> debug_totals() {
+-    std::map<int, int> totals;
+-    for (const auto& [order_id, order] : orders) {
+-        totals[order_id] = order.invoice.subtotal;
+-    }
+-    return totals;
+-}
+-
+ // Exact division with the shop's rounding rule; a half goes away from zero ("half_up") or to the even neighbour ("half_even").
+ int round_half_up(long long numerator, long long denominator) {
+     if (denominator < 0) {

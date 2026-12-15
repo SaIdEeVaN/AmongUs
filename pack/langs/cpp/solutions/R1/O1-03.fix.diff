@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 078947afbe6af3027b22c76f9a3a1740f2b891fe..1ba0b70a86b0495521bfeedf67efdc2865951887 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -135,7 +135,7 @@ void commit(const std::string& sku, int quantity) {
+ std::vector<std::string> low_stock() {
+     std::vector<std::string> low;
+     for (const auto& [sku, item] : CATALOG) {
+-        if (available(sku) <= TARGET_STOCK) {
++        if (available(sku) <= LOW_STOCK_THRESHOLD) {
+             low.push_back(sku);
+         }
+     }

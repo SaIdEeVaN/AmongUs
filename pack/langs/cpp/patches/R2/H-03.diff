@@ -1,0 +1,17 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index a1c663ae19b2c822dcc5dff0a01fa8ac97a600ab..a0df7d05b50aa709380a4f6ecc52e54d94d1fda9 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -147,9 +147,9 @@ bool login(const std::string& email, const std::string& password) {
+ }
+ 
+ void unlock(const std::string& email) {
+-    User* user = get_user(email);
+-    user->locked = false;
+-    user->failed_logins = 0;
++    User* account = get_user(email);
++    account->locked = false;
++    account->failed_logins = 0;
+ }
+ 
+ std::string tier_for_points(int points) {

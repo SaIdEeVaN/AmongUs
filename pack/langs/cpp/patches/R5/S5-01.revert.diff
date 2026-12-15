@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index 0713b9791ac279545651ca220a156119a59b46bc..f4c35d9638345efc07300c03c0541201b42472fa 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -11,7 +11,7 @@ const std::vector<Band> WEIGHT_BANDS = {{500, 499}, {1000, 799}, {2000, 1199}, {
+ const int OVERWEIGHT_CENTS_PER_KG = 400;
+ const std::map<std::string, int> REGION_MULTIPLIER_TENTHS = {{"US", 10}, {"EU", 15}, {"IN", 12}};
+ const int FREE_SHIPPING_THRESHOLD = 7500;
+-const std::map<std::string, int> TRANSIT_DAYS = {{"US", 3}, {"EU", 5}, {"IN", 5}};
++const std::map<std::string, int> TRANSIT_DAYS = {{"US", 3}, {"EU", 6}, {"IN", 5}};
+ const int SAME_DAY_CUTOFF_HOUR = 14;
+ const std::map<std::string, std::vector<int>> ZIP_DIGITS = {{"US", {5}}, {"EU", {4, 5}}, {"IN", {6}}};
+ 

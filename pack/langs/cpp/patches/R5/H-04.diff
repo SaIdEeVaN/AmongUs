@@ -1,0 +1,12 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9e93a6c034a9631e9ad5b761cfcfa25fa140d4cd..54223bf5174d7d4dcdfddff010e06417d9e7406f 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -170,6 +170,7 @@ std::optional<double> growth_percent(int previous, int current) {
+     return half_up((static_cast<long long>(current) - previous) * 1000, previous) / 10.0;
+ }
+ 
++// Headline numbers. Revenue here already excludes shipping and tax.
+ Summary summary(const std::vector<Order>& orders) {
+     return Summary{static_cast<int>(orders.size()), revenue_total(orders), average_order_value(orders), top_products(orders, 1)};
+ }

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 95d78c829a6711746a8541c4b3d5fdfb24e78b45..ddc648772f06e3154d84c7487061b7484377b2da 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -16,7 +16,7 @@ const std::map<std::string, Coupon> COUPONS = {
+     {"FIVEOFF", {"fixed", 500}},
+ };
+ const int MAX_COUPON_PERCENT = 50;
+-const std::string ROUNDING = "half_even";
++const std::string ROUNDING = "half_up";
+ const int CENTS_PER_POINT = 100;
+ 
+ static std::map<int, Order> orders;

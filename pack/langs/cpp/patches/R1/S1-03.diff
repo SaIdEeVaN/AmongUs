@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 78e352180c56337e4fdc9205e1b0b6bde26f532d..5af0765c9e8367635bfd2669519995cae1ba694c 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -156,7 +156,7 @@ void unlock(const std::string& email) {
+ std::string tier_for_points(int points) {
+     std::string tier = TIERS[0].name;
+     for (const Tier& candidate : TIERS) {
+-        if (points >= candidate.minimum) {
++        if (points > candidate.minimum) {
+             tier = candidate.name;
+         }
+     }

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 78e352180c56337e4fdc9205e1b0b6bde26f532d..542031db19ca2a0eb9ddcbc1d873515cf622a159 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -83,7 +83,7 @@ static bool domain_ok(const std::string& domain) {
+ bool valid_email(const std::string& email) {
+     size_t at = email.find('@');
+     if (at == std::string::npos || email.find('@', at + 1) != std::string::npos) return false;
+-    return local_part_ok(email.substr(0, at)) && domain_ok(email.substr(at + 1);
++    return local_part_ok(email.substr(0, at)) && domain_ok(email.substr(at + 1));
+ }
+ 
+ bool valid_password(const std::string& password) {

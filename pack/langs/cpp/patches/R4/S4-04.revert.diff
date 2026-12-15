@@ -1,0 +1,12 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index f01798dfbb813f650ad965e631d195d1bfb1495a..542031db19ca2a0eb9ddcbc1d873515cf622a159 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -169,6 +169,7 @@ int add_points(const std::string& email, int points) {
+         throw std::invalid_argument("points must not be negative");
+     }
+     user->points += points;
++    tier_cache.erase(user->email);
+     return user->points;
+ }
+ 

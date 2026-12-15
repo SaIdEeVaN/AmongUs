@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 363aef8709d32fd68ef34696b70bfaf5e13cca7c..d056aa1a59baf6ac499a33e743f5b3ac377c0061 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -169,7 +169,7 @@ std::vector<Ranked> customer_ranking(const std::vector<Order>& orders, int count
+ 
+ // Change from previous to current as a percent, one decimal; nothing when previous is 0.
+ std::optional<double> growth_percent(int previous, int current) {
+-    return half_up((static_cast<long long>(previous) - current) * 1000, previous) / 10.0;
++    return half_up((static_cast<long long>(current) - previous) * 1000, previous) / 10.0;
+ }
+ 
+ Summary summary(const std::vector<Order>& orders) {

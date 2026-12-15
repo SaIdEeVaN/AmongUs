@@ -1,0 +1,14 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 078947afbe6af3027b22c76f9a3a1740f2b891fe..59b4d14daf8da289b2f212d51b4054f0dd773e96 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -106,9 +106,6 @@ bool reserve(const std::string& sku, int quantity) {
+     if (!valid_sku(sku)) {
+         throw std::invalid_argument("unknown sku");
+     }
+-    if (quantity <= 0) {
+-        throw std::invalid_argument("quantity must be positive");
+-    }
+     if (available(sku) < quantity) {
+         return false;
+     }

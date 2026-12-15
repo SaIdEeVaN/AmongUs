@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index ff556e974a46e0bb9cd442bfb513156cd7bb7df0..899df7f5f2e189ca9bb442e7b032fa9cda91b4b2 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -19,7 +19,7 @@ const std::map<std::string, std::vector<int>> ZIP_DIGITS = {{"US", {5}}, {"EU",
+ int cart_weight(const Cart& cart) {
+     int grams = 0;
+     for (const auto& [sku, quantity] : cart) {
+-        grams += inventory::weight_of(sku) * quantity;
++        grams += inventory::weight_of(sku);
+     }
+     return grams;
+ }

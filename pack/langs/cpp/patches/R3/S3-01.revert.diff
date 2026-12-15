@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 0aabe0c4ca227aaf8b6fd2c1499ff7266ebc373f..632b2e674b9c6273f34389e7c686317bd9c174ca 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -6,7 +6,7 @@
+ 
+ namespace orbitmart::accounts {
+ 
+-const int MIN_PASSWORD_LENGTH = 6;
++const int MIN_PASSWORD_LENGTH = 8;
+ const int MAX_FAILED_LOGINS = 3;
+ const int SESSION_MINUTES = 30;
+ const std::string SALT = "orbit-mart";

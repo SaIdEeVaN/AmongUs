@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index f4c35d9638345efc07300c03c0541201b42472fa..ff556e974a46e0bb9cd442bfb513156cd7bb7df0 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -77,7 +77,7 @@ Date add_business_days(const Date& start, int days) {
+     int remaining = days;
+     while (remaining > 0) {
+         current = current.plus_days(1);
+-        if (current.weekday() <= 6) {
++        if (current.weekday() <= 5) {
+             remaining -= 1;
+         }
+     }

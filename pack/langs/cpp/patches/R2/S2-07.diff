@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 79804ae29664771ae79f9235447586623ebe530a..af244f7399b440636f3c16e89969b4239d6fe039 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -97,7 +97,6 @@ int add_stock(const std::string& sku, double quantity) {
+         throw std::invalid_argument("quantity must be a positive whole number");
+     }
+     stock_on_hand[sku] += static_cast<int>(quantity);
+-    invalidate(sku);
+     return stock_on_hand[sku];
+ }
+ 

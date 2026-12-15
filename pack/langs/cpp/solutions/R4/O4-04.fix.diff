@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9051a8db338a52120c996f5cc240d152822b627b..6bc79368a9aeb4ee3230bb6bb73521a88a9cd543 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -150,7 +150,7 @@ double refund_rate(const std::vector<Order>& orders) {
+ }
+ 
+ int inventory_valuation() {
+-    return inventory::inventory_value() / 100;
++    return inventory::inventory_value();
+ }
+ 
+ std::vector<Ranked> customer_ranking(const std::vector<Order>& orders, int count) {

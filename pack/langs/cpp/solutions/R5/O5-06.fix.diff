@@ -1,0 +1,18 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9e93a6c034a9631e9ad5b761cfcfa25fa140d4cd..e493e1c9778fb656c6fb8e079141fb9ea00e4b6e 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -83,7 +83,12 @@ int average_order_value(const std::vector<Order>& orders) {
+ 
+ DateRange month_range(int year, int month) {
+     Date start{year, month, 1};
+-    Date end = Date{year, month + 1, 1};
++    Date end;
++    if (month == 12) {
++        end = Date{year + 1, 1, 1};
++    } else {
++        end = Date{year, month + 1, 1};
++    }
+     return DateRange{start, end};
+ }
+ 
