@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index b43e24f15e08920ff61d0f0b5e6118ea32c781c2..6dd97e134a556f8b24c2b6cd04aaccdf5fb53bbc 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -179,6 +179,9 @@ public class Billing {
+         if (!order.status.equals("paid")) {
+             throw new IllegalArgumentException("only paid orders can be cancelled");
+         }
++        for (Map.Entry<String, Integer> line : order.cart.entrySet()) {
++            Inventory.addStock(line.getKey(), line.getValue());
++        }
+         order.status = "cancelled";
+         order.refunded = order.invoice.total();
+         return order.refunded;

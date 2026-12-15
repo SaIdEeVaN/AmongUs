@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index 39f37ca1fac6c6e15611774ff893c098d513895f..39ebf15636ba0265f1112804e44bb5d227fabafd 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -74,6 +74,9 @@ public class Accounts {
+         if (!validPassword(password)) {
+             throw new IllegalArgumentException("weak password");
+         }
++        if (users.containsKey(email)) {
++            throw new IllegalArgumentException("email already registered");
++        }
+         User user = new User();
+         user.email = email;
+         user.name = name.strip();

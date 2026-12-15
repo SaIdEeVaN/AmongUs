@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index cd87f8e7a91678ff97f60c28f994d0d701964938..c2aaee91ef2af2491e84feba859d1bea3b008f6a 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -21,7 +21,7 @@ public class Shipping {
+     public static final int OVERWEIGHT_CENTS_PER_KG = 400;
+     public static final Map<String, BigDecimal> REGION_MULTIPLIER = Map.of("US", new BigDecimal("1.0"), "EU", new BigDecimal("1.5"), "IN", new BigDecimal("1.2"));
+     public static final int FREE_SHIPPING_THRESHOLD = 7500; // cents, compared with the discounted subtotal
+-    public static final Map<String, Integer> TRANSIT_DAYS = Map.of("US", 3, "EU", 6, "IN", 5);
++    public static final Map<String, Integer> TRANSIT_DAYS = Map.of("US", 3, "EU", 5, "IN", 5);
+     public static final int SAME_DAY_CUTOFF_HOUR = 14; // UTC
+     public static final Map<String, String> ZIP_PATTERNS = Map.of("US", "^\\d{5}$", "EU", "^\\d{4,5}$", "IN", "^\\d{6}$");
+ 

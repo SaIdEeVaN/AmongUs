@@ -292,8 +292,10 @@ def build(out=DEFAULT_OUT, verbose=True):
                 problems.add("red herring %s adds a pyflakes finding" % herring["id"])
         problems.raise_if_any()
         say("[4/5] releases, patches, solutions ...")
-        if out.exists():
-            shutil.rmtree(out)
+        if out.exists():  # the other languages' packs live in out/langs and are rebuilt by challenge.build_lang
+            for item in out.iterdir():
+                if item.name != "langs":
+                    shutil.rmtree(item) if item.is_dir() else item.unlink()
         (out / "releases").mkdir(parents=True)
         manifest = {"pack": "orbit-mart-sample", "version": 1, "editable_files": EDITABLE, "rounds": {}}
 

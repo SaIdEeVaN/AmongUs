@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index cdc06d513e17fb30a8a2e3d9848c0b6f447e44de..cd2d6a739f60d2de460364b31c0c5d31d96965f5 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -121,7 +121,6 @@ public class Inventory {
+             return false;
+         }
+         reserved.put(sku, reserved.get(sku) + quantity);
+-        invalidate(sku);
+         return true;
+     }
+ 

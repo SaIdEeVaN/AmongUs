@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index af49f0a971c2de6ee602aa61dbaf725f7b50fc87..5a874872d605cf2f58d450f55c62b4a1383f5732 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -228,7 +228,7 @@ public class Billing {
+     public static String formatMoney(int cents) {
+         String sign = cents < 0 ? "-" : "";
+         int amount = Math.abs(cents);
+-        return String.format("%s$%d.%d", sign, amount / 100, amount % 100);
++        return String.format("%s$%d.%02d", sign, amount / 100, amount % 100);
+     }
+ 
+     /** Charge for the unused part of a period. */

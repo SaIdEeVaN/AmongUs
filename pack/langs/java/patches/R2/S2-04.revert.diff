@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 2dfe944065859e5add6e184073be42d75569ab79..1a9ad9ff832cd1f63b874e70eed22f603be4578e 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -124,7 +124,7 @@ public class Billing {
+         if (!TAX_RATES.containsKey(region)) {
+             throw new IllegalArgumentException("unsupported region");
+         }
+-        return BigDecimal.valueOf(amount).multiply(TAX_RATES.get(region)).intValue();
++        return roundHalfUp(BigDecimal.valueOf(amount).multiply(TAX_RATES.get(region)));
+     }
+ 
+     public static Invoice invoice(String email, Map<String, Integer> cart, String region, String code) {

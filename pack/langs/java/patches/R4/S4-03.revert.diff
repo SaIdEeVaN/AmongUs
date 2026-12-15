@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index f51e957ebf7caf0958c8b25bc55944095d19ac19..4265c900646ac62802d992dab42db359ecc0d72d 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -89,7 +89,7 @@ public class Shipping {
+     /** placedAt is in UTC. Weekday orders before the cutoff hour ship that day. */
+     public static LocalDate shipDate(OffsetDateTime placedAt) {
+         LocalDate day = placedAt.toLocalDate();
+-        if (placedAt.getHour() <= SAME_DAY_CUTOFF_HOUR && day.getDayOfWeek().getValue() <= 5) {
++        if (placedAt.getHour() < SAME_DAY_CUTOFF_HOUR && day.getDayOfWeek().getValue() <= 5) {
+             return day;
+         }
+         return addBusinessDays(day, 1);

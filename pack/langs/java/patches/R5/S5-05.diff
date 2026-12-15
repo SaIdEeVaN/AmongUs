@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index e148f47a6b1f1da60f4017f03d5ac0c3708f6a5f..aaf9c0403ce0c5b778c9c25571f16ced07e90621 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -171,7 +171,7 @@ public class Reports {
+         if (previous == 0) {
+             return null;
+         }
+-        return BigDecimal.valueOf(current).subtract(BigDecimal.valueOf(previous)).multiply(BigDecimal.valueOf(100))
++        return BigDecimal.valueOf(previous).subtract(BigDecimal.valueOf(current)).multiply(BigDecimal.valueOf(100))
+                 .divide(BigDecimal.valueOf(previous), MathContext.DECIMAL128).setScale(1, RoundingMode.HALF_UP).doubleValue();
+     }
+ 

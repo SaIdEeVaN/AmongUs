@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index e148f47a6b1f1da60f4017f03d5ac0c3708f6a5f..908306482e8d20242831fa81dda47449fc3aff5e 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -97,7 +97,7 @@ public class Reports {
+         DateRange range = monthRange(year, month);
+         List<Billing.Order> found = new ArrayList<>();
+         for (Billing.Order order : orders) {
+-            LocalDate placed = order.placedAt.toLocalDate();
++            LocalDate placed = order.placedAt.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate();
+             if (!placed.isBefore(range.start()) && placed.isBefore(range.end())) {
+                 found.add(order);
+             }

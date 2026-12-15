@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index b43e24f15e08920ff61d0f0b5e6118ea32c781c2..28117eab387e8e7e0fed03e48677e661853d14bd 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -131,7 +131,7 @@ public class Billing {
+         List<Line> lines = cartLines(cart);
+         int sub = subtotal(lines);
+         int net = discountedSubtotal(email, sub, code);
+-        int ship = Shipping.quote(cart, region, sub);
++        int ship = Shipping.quote(cart, region, net);
+         int tax = taxFor(net, region); // tax applies to goods only, not shipping
+         return new Invoice(lines, sub, net, ship, tax, net + ship + tax);
+     }

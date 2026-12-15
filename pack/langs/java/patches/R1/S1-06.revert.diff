@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index 0be33d2c5066924b8e2c85a9c55b89ec91b25b5d..cdc06d513e17fb30a8a2e3d9848c0b6f447e44de 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -114,6 +114,9 @@ public class Inventory {
+         if (!validSku(sku)) {
+             throw new IllegalArgumentException("unknown sku");
+         }
++        if (quantity <= 0) {
++            throw new IllegalArgumentException("quantity must be positive");
++        }
+         if (available(sku) < quantity) {
+             return false;
+         }

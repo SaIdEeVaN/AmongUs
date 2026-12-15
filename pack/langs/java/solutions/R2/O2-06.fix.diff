@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 5af5004ff4d586ac632e80edcfed68cf710b46cc..8bac7419e13b9c6f2eb0b62f0010b287a5f3bc7f 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -50,6 +50,9 @@ public class Reports {
+     public static Map<String, Integer> unitsSold(List<Billing.Order> orders) {
+         Map<String, Integer> sold = new LinkedHashMap<>();
+         for (Billing.Order order : orders) {
++            if (order.status.equals("cancelled")) {
++                continue;
++            }
+             for (Map.Entry<String, Integer> line : order.cart.entrySet()) {
+                 sold.put(line.getKey(), sold.getOrDefault(line.getKey(), 0) + line.getValue());
+             }

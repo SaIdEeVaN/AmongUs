@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index 39ebf15636ba0265f1112804e44bb5d227fabafd..15ca6da8e3cec023dc5284184aa1012ed6fb313f 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -161,7 +161,7 @@ public class Accounts {
+     }
+ 
+     public static boolean sessionValid(OffsetDateTime issuedAt, OffsetDateTime now) {
+-        return now.isBefore(sessionExpiresAt(issuedAt));
++        return !now.isAfter(sessionExpiresAt(issuedAt));
+     }
+ 
+     /** A moment at any offset becomes the same instant in UTC. */

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 851bb217ae09d1a2019b02fae29cf471a925616e..6e17037f6799ec6ee33cad9b089fb7667685f0bc 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -217,7 +217,7 @@ public class Billing {
+         int extra = total % parts;
+         List<Integer> shares = new ArrayList<>();
+         for (int index = 0; index < parts; index++) {
+-            shares.add(index <= extra ? base + 1 : base);
++            shares.add(index < extra ? base + 1 : base);
+         }
+         return shares;
+     }

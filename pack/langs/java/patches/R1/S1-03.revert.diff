@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index a51a2fd3e993f0a2506b59e4fd39825dd553de4f..1e9954e19ccc7400290095e9ec3fb66e75633aff 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -117,7 +117,7 @@ public class Accounts {
+     public static String tierForPoints(int points) {
+         String tier = TIERS.get(0).name();
+         for (Tier candidate : TIERS) {
+-            if (points > candidate.minimum()) {
++            if (points >= candidate.minimum()) {
+                 tier = candidate.name();
+             }
+         }

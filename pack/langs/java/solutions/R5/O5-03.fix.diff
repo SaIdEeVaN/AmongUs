@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index d0d61440a0ad4336b8eb84d34e6785eabbec6146..42eaf0bcc0bd2081e828c34d73d388aecef88eb3 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -107,7 +107,7 @@ public class Billing {
+         if (coupon.kind().equals("percent")) {
+             return percentOf(amount, Math.min(coupon.value(), MAX_COUPON_PERCENT));
+         }
+-        return coupon.value();
++        return Math.min(coupon.value(), amount);
+     }
+ 
+     public static int loyaltyDiscount(String email, int amount) {

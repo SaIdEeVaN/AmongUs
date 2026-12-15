@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index c24483eb6b606fa8cc4b5b353fac010add63770f..23881f9a579e466837f17ec0453788780b9df8ef 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -189,7 +189,7 @@ public class Accounts {
+         int at = normalized.indexOf('@');
+         String local = normalized.substring(0, at);
+         String domain = normalized.substring(at + 1);
+-        return local.charAt(0) + "*".repeat(local.length()) + "@" + domain;
++        return local.charAt(0) + "*".repeat(local.length() - 1) + "@" + domain;
+     }
+ 
+     public static String initials(String email) {

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 5af5004ff4d586ac632e80edcfed68cf710b46cc..3aa486509f9af0919a829ca657a886c7f8f2bdf4 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -148,7 +148,7 @@ public class Reports {
+                 hit += 1;
+             }
+         }
+-        return percentOneDecimal(hit, orders.size());
++        return percentOneDecimal(orders.size(), hit);
+     }
+ 
+     public static int inventoryValuation() {

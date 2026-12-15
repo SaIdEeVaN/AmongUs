@@ -1,0 +1,15 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index b43e24f15e08920ff61d0f0b5e6118ea32c781c2..79814467ef98046bbec5f52e430cbb39b2467832 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -207,8 +207,8 @@ public class Billing {
+         if (parts < 1) {
+             throw new IllegalArgumentException("need at least one part");
+         }
+-        int base = total / parts;
+-        int extra = total % parts;
++        int base = parts / total;
++        int extra = parts % total;
+         List<Integer> shares = new ArrayList<>();
+         for (int index = 0; index < parts; index++) {
+             shares.add(index < extra ? base + 1 : base);

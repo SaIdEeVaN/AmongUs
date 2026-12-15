@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index b43e24f15e08920ff61d0f0b5e6118ea32c781c2..10b316b9a6effcc82ef9e505f148c4ca30c9e950 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -157,6 +157,9 @@ public class Billing {
+         int orderId = nextOrderId;
+         nextOrderId += 1;
+         orders.put(orderId, new Order(orderId, Accounts.normalizeEmail(email), new LinkedHashMap<>(cart), region, bill, "paid", 0, placedAt));
++        for (Line line : held) {
++            Inventory.commit(line.sku(), line.quantity());
++        }
+         Accounts.addPoints(email, pointsForTotal(bill.total()));
+         return orderId;
+     }

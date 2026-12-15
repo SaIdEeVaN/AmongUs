@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 6a41a504915770931e6caec0429a746c7a3e4ecc..e64147184a532435c1d2ae0fb4973f598b5cd456 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -66,7 +66,7 @@ public class Reports {
+         for (Map.Entry<String, Integer> entry : unitsSold(orders).entrySet()) {
+             best.add(new Ranked(entry.getKey(), entry.getValue()));
+         }
+-        best.sort(Comparator.comparing((Ranked item) -> item.amount()).thenComparing(Ranked::key));
++        best.sort(Comparator.comparing((Ranked item) -> -item.amount()).thenComparing(Ranked::key));
+         return best.subList(0, Math.min(count, best.size()));
+     }
+ 

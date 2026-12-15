@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index b43e24f15e08920ff61d0f0b5e6118ea32c781c2..5a3d0344fbe742539d84dc17f5f932436825bb03 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -150,6 +150,9 @@ public class Billing {
+         List<Line> held = new ArrayList<>();
+         for (Line line : bill.lines()) {
+             if (!Inventory.reserve(line.sku(), line.quantity())) {
++                for (Line heldLine : held) {
++                    Inventory.release(heldLine.sku(), heldLine.quantity());
++                }
+                 throw new IllegalArgumentException("insufficient stock for " + line.sku());
+             }
+             held.add(line);

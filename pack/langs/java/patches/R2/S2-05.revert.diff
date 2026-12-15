@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index dc7fb88c9d154cf66c2c65e9e282b553c93dd84e..23881f9a579e466837f17ec0453788780b9df8ef 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -125,6 +125,9 @@ public class Accounts {
+ 
+     public static int addPoints(String email, int points) {
+         User user = getUser(email);
++        if (points < 0) {
++            throw new IllegalArgumentException("points must not be negative");
++        }
+         user.points += points;
+         tierCache.remove(user.email);
+         return user.points;

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 070b7cd837882281465efc3378cd47cb5f3abca8..4ff1f721d311237ff66d0164c2fbb24e6250c126 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -26,7 +26,7 @@ public class Reports {
+         if (order.status.equals("cancelled")) {
+             return 0;
+         }
+-        return order.invoice.total();
++        return order.invoice.total() - order.refunded;
+     }
+ 
+     public static int revenueTotal(List<Billing.Order> orders) {

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index cd87f8e7a91678ff97f60c28f994d0d701964938..81768fb2416f2d5c31fa58798c96e66eebc4537c 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -44,7 +44,7 @@ public class Shipping {
+             }
+         }
+         Band heaviest = WEIGHT_BANDS.get(WEIGHT_BANDS.size() - 1);
+-        int extraKg = (int) Math.ceil((weightG - heaviest.maxGrams()) / 1000.0);
++        int extraKg = (int) Math.floor((weightG - heaviest.maxGrams()) / 1000.0);
+         return heaviest.cents() + extraKg * OVERWEIGHT_CENTS_PER_KG;
+     }
+ 

@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index c93c0b1559d6752b4886e785034a35bebcf01e51..90ff3d6702956f5a32ecaadad2b8e964896e739c 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -82,7 +82,6 @@ public class Inventory {
+     }
+ 
+     public static int available(String sku) {
+-        // NOTE: known issue, this ignores reservations made after midnight
+         return onHand.get(sku) - reserved.get(sku);
+     }
+ 

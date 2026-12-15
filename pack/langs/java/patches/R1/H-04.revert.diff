@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index b33eca464e277d5ac524bbf5f824f268852d42b2..6a41a504915770931e6caec0429a746c7a3e4ecc 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -180,7 +180,6 @@ public class Reports {
+                 .divide(BigDecimal.valueOf(previous), MathContext.DECIMAL128).setScale(1, RoundingMode.HALF_UP).doubleValue();
+     }
+ 
+-    /** Headline numbers. Revenue here already excludes shipping and tax. */
+     public static Summary summary(List<Billing.Order> orders) {
+         return new Summary(orders.size(), revenueTotal(orders), averageOrderValue(orders), topProducts(orders, 1));
+     }

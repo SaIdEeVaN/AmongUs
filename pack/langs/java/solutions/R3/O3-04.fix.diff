@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index 2943d36b45eeebcb68f7bc010cc00d5805d47c3c..41d5727e3cf33eddb238df0b5e3bcc3a169c374c 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -126,7 +126,7 @@ public class Inventory {
+     }
+ 
+     public static void release(String sku, int quantity) {
+-        reserved.put(sku, reserved.get(sku) - quantity);
++        reserved.put(sku, Math.max(0, reserved.get(sku) - quantity));
+         invalidate(sku);
+     }
+ 
