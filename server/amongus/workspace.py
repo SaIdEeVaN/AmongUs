@@ -176,22 +176,23 @@ class WorkspaceMixin:
     def ws_view(self, team_id):
         ev = self.event()
         number = ev["round_no"]
+        row = self.db.one("SELECT language, saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
+        language = (row["language"] or self.pack.language) if row else self._ws_default_language(team_id, number)
         base = {"enabled": self.workspace_enabled, "now": self.now(), "status": ev["status"], "round": number,
-                "languages": self.ws_languages(), "language": self.ws_language(team_id, number) if self.ws_active(team_id, number)
-                else self._ws_default_language(team_id, number), "code_runs": self.code_runs_enabled}
+                "languages": self.ws_languages(), "language": language, "code_runs": self.code_runs_enabled}
         if not self.workspace_enabled:
             return {**base, "open": False, "rev": 0}
         locked = self._ws_locked(ev)
-        row = self.db.one("SELECT * FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
         if not row:
             return {**base, "open": False, "rev": 0, "locked": locked, "available": ev["status"] == "running" and not locked}
-        language = self.ws_language(team_id, number)
         lang_pack = self._ws_lang_pack(language)
         release = self._ws_release(number, language)
         module_of = {path: module for module, path in (lang_pack.manifest.get("modules") or {}).items()}
+        records = {r["path"]: r for r in self.db.query(
+            "SELECT path, content, version, origin, updated_at FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
         files = []
-        for path in lang_pack.editable:
-            record = self.db.one("SELECT content, version, origin, updated_at FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
+        for path in lang_pack.editable:  # preserve the pack's order and editable-file boundary
+            record = records.get(path)
             if not record:
                 continue
             files.append({"path": path, "module": module_of.get(path) or _module(path), "content": record["content"], "version": record["version"], "origin": record["origin"],
@@ -203,7 +204,7 @@ class WorkspaceMixin:
             patches.append({"event": delivery["event_id"], "window": delivery["window"], "kind": delivery["kind"], "status": delivery["status"],
                             "detail": delivery["detail"] or "", "at": delivery["at"], "files": patching.patch_paths(diff), "diff": diff})
         last = self.db.one("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number))
-        can_switch = not (self.db.scalar("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number), default=0))
+        can_switch = not row["saves"]
         return {**base, "open": True, "locked": locked, "rev": sum(f["version"] for f in files), "files": files, "patches": patches,
                 "can_switch": can_switch, "runs_on": "server" if langs.is_compiled(language) else "browser",
                 "submission": self.submission_status(team_id, last["id"]) if last else None,
@@ -452,13 +453,21 @@ class WorkspaceMixin:
         return landed
 
     def _ws_apply_round(self, number):
-        crews = self.db.query("SELECT w.team_id AS id FROM workspaces w JOIN teams t ON t.id = w.team_id "
-                              "WHERE w.round_no = ? AND t.status = 'active' AND t.role IN ('crewmate', 'detective')", (number,))
-        waiting = [row["id"] for row in crews if self._pending_events(self.team(row["id"]), number)]
+        # Find work for the whole room in one read. Each worker rechecks pending events
+        # before applying anything, since a team may have changed state in the meantime.
+        waiting = self.db.query("""
+            SELECT w.team_id FROM workspaces w JOIN teams t ON t.id = w.team_id
+            WHERE w.round_no = ? AND t.status = 'active' AND t.role IN ('crewmate', 'detective')
+              AND EXISTS (
+                SELECT 1 FROM sabotage_events e
+                WHERE e.round_no = w.round_no AND e.zone = t.zone AND e.status = 'released'
+                  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.team_id = w.team_id)
+              )
+        """, (number,))
         if not waiting:
             return 0
         pool = self._ws_executor()
-        futures = [pool.submit(self._ws_apply_team, team_id, number) for team_id in waiting]
+        futures = [pool.submit(self._ws_apply_team, row["team_id"], number) for row in waiting]
         landed = 0
         for future in futures:
             try:

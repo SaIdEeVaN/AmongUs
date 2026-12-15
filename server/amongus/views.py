@@ -226,17 +226,20 @@ class ViewsMixin:
         number = self.pack.last_round()
         totals = {r["id"]: r for r in self.leaderboard()}
         last = self._finals(number)
+        ev = self.event()
+        hints = {r["team_id"]: r["n"] for r in self.db.query("SELECT team_id, COUNT(*) AS n FROM tokens WHERE kind = 'hint' GROUP BY team_id")}
+        sabotage = {r["team_id"]: r["total"] for r in self.db.query(
+            "SELECT team_id, SUM(points) AS total FROM scores WHERE category = 'sabotage' GROUP BY team_id")}
         teams = []
         impostor_total = impostor_active = 0
         for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL ORDER BY id"):
             final = last.get(t["id"])
             passed = len([p for p in (final["result"].get("passed", []) if final else []) if p.startswith("hidden/")])
-            survived = (t["ejected_round"] - 1) if t["ejected_round"] else self.event()["round_no"]
-            share = self.db.scalar("SELECT COALESCE(SUM(points), 0) FROM scores WHERE team_id = ? AND category = 'sabotage'", (t["id"],), default=0)
+            survived = (t["ejected_round"] - 1) if t["ejected_round"] else ev["round_no"]
             teams.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "role": t["role"], "status": t["status"],
                           "total": totals.get(t["id"], {}).get("total", 0), "hidden_passed_r5": passed,
-                          "hints": self._uses(t["id"], "hint"), "final_at": final["received_at"] if final else None,
-                          "rounds_survived": survived, "survival_share_total": share})
+                          "hints": hints.get(t["id"], 0), "final_at": final["received_at"] if final else None,
+                          "rounds_survived": survived, "survival_share_total": sabotage.get(t["id"], 0)})
             if t["role"] == "impostor":
                 impostor_total += 1
                 impostor_active += 1 if t["status"] == "active" else 0
@@ -247,7 +250,7 @@ class ViewsMixin:
         detectives = sorted((t for t in teams if t["role"] == "detective"), key=lambda x: (-x["total"], x["id"]))
         return {"survival_share": round(share, 3), "impostors_active": impostor_active, "impostors_total": impostor_total,
                 "band": prizes.band(share), "prizes": prizes.award(teams, share), "zone_winners": zone_winners,
-                "best_detective": detectives[0]["id"] if detectives else None, "final": self.event()["status"] == "finished"}
+                "best_detective": detectives[0]["id"] if detectives else None, "final": ev["status"] == "finished"}
 
     # ------------------------------------------------------------------------------------ moderator console
     def mod_overview(self, zone):

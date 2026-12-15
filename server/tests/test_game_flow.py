@@ -586,6 +586,44 @@ def test_the_score_page_uses_neutral_buckets_that_do_not_spell_out_a_role(world)
         assert word not in text
 
 
+def test_prize_tie_breaks_read_the_whole_room_in_a_fixed_number_of_queries(world):
+    db = world.game.db
+    first, second = sorted(world.with_role("impostor"))[:2]
+    crew = sorted(world.with_role("crewmate"))[:2]
+    for team, category in [(first, "adjust"), (second, "sabotage"), (crew[0], "adjust"), (crew[1], "adjust")]:
+        db.execute("INSERT INTO scores (team_id, round_no, category, points) VALUES (?, 1, ?, 10)", (team, category))
+    db.execute("INSERT INTO tokens (team_id, kind, round_no) VALUES (?, 'hint', 1)", (crew[0],))
+    queries = []
+    db.conn.set_trace_callback(queries.append)
+    try:
+        prizes = world.game.results()["prizes"]
+    finally:
+        db.conn.set_trace_callback(None)
+    assert [p["team"] for p in prizes] == [second, first, crew[1]]
+    assert len(queries) <= 8  # no per-team hint, score or round queries
+
+
+def test_concurrent_team_views_stay_separate_and_refresh_on_change(world):
+    from concurrent.futures import ThreadPoolExecutor
+    from amongus.api import ViewCache
+
+    views = ViewCache(world.game, ttl=1)
+    builds = []
+
+    def read(team):
+        def build():
+            builds.append(team)
+            return world.game.team_state(team)
+        return views.get(("state", team), build)["team"]["id"]
+
+    teams = ["T01", "T02"] * 8
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert list(pool.map(read, teams)) == teams
+    assert sorted(builds) == ["T01", "T02"]
+    world.game.touch()
+    assert read("T01") == "T01" and len(builds) == 3
+
+
 def test_the_final_round_ends_the_event_and_computes_prizes(world):
     world.game.db.execute("UPDATE event SET round_no = 4, status = 'break' WHERE id = 1")
     world.game.db.execute("INSERT OR IGNORE INTO rounds (round_no, started_at, finalized) VALUES (4, 0, 1)")

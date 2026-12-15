@@ -68,11 +68,11 @@ def build_router(game):
 
     @router.get("/board")
     def board():
-        return views.get("board", game.board)
+        return JSONResponse(views.get("board", game.board))
 
     @router.get("/projector")
     def projector():
-        return views.get("projector", game.projector)
+        return JSONResponse(views.get("projector", game.projector))
 
     @router.post("/logout")
     def logout(s=Depends(session_of)):
@@ -104,7 +104,7 @@ def build_router(game):
     @router.get("/state")
     def state(s=Depends(team_session)):
         # Two members of a team, and every refetch after a nudge, share one build of the team's state.
-        return views.get(("state", s["subject"]), lambda: game.team_state(s["subject"]))
+        return JSONResponse(views.get(("state", s["subject"]), lambda: game.team_state(s["subject"])))
 
     @router.get("/lobby")
     def lobby(s=Depends(team_session)):
@@ -228,12 +228,12 @@ def build_router(game):
     # ------------------------------------------------------------------------------------ browser workspace
     @router.get("/workspace")
     def workspace(s=Depends(team_session)):
-        return game.ws_view(s["subject"])
+        return JSONResponse(game.ws_view(s["subject"]))
 
     @router.post("/workspace/open")
     def workspace_open(body: dict = Body(default={}), s=Depends(team_session)):
         language = body.get("language") if isinstance(body, dict) else None
-        return game.ws_open(s["subject"], str(language) if language else None)
+        return JSONResponse(game.ws_open(s["subject"], str(language) if language else None))
 
     @router.post("/workspace/run")
     async def workspace_run(s=Depends(team_session)):
@@ -269,7 +269,7 @@ def build_router(game):
     @router.get("/mod/overview")
     def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
         number = zone_for(s, zone)
-        return views.get(("mod", number), lambda: game.mod_overview(number))
+        return JSONResponse(views.get(("mod", number), lambda: game.mod_overview(number)))
 
     @router.post("/mod/clue/{clue_id}/{action}")
     def mod_clue(clue_id: int, action: str, s=Depends(mod_or_admin)):
@@ -335,7 +335,7 @@ def build_router(game):
 
     @router.get("/admin/overview")
     def admin_overview(s=Depends(admin_only)):
-        return views.get("admin", game.admin_overview)
+        return JSONResponse(views.get("admin", game.admin_overview))
 
     @router.post("/admin/round/{action}")
     def admin_round(action: str, body: dict = Body(default={}), s=Depends(admin_only)):
@@ -449,8 +449,6 @@ class ViewCache:
     def __init__(self, game, ttl):
         self.game, self.ttl = game, ttl
         self.entries = {}
-        self.building = {}  # one lock per key: when four screens miss at once, one builds and three wait for it
-        self.lock = threading.Lock()
 
     def _fresh(self, key):
         version, stamp = self.game.version, self.game.now()
@@ -462,9 +460,10 @@ class ViewCache:
             return build()
         value = self._fresh(key)
         if value is None:
-            with self.lock:
-                gate = self.building.setdefault(key, threading.Lock())
-            with gate:
+            # One SQLite connection serves every screen. Keep a view's short reads together
+            # instead of passing the connection between dozens of threads after every SELECT.
+            # A second request for the same key can reuse the first build once it has the lock.
+            with self.game.db.lock:
                 value = self._fresh(key)  # someone may have built it while this request waited
                 if value is None:
                     version, stamp = self.game.version, self.game.now()
