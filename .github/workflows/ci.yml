@@ -82,6 +82,7 @@ jobs:
       - run: python -m challenge.build_lang java --out "$RUNNER_TEMP/java"
       # The C++ port, proven the same way with g++ (preinstalled on the runner).
       - run: python -m challenge.build_lang cpp --out "$RUNNER_TEMP/cpp"
+      - run: python -m challenge.build_lang c --out "$RUNNER_TEMP/c"
 
   portal:
     name: portal build

@@ -46,6 +46,7 @@ make ui                     # rebuild portal/dist, then commit it (see Gotchas)
 make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
 make pack-java              # python -m challenge.build_lang java: rebuild and prove pack/langs/java (needs a JDK, about 3 minutes)
 make pack-cpp               # the same for pack/langs/cpp (needs g++, about 9 minutes)
+make pack-c                 # the same for pack/langs/c (needs gcc, about 2 minutes)
 make demo-fast              # 60 bot teams, 20x speed, nothing real runs: every screen in minutes (make demo-lite is real time)
 python -m amongus rehearse --teams 12 --port 8210 --data /tmp/rehearsal   # a REAL event with no bots; writes rehearsal.json
 python -m amongus serve     # a real event: AMONGUS_RUNNER=docker, docs/RUNBOOK.md has the rest
@@ -82,7 +83,7 @@ Test files live in `server/tests/`; run one as `python -m pytest server/tests/<f
 | Limits, caching, static files (`guard.py`, `api.py`, `main.py`) | `test_guard.py`, `test_static.py`, then `sim.portal_load` |
 | Sandbox (`sandbox.py`) | `test_sandbox.py` (the isolation tests need Docker; CI has a job for them) |
 | `challenge/` or `pack/` | `make pack && make verify`, and commit the regenerated pack |
-| `challenge/langs/`, `langs.py`, compiled-language paths in `sandbox.py` or `workspace.py` | `make pack-java` / `make pack-cpp` (commit `pack/langs/`), `test_languages.py`, `test_cpp.py`, and `test_sandbox.py` with Docker |
+| `challenge/langs/`, `langs.py`, compiled-language paths in `sandbox.py` or `workspace.py` | `make pack-java` / `make pack-cpp` / `make pack-c` (commit `pack/langs/`), `test_languages.py`, `test_cpp.py`, `test_c.py`, and `test_sandbox.py` with Docker |
 | Anything in `portal/src` | `make ui`, then `smoke.mjs`; the Mission console or workspace also `runner.mjs` and `mission.mjs` |
 | `portal/src/mission/runner.py`, `results.js`, `portal/public/runtime/` | `node e2e/runner.mjs` |
 
@@ -117,6 +118,7 @@ ship/ship.py      the laptop client: ONE file, standard library only
 challenge/        builds the pack: orbitmart/ (the clean app), catalogue/ (organic bugs, sabotage, herrings), pool/ (test pools)
   langs/java/     the Java port: orbitmart/*.java, testkit/ (Check, Judge), pool/, catalogue.py; build_lang.py builds it
   langs/cpp/      the C++ port: orbitmart/*.hpp + *.cpp, testkit/ (check.hpp, calendar.hpp, runner.cpp, judge.py), pool/, catalogue.py
+  langs/c/        the C port: orbitmart/*.h + *.c, testkit/ (check.h, calendar.h, support.h, runner.c, judge.py: the same judge as C++)
 pack/             the generated SAMPLE pack: releases, patches, visible and hidden tests, solutions, manifest.json; langs/java/ the Java pack
 sim/              bots.py (real pipeline), lite.py (in-process bots), portal_load.py (browser-like load tool)
 deploy/           Dockerfile (hosted lite showcase), sandbox.Dockerfile (the scoring sandbox image)

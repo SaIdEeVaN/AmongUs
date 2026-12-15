@@ -125,9 +125,9 @@ Roster (a *browser* chip).
 
 | Question | Answer |
 | --- | --- |
-| Which language? | Python, Java or C++, picked on *Start coding*. A team can switch until its first save in a round; the default is the language it used last. Both are scored against the same tests |
+| Which language? | Python, Java, C++ or C, picked on *Start coding*. A team can switch until its first save in a round; the default is the language it used last. Both are scored against the same tests |
 | What does the team see? | Five files, a Python or Java editor, the visible tests with the reason each one fails, **Run code**, **Submit fix** |
-| Where does Run code run? | Python: in the team's own browser (real pytest on Pyodide), cached after the first load, no internet needed. Java and C++: on the game server, in the Docker sandbox, visible tests only, one run per team at a time with a 4 s gap. A busy server says so and the team presses again |
+| Where does Run code run? | Python: in the team's own browser (real pytest on Pyodide), cached after the first load, no internet needed. Java, C++ and C: on the game server, in the Docker sandbox, visible tests only, one run per team at a time with a 4 s gap. A busy server says so and the team presses again |
 | Where is the score decided? | Exactly as for a laptop: the hidden tests, in the scorer's sandbox. **Use `AMONGUS_RUNNER=docker`.** The visible-test results are a hint |
 | How does sabotage reach them? | The server applies the released patch to the team's files with `git apply --3way`, the same rule as `ship watch`. The page shows the diff and marks the patched line. A conflict is listed to the moderator like a laptop's (*apply it by hand*) |
 | Upload at 22:00? | The server uploads every browser workspace 3 seconds after the hard stop. Nobody has to press Submit. Edits are locked at 22:00 (a 3-second grace for an autosave already on its way) |
@@ -136,11 +136,11 @@ Roster (a *browser* chip).
 | Readiness (*Laptops ready*) | A browser that can run Python reports ready; a laptop's own `ship doctor` always outranks that report |
 | Two teammates at once? | Allowed. Every save carries the version it started from; a stale save is refused with the current copy and nothing is overwritten |
 
-**Java and C++ need the sandbox image on the venue laptop.** The JDK and g++ are inside it, so nothing else is installed. Rebuild it after pulling:
+**Java, C++ and C need the sandbox image on the venue laptop.** The JDK, gcc and g++ are inside it, so nothing else is installed. Rebuild it after pulling:
 `docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .` and check with `AMONGUS_RUNNER=docker python -m pytest server/tests/test_sandbox.py`.
-Java and C++ Run code is the heaviest load of the event: give the sandbox machine 8 or more cores if most teams may pick Java (README, *Sizing*).
+Java, C++ and C Run code is the heaviest load of the event: give the sandbox machine 8 or more cores if most teams may pick Java (README, *Sizing*).
 A lite or public showcase never runs code, so Java teams there can edit but not run. Wildcard (free-form Python) sabotage is marked
-*skipped* for a Java or C++ workspace, and those teams are not counted as its crew.
+*skipped* for a Java, C++ or C workspace, and those teams are not counted as its crew.
 
 **Rehearse first.** `python -m amongus rehearse --teams 12` starts a real event with no bots (teams T01 to T12, PINs 1001 to 1012, roles
 sealed, round 1 running) and writes who is who to `data/rehearsal.json`. Use it for the dress rehearsal on the venue network, with

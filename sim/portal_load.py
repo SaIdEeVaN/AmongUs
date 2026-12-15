@@ -179,7 +179,7 @@ class Typist:
             path = random.choice(sorted(self.files))
             text, version = self.files[path]
             count += 1
-            edited = text + ("\n// edit %d" if path.endswith(".java") else "\n# edit %d") % count
+            edited = text + ("\n# edit %d" if path.endswith(".py") else "\n// edit %d") % count
             reply = await self.call(http, "workspace save", "PUT", "/api/workspace/file", {"path": path, "content": edited, "base_version": version})
             if reply is None:
                 continue
@@ -219,13 +219,14 @@ async def main_async(args):
         tokens = await asyncio.gather(*[task for _code, task in logins], return_exceptions=True)
         failed = [code for (code, _t), token in zip(logins, tokens) if isinstance(token, Exception)]
         typists = []
+        languages = language_cycle(args)
         for index, ((code, _t), token) in enumerate(zip(logins, tokens)):
             if not isinstance(token, Exception):
                 clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, until, args.safety_poll))
                 if index < args.typists:
-                    java = index % max(1, round(1 / args.java)) == 0 if args.java > 0 else False
-                    typists.append(Typist(token, base, meter, until, args.type_every, "java" if java else "python",
-                                          args.run_every if java else 0.0))
+                    language = languages[index % len(languages)]
+                    typists.append(Typist(token, base, meter, until, args.type_every, language,
+                                          args.run_every if language != "python" else 0.0))
                 for _extra in range(args.per_team - 1):  # a second member on another laptop signs in on their own
                     try:
                         extra = await login(http, base, "/api/login", {"code": code, "pin": credentials.get(code, "%04d" % (1000 + int(code[1:])))})
@@ -274,7 +275,7 @@ async def main_async(args):
     if meter.refused:
         print("  %d workspace call(s) were refused the way a live round refuses them (no round running, a stale version, the hard-stop lock)" % meter.refused)
     if meter.runs:
-        print("  %d Run code presses ran on the server (Java), %d were told it was busy; runs are measured against --run-p95-budget"
+        print("  %d Run code presses ran on the server (Java, C++, C), %d were told it was busy; runs are measured against --run-p95-budget"
               % (meter.runs, meter.busy))
     if meter.retried:
         print("  %d request(s) were retried once on a fresh connection (an idle keep-alive closed at the same moment)" % meter.retried)
@@ -287,6 +288,20 @@ async def main_async(args):
         problems.append("%d errors (budget %d)" % (total_errors, args.max_errors))
     print("PASS" if not problems else "FAIL: " + "; ".join(problems))
     return 1 if problems else 0
+
+
+def language_cycle(args):
+    """The order teams are given languages in: --mix "python=2,java=1" gives python, python, java, python, python, java ..."""
+    if args.mix:
+        cycle = []
+        for part in args.mix.split(","):
+            name, _, weight = part.partition("=")
+            cycle += [name.strip()] * int(weight or 1)
+        return cycle or ["python"]
+    if args.java > 0:
+        every = max(1, round(1 / args.java))
+        return ["java"] + ["python"] * (every - 1)
+    return ["python"]
 
 
 def main(argv=None):
@@ -306,7 +321,9 @@ def main(argv=None):
     parser.add_argument("--typists", type=int, default=1000, help="how many teams also code in a browser workspace (0 for none; default: all of them)")
     parser.add_argument("--type-every", type=float, default=4.0, help="seconds between one typist's autosaves, on average")
     parser.add_argument("--java", type=float, default=0.0, help="share of the typing teams that code in Java (0.5: every second one)")
-    parser.add_argument("--run-every", type=float, default=30.0, help="seconds between a Java team's Run code presses, on average")
+    parser.add_argument("--mix", default="", help='languages of the typing teams by weight, e.g. "python=1,java=1,cpp=1,c=1" '
+                        '(overrides --java); every team but a Python one presses Run code on the server')
+    parser.add_argument("--run-every", type=float, default=30.0, help="seconds between a compiled-language team's Run code presses, on average")
     parser.add_argument("--run-p95-budget", type=int, default=15000, help="fail when Run code's p95 exceeds this many ms")
     parser.add_argument("--p95-budget", type=int, default=600, help="fail when any endpoint's p95 exceeds this many ms")
     parser.add_argument("--max-errors", type=int, default=0)
