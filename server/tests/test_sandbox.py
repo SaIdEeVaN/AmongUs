@@ -2,13 +2,14 @@
 import io
 import os
 import shutil
+import subprocess
 import sys
 import zipfile
 
 import pytest
 
 from conftest import PACK
-from amongus import sandbox
+from amongus import config, patching, sandbox
 from amongus.pack import Pack
 
 pack = Pack(PACK)
@@ -216,3 +217,69 @@ def test_a_hostile_java_submission_cannot_reach_the_network_start_a_process_or_w
     sandbox.DockerRunner().run_compiled(java, tmp_path, ["tests"], timeout=20)
     outcome = (tmp_path / "hostile.txt").read_text().split("|")
     assert outcome[0] == "no network" and outcome[2] == "read-only"  # a child process may run, but only inside the same container
+
+
+def image_has(tool):
+    """The sandbox image is built from deploy/sandbox.Dockerfile; an older build may predate C and C++."""
+    if not sandbox.DockerRunner.available() or shutil.which("docker") is None:
+        return False
+    image = config.env("SANDBOX_IMAGE", "amongus-sandbox:latest")
+    done = subprocess.run(["docker", "run", "--rm", "--network", "none", image, "sh", "-c", "command -v " + tool],
+                          capture_output=True, timeout=60)
+    return done.returncode == 0
+
+
+needs_docker_gpp = pytest.mark.skipif(not image_has("g++"), reason="no sandbox image with g++ (rebuild deploy/sandbox.Dockerfile)")
+
+
+def cpp_fixed_release(number=1):
+    cpp = pack.lang("cpp")
+    with zipfile.ZipFile(io.BytesIO(cpp.release_zip(number))) as archive:
+        release = {name: archive.read(name) for name in cpp.editable}
+    fixes = [(e["id"], (cpp.path / e["fix"]).read_text()) for e in cpp.organic(number)]
+    changed, _results = patching.apply_diffs(release, release, fixes, cpp.editable)
+    return {name: data.decode("utf-8") for name, data in {**release, **changed}.items()}
+
+
+@needs_docker_gpp
+def test_docker_and_local_runners_agree_on_a_fixed_cpp_release():
+    data = zip_of(cpp_fixed_release())
+    local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data, language="cpp")
+    docker = sandbox.make_scorer(pack, sandbox.DockerRunner(), runs=3)(1, data, language="cpp")
+    assert docker["runner"] == "docker" and docker["language"] == "cpp"
+    assert docker["passed"] == local["passed"] and not docker["failed"] and docker["lint_clean"]
+
+
+@needs_docker_gpp
+def test_a_hostile_cpp_submission_cannot_reach_the_network_or_write_outside_work(tmp_path):
+    cpp = pack.lang("cpp")
+    files = cpp_fixed_release()
+    files["orbitmart/reports.cpp"] = files["orbitmart/reports.cpp"].replace('#include "orbitmart/inventory.hpp"\n', '''#include "orbitmart/inventory.hpp"
+
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int hostile = [] {
+    std::string result;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(53);
+    inet_pton(AF_INET, "1.1.1.1", &address.sin_addr);
+    result += (s >= 0 && connect(s, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0) ? "NETWORK" : "no network";
+    FILE* etc = std::fopen("/etc/hostile", "w");
+    result += etc ? "|WROTE /etc" : "|read-only";
+    FILE* out = std::fopen("/work/hostile.txt", "w");
+    if (out) {
+        std::fputs(result.c_str(), out);
+        std::fclose(out);
+    }
+    return 0;
+}();
+''', 1)
+    flags = sandbox.scan_compiled_submission("cpp", cpp.release_zip(1), zip_of(files), cpp.editable)
+    assert any("socket" in flag for flag in flags) and any("opens files" in flag for flag in flags)
+    sandbox.build_tree(cpp, 1, zip_of(files), tmp_path)
+    sandbox.DockerRunner().run_compiled(cpp, tmp_path, ["tests"], timeout=20)
+    assert (tmp_path / "hostile.txt").read_text().split("|") == ["no network", "read-only"]

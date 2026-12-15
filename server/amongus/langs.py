@@ -5,6 +5,10 @@ detectors, scores and the visible-test list all use. Every other language is a f
 rounds, the same bug and patch ids and the same tests by name, and its manifest says which of its test files stands for which
 canonical file. A language's results are translated to canonical ids here, so nothing downstream needs to know the language.
 
+C++ (and C) run through testkit/judge.py in their pack: it compiles each module on its own with g++, so a module that does not
+compile takes down only the modules that include it, links the tests that can still run, and runs each test in its own child
+process with a time limit.
+
 Java runs through a small judge (testkit/Judge.java in its pack): it compiles the modules one by one in dependency order, so a
 module that does not compile only takes down the modules that use it (exactly as a Python module that will not import does), then
 runs each test in its own thread with a time limit and writes JSON.
@@ -19,8 +23,10 @@ from pathlib import Path
 
 LANGUAGES = {
     "python": {"label": "Python", "editor": "python", "compiled": False},
-    "java": {"label": "Java", "editor": "java", "compiled": True},
+    "java": {"label": "Java", "editor": "java", "compiled": True, "memory_mb": 640},
+    "cpp": {"label": "C++", "editor": "cpp", "compiled": True, "memory_mb": 1024},
 }
+NATIVE = ("cpp", "c")  # built by testkit/judge.py with gcc or g++
 DEFAULT = "python"
 
 JAVA_OPTIONS = ["-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Xss2m", "-Xmx256m", "-Djava.awt.headless=true"]
@@ -29,6 +35,10 @@ TEST_TIMEOUT_MS = 3000
 
 def label(language):
     return LANGUAGES.get(language, {}).get("label", language)
+
+
+def memory_mb(language, default=640):
+    return LANGUAGES.get(language, {}).get("memory_mb", default)
 
 
 def is_compiled(language):
@@ -166,3 +176,54 @@ def run_java_local(tree, modules, targets, translator, kit_classes, only=None, r
     except subprocess.TimeoutExpired:
         pass
     return read_results(out, translator, repeat)
+
+
+def native_args(modules, targets, only=None, repeat=1, out="/work/.results.json", root="/work", kit=None, budget_ms=None, jobs=2,
+                work=None):
+    """Arguments for testkit/judge.py (C and C++)."""
+    args = ["--root", root, "--modules", ",".join(modules), "--tests", ",".join(targets), "--repeat", str(repeat),
+            "--timeout-ms", str(TEST_TIMEOUT_MS), "--out", out, "--jobs", str(jobs)]
+    if kit:
+        args += ["--kit", kit]
+    if work:
+        args += ["--work", work]
+    if budget_ms:
+        args += ["--budget-ms", str(int(budget_ms))]
+    if only:
+        args += ["--only", ",".join(only)]
+    return args
+
+
+def run_native_local(tree, modules, targets, translator, kit_dir, only=None, repeat=1, timeout=60, jobs=3):
+    """Run testkit/judge.py on this machine for C or C++ (development, the pack builder, the local runner). Not a security boundary."""
+    import sys
+    tree, kit_dir = Path(tree), Path(kit_dir)
+    for tool in ("g++", "gcc"):
+        if not shutil.which(tool):
+            raise ToolMissing("%s is not installed on this machine: install a C/C++ compiler (g++) to run C++ submissions" % tool)
+    out = tree / ".results.json"
+    if out.exists():
+        out.unlink()
+    native_only = [n for n in ((translator.native(t) for t in only) if only else []) if n]
+    command = [sys.executable, "-I", str(kit_dir / "testkit" / "judge.py"),
+               *native_args(modules, targets, native_only, repeat, out=str(out), root=str(tree), kit=str(kit_dir),
+                            budget_ms=timeout * 1000, jobs=jobs)]
+    kwargs = {"cwd": tree, "env": clean_env(), "capture_output": True, "timeout": timeout + 30}
+    if os.name == "posix":
+        def limits():
+            import resource
+            os.setsid()
+            resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024 * 1024, 64 * 1024 * 1024))
+        kwargs["preexec_fn"] = limits
+    try:
+        subprocess.run(command, **kwargs)
+    except subprocess.TimeoutExpired:
+        pass
+    return read_results(out, translator, repeat)
+
+
+def run_local(language, tree, modules, targets, translator, kit_dir, only=None, repeat=1, timeout=60):
+    """A compiled language's judge on this machine."""
+    if language in NATIVE:
+        return run_native_local(tree, modules, targets, translator, kit_dir, only=only, repeat=repeat, timeout=timeout)
+    return run_java_local(tree, modules, targets, translator, compiled_kit(kit_dir), only=only, repeat=repeat, timeout=timeout)

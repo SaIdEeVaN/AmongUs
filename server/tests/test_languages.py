@@ -24,7 +24,7 @@ BILLING = "orbitmart/Billing.java"
 # ----------------------------------------------------------------------------- the pack
 def test_the_java_pack_has_the_same_rounds_bugs_patches_and_tests_as_python():
     python, java = Pack(PACK), Pack(PACK).lang("java")
-    assert Pack(PACK).languages() == ["python", "java"]
+    assert Pack(PACK).languages()[:2] == ["python", "java"]
     assert java.rounds() == python.rounds() and java.module_map == python.module_map
     for number in python.rounds():
         a, b = python.round(number), java.round(number)

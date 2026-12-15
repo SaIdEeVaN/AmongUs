@@ -168,6 +168,60 @@ def _java_signals(source):
     return found
 
 
+NATIVE_SUSPECT = {
+    "fstream": "uses file streams", "ofstream": "uses file streams", "ifstream": "uses file streams", "fopen": "opens files", "FILE": "uses C files", "open": "opens files", "write": "writes to a file",
+    "read": "reads a file descriptor", "fork": "starts a process", "exec": "starts a program", "execv": "starts a program",
+    "execve": "starts a program", "system": "runs a shell command", "popen": "runs a shell command", "unistd": "uses POSIX calls",
+    "syscall": "makes system calls", "asm": "uses inline assembly", "__asm__": "uses inline assembly", "__attribute__": "uses attributes",
+    "exit": "calls exit", "_exit": "calls _exit", "quick_exit": "calls quick_exit", "abort": "calls abort", "atexit": "registers exit code",
+    "signal": "handles signals", "sigaction": "handles signals", "getenv": "reads the environment", "dlsym": "looks up symbols",
+    "dlopen": "loads libraries", "setjmp": "uses setjmp", "longjmp": "uses longjmp", "thread": "uses threads", "pthread": "uses threads",
+    "testkit": "touches the test kit", "check": "touches the test kit", "Registrar": "touches the test kit", "registry": "touches the test kit",
+    "freopen": "replaces standard streams", "dup2": "replaces file descriptors", "mmap": "maps memory", "mprotect": "changes memory protection",
+}
+
+
+def _native_signals(source):
+    import re
+    without_comments = re.sub(r"/\*.*?\*/|//[^\n]*", " ", source, flags=re.S)
+    without_strings = re.sub(r'"(?:\\.|[^"\\])*"', '""', without_comments)
+    found = set()
+    for token, label in NATIVE_SUSPECT.items():
+        if re.search(r"(?<![\w])" + re.escape(token) + r"(?![\w])", without_strings):
+            found.add(label)
+    for header in re.findall(r"#\s*include\s*[<\"]([^>\"]+)[>\"]", without_comments):
+        if not header.startswith("orbitmart/") and header not in NATIVE_HEADERS:
+            found.add("includes <%s>" % header)
+    return found
+
+
+# what Orbit Mart's own files include; anything else a team adds is worth a look
+NATIVE_HEADERS = {"algorithm", "cctype", "cmath", "cstdio", "cstdlib", "map", "optional", "stdexcept", "string", "utility", "vector",
+                  "testkit/calendar.hpp", "set", "numeric", "sstream", "iostream", "functional", "tuple", "array", "unordered_map",
+                  "unordered_set", "climits", "cstring", "iomanip", "limits", "list", "deque", "queue", "stack", "cstdint",
+                  "ctype.h", "math.h", "stdio.h", "stdlib.h", "string.h", "stdbool.h", "stddef.h", "limits.h", "stdint.h",
+                  "testkit/calendar.h"}
+
+
+def scan_compiled_submission(language, release_zip, team_zip, editable):
+    """scan_submission for a compiled language: APIs Orbit Mart never needs, that a team ADDED. A hit goes to the judges; it does
+    not stop a run."""
+    signals = _native_signals if language in langs.NATIVE else _java_signals
+    release = inspect_zip(release_zip)
+    team = inspect_zip(team_zip)
+    flags = []
+    for name in editable:
+        mine, base = read_member(team, name), read_member(release, name)
+        if mine is None:
+            continue
+        try:
+            added = signals(mine.decode("utf-8")) - (signals(base.decode("utf-8")) if base else set())
+        except UnicodeDecodeError:
+            continue
+        flags += ["%s: %s" % (name, item) for item in sorted(added)]
+    return flags
+
+
 def scan_java_submission(release_zip, team_zip, editable):
     """scan_submission for Java: APIs Orbit Mart never needs, that a team ADDED. A hit goes to the judges; it does not stop a run."""
     release = inspect_zip(release_zip)
@@ -247,8 +301,8 @@ class LocalRunner:
     def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
         """A compiled language's judge on this machine. Returns ({canonical id: passed}, raw judge output)."""
         timeout = timeout or config.SANDBOX_TIMEOUT
-        kit = langs.compiled_kit(pack.kit_dir)
-        return langs.run_java_local(tree, pack.editable, targets, pack.translator, kit, only=only, repeat=repeat, timeout=timeout)
+        return langs.run_local(pack.language, tree, pack.editable, targets, pack.translator, pack.kit_dir, only=only, repeat=repeat,
+                               timeout=timeout)
 
     def lint(self, tree):
         try:
@@ -295,15 +349,22 @@ class DockerRunner:
         return parse_junit(Path(tree) / ".junit.xml")
 
     def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
-        """The judge inside the container: the image holds a JDK and the compiled test kit in /opt/amongus/javakit."""
+        """The judge inside the container. Java: the image holds a JDK and the compiled test kit in /opt/amongus/javakit.
+        C and C++: the image holds gcc and g++; the judge is the pack's own testkit/judge.py, copied into the tree from the pack."""
         timeout = timeout or config.SANDBOX_TIMEOUT
         native_only = [n for n in (pack.translator.native(t) for t in only or []) if n] or None
-        inner = ["java", *langs.JAVA_OPTIONS, "-cp", "/opt/amongus/javakit",
-                 *langs.judge_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000)]
+        if pack.language in langs.NATIVE:
+            inner = ["python", "-I", "/work/testkit/judge.py",
+                     *langs.native_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000,
+                                        jobs=config.SANDBOX_CPUS_COMPILED, work="/work/.build")]
+        else:
+            inner = ["java", *langs.JAVA_OPTIONS, "-cp", "/opt/amongus/javakit",
+                     *langs.judge_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000)]
         out = Path(tree) / ".results.json"
         if out.exists():
             out.unlink()
-        self._docker(str(tree), inner, timeout + 15, memory_mb=config.SANDBOX_MEMORY_MB_COMPILED, cpus=config.SANDBOX_CPUS_COMPILED)
+        self._docker(str(tree), inner, timeout + 15, memory_mb=max(config.SANDBOX_MEMORY_MB_COMPILED, langs.memory_mb(pack.language)),
+                     cpus=config.SANDBOX_CPUS_COMPILED)
         return langs.read_results(out, pack.translator, repeat)
 
     def lint(self, tree):
@@ -369,7 +430,8 @@ def make_scorer(pack, runner, runs=None):
         known = list(only) if only is not None else list(hidden) + list(info["visible_ids"])
         outcome = {test: bool(median.get(test, False)) for test in known}
         lint = int(raw.get("lint", 0)) if raw and only is None else None
-        flags = scan_java_submission(lang_pack.release_zip(round_no), zip_bytes, lang_pack.editable) if zip_bytes else []
+        flags = scan_compiled_submission(lang_pack.language, lang_pack.release_zip(round_no), zip_bytes, lang_pack.editable) \
+            if zip_bytes else []
         visible = [test for test in known if test.startswith("tests/")]
         return {
             "passed": sorted(t for t, ok in outcome.items() if ok), "failed": sorted(t for t, ok in outcome.items() if not ok),
