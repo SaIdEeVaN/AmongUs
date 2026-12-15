@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Scene } from './art.jsx'
 import { CREW_COLORS, CrewFull } from './crew.jsx'
-import { DemoNav, PortalButton, TopBar } from './shell.jsx'
+import { TopBar } from './shell.jsx'
 import { Link, navigate } from './router.jsx'
 import { Btn, Field, Icon, inputClass, useToast } from './ui.jsx'
 import { api, session } from './api.js'
@@ -36,8 +36,8 @@ export default function Register({ health }) {
   return (
     <>
       <Scene variant="bay" crew />
-      <TopBar mode="public" tour={!!health.demo} right={<PortalButton />} />
-      <main className="relative mx-auto flex w-full max-w-[34rem] flex-col px-4 pb-24 pt-8">
+      <TopBar mode="public" tour={!!health.demo} />
+      <main className="relative mx-auto flex w-full max-w-[39rem] flex-col px-4 py-6 sm:py-10">
         {done ? (
           <section className="hull hull-cyan rise flex flex-col items-center gap-4 p-7 text-center" aria-live="polite">
             <CrewFull color={CREW_COLORS[(parseInt(done.team.id.slice(1), 10) - 1) % 12]} size={120} rim="#2ad8f7" className="bob" />
@@ -52,8 +52,8 @@ export default function Register({ health }) {
             <Btn tone="ghost" onClick={() => { setDone(null); setForm(EMPTY) }} className="w-full">Register another team</Btn>
           </section>
         ) : (
-          <form onSubmit={submit} className="hull hull-cyan rise flex flex-col gap-4 p-6 sm:p-7">
-            <div className="text-center"><div className="kicker">Screen 02 · Squad enrollment</div><h1 className="title mt-2 text-5xl"><span className="skew">Team registration</span></h1><p className="m-0 mt-2 text-sm font-semibold text-muted">Register your two-member team for the 5-round technical event</p></div>
+          <form onSubmit={submit} className="hull hull-cyan rise flex flex-col gap-4 p-4 sm:p-7">
+            <div className="text-center"><div className="kicker">Squad enrollment</div><h1 className="title mt-2 text-4xl sm:text-5xl"><span className="skew">Team registration</span></h1><p className="m-0 mt-2 text-sm font-semibold text-muted">Two players per team. Include at least one email or phone number.</p></div>
             {!open && <div role="status" className="rounded-lg border border-amber/40 bg-[#3a2c08]/90 px-4 py-3 text-sm font-bold text-[#ffd873]">Registration is closed. If your team is already registered, <Link to="/login" className="underline">sign in</Link> with the code and PIN on your team card.</div>}
             {health.registration_code && (
               <Field label="Event code">
@@ -75,16 +75,16 @@ export default function Register({ health }) {
               </fieldset>
             ))}
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="College / institution"><input className={inputClass} maxLength={60} value={form.college} onChange={set('college')} placeholder="College or institution" /></Field>
+              <Field label="College (optional)"><input className={inputClass} maxLength={60} value={form.college} onChange={set('college')} placeholder="College or institution" /></Field>
               <Field label="Contact phone"><input className={inputClass} type="tel" inputMode="tel" maxLength={20} value={form.phone} onChange={set('phone')} placeholder="+91 98765 43210" /></Field>
             </div>
-            <Field label="Preferred zone (a note for the organisers)">
+            <Field label="Preferred zone (optional)">
               <select className={inputClass} value={form.zone_pref} onChange={set('zone_pref')}><option value="">No preference</option>{ZONES.map((z, i) => <option key={z} value={i + 1}>Zone {i + 1} · {z}</option>)}</select>
-              <span className="text-[.7rem] font-semibold normal-case tracking-normal text-muted">Zones are balanced by skill tier when roles are assigned, so a preference cannot be promised.</span>
+              <span className="text-[.7rem] font-semibold normal-case tracking-normal text-muted">Organisers balance zones by skill level. Your preference is not guaranteed.</span>
             </Field>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-black/20 p-3 text-sm font-semibold text-muted">
-              <input type="checkbox" required checked={form.consent} onChange={set('consent')} className="mt-1 size-4 accent-cyan" />
-              <span>We accept the fair-play protocol: reversible sabotage only, no cross-zone tampering, and we have read the rules.</span>
+              <input type="checkbox" required checked={form.consent} onChange={set('consent')} className="mt-0.5 size-4 shrink-0 accent-cyan" />
+              <span>We have read the rules and agree to fair play. We’ll only use reversible sabotage within our zone.</span>
             </label>
             {error && <div role="alert" className="rounded-lg border border-[#ff5a5a]/60 bg-[#4a0f18]/80 px-3 py-2 text-sm font-bold text-[#ffb0b0]">{error}</div>}
             <Btn type="submit" disabled={busy || !open} className="!min-h-12">{busy ? 'Registering…' : <>Register team <Icon name="arrow" size={16} className="ml-1 inline" /></>}</Btn>
@@ -93,7 +93,6 @@ export default function Register({ health }) {
         )}
       </main>
       {toastView}
-      <DemoNav enabled={!!health.demo} />
     </>
   )
 }

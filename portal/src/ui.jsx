@@ -4,6 +4,7 @@ import { Logo } from './crew.jsx'
 import { audio } from './audio.js'
 
 const ICONS = {
+  menu: ['M3 6h18M3 12h18M3 18h18'],
   speaker: ['M11 5 6 9H3v6h3l5 4V5Z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M18.5 5.5a9 9 0 0 1 0 13'],
   speakerOff: ['M11 5 6 9H3v6h3l5 4V5Z', 'M16 9l5 6', 'M21 9l-5 6'],
   clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 7v5l3 2'],

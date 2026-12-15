@@ -11,7 +11,7 @@ import Mission from './Mission.jsx'
 import Result from './Result.jsx'
 import Role from './Role.jsx'
 import Voting from './Voting.jsx'
-import { BottomNav, DemoNav, PortalButton, PreviewBanner, TopBar } from './shell.jsx'
+import { BottomNav, PreviewBanner, TopBar } from './shell.jsx'
 import { navigate, useRoute } from './router.jsx'
 import { Icon, Login, Mono, useToast } from './ui.jsx'
 import { api, mmss, noteServerTime, roundTime, session, useHealth, useLive, useNow, useSession } from './api.js'
@@ -44,7 +44,7 @@ function NotFound() {
   return (
     <>
       <Scene variant="deck" blur />
-      <TopBar mode="public" right={<PortalButton />} />
+      <TopBar mode="public" />
       <main className="mx-auto grid min-h-[70vh] max-w-lg place-items-center px-4 text-center">
         <div className="hull p-8"><div className="kicker">Signal lost</div><h1 className="title mt-2 text-6xl"><span className="skew">404</span></h1><p className="text-muted">There is nothing at this address.</p><a href="/" className="btn btn-primary mt-3 inline-block no-underline">Back to the bridge</a></div>
       </main>
@@ -58,9 +58,9 @@ function TeamLogin({ health }) {
   const open = health.registration !== false
   return (
     <>
-      <TopBar mode="public" tour={!!health.demo} right={<PortalButton />} />
-      <Login kicker="Screen 03 · Portal login" title="Team login" subtitle="Enter the team code and PIN printed on your team card."
-        hint="sign in as T05 with PIN 1005, or any team T01 to T70 (PIN 1001 to 1070). The projector is at /projector."
+      <TopBar mode="public" tour={!!health.demo} />
+      <Login kicker="Team access" title="Team login" subtitle="Use the code and PIN from your team card."
+        hint="try team T05 with PIN 1005."
         fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
         error={error || (preview ? 'The screen tour uses sample data, so nothing is checked here.' : '')}
         onSubmit={async (v) => {
@@ -73,7 +73,6 @@ function TeamLogin({ health }) {
         }}>
         <p className="m-0 text-center text-xs font-semibold text-muted">{open ? <>No team yet? <a href="/register" className="text-cyan underline" onClick={(e) => { e.preventDefault(); navigate('/register') }}>Register one</a>.</> : 'Registration is closed.'}</p>
       </Login>
-      <DemoNav enabled={!!health.demo} />
     </>
   )
 }
@@ -101,35 +100,30 @@ function GameShell({ route, demo }) {
   const timer = ev.status === 'running' ? `R${ev.round}·${mmss(ev.round_seconds - rt)}` : ev.status === 'finished' ? 'FINISHED' : 'STANDBY'
   const chips = (
     <>
-      <span className="hidden items-center gap-1.5 rounded-[10px] border border-cyan/25 bg-[#050b17]/80 px-2.5 py-1 text-xs font-extrabold sm:flex"><Crew id={state.team.id} size={24} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono></span>
+      <span className="hidden items-center gap-1.5 rounded-[10px] border border-cyan/25 bg-[#050b17]/80 px-2.5 py-1 text-xs font-extrabold min-[900px]:flex"><Crew id={state.team.id} size={24} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono></span>
       <span className="flex items-center gap-1.5 rounded-[10px] border border-red/40 bg-[#1a070c]/80 px-2.5 py-1.5 text-xs font-extrabold" aria-label="Round clock"><Icon name="clock" size={14} className="text-red" /><span className="digits !text-[.8rem]">{timer}</span></span>
     </>
   )
   const out = preview ? null : <button type="button" className="hidden text-xs font-bold text-muted underline md:block" onClick={() => { session.clear('team'); navigate('/') }}>Sign out</button>
   return (
     <>
-      {route === '/lobby' || route === '/mission' || route === '/role' || route === '/clues' || route === '/voting' || route === '/result' || route === '/leaderboard' ? null : <Scene variant="deck" blur />}
       <PreviewBanner />
       <TopBar mode="game" chips={chips} right={out} tour={demo} />
-      <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
-        {route === '/lobby' ? null : (
-          <>
-            {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}
-            {state.reactor.map((r) => <ReactorBanner key={r.zone} r={r} rt={rt} mine={r.zone === state.team.zone} />)}
-            {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
-          </>
-        )}
-        {route === '/mission' && <Mission state={state} rt={rt} toast={toast} />}
-        {route === '/role' && <Role state={state} toast={toast} />}
-        {route === '/clues' && <Clues state={state} rt={rt} />}
-        {route === '/voting' && <Voting state={state} rt={rt} toast={toast} />}
-        {route === '/result' && <Result state={state} rt={rt} />}
-        {route === '/leaderboard' && <Board state={state} />}
-      </div>
-      {route === '/lobby' && <Lobby state={state} />}
+      {route === '/lobby' ? <Lobby state={state} /> : (
+        <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
+          {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}
+          {state.reactor.map((r) => <ReactorBanner key={r.zone} r={r} rt={rt} mine={r.zone === state.team.zone} />)}
+          {state.huddle && <div className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">Emergency huddle called in your zone: {mmss(state.huddle.until_rt - rt)} left. The clock keeps running.</div>}
+          {route === '/mission' && <Mission state={state} rt={rt} toast={toast} />}
+          {route === '/role' && <Role state={state} toast={toast} />}
+          {route === '/clues' && <Clues state={state} rt={rt} />}
+          {route === '/voting' && <Voting state={state} rt={rt} toast={toast} />}
+          {route === '/result' && <Result state={state} rt={rt} />}
+          {route === '/leaderboard' && <Board state={state} />}
+        </div>
+      )}
       {!preview && <footer className="-mt-20 pb-24 text-center text-xs font-bold text-muted md:hidden">Signed in as {state.team.id} · <button type="button" className="underline" onClick={() => { session.clear('team'); navigate('/') }}>Sign out</button></footer>}
       <BottomNav />
-      <DemoNav enabled={demo} />
       {toastView}
     </>
   )
