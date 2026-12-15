@@ -80,6 +80,8 @@ jobs:
           java-version: "21"
       # The Java port: every bug and sabotage is caught by the same detectors as in Python, herrings change nothing.
       - run: python -m challenge.build_lang java --out "$RUNNER_TEMP/java"
+      # The C++ port, proven the same way with g++ (preinstalled on the runner).
+      - run: python -m challenge.build_lang cpp --out "$RUNNER_TEMP/cpp"
 
   portal:
     name: portal build

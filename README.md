@@ -38,12 +38,13 @@ python -m amongus rehearse --teams 12     # a REAL event with no bots: teams T01
 AMONGUS_RUNNER=docker python -m amongus serve   # the event itself
 ```
 
-**Java.** Before starting, a team picks **Python** or **Java** (more languages are coming). Java gets the same Orbit Mart, ported
-file for file, with the same visible and hidden tests, the same bugs and the same sabotage patches, so both languages are scored
+**Java and C++.** Before starting, a team picks **Python**, **Java** or **C++** (C is coming). Each gets the same Orbit Mart, ported
+module for module, with the same visible and hidden tests, the same bugs and the same sabotage patches, so every language is scored
 against identical tests and the scoreboard does not care which one a team used. A team can switch language until its first save in a
-round. Java's **Run code** runs on the game server, in the Docker sandbox (no network, 640 MB, 2 CPUs, 3 s a test), because a browser
-cannot compile Java. Free-form Python *wildcard* sabotage cannot reach a Java workspace, so those Java teams are left out of that
-wildcard's crew. The laptop `ship` client stays Python only.
+round. Java and C++ **Run code** runs on the game server, in the Docker sandbox (no network, 2 CPUs, 3 s a test; 640 MB for Java,
+1 GB for C++ because g++ needs it), because a browser cannot compile them. A C++ team edits a header and a source file per module
+(`orbitmart/billing.hpp` and `billing.cpp`); every bug and patch is in a `.cpp`. Free-form Python *wildcard* sabotage cannot reach a
+Java or C++ workspace, so those teams are left out of that wildcard's crew. The laptop `ship` client stays Python only.
 
 `docs/RUNBOOK.md` section 6b has the details; `docs/DECISIONS.md` 31 to 37 say why it is built this way.
 
@@ -92,7 +93,7 @@ for the team count (blank means "use the recommendation"):
   it passed with p95 15 to 40 ms and no errors on one 4-core machine. It slows (no errors, p95 about 2 to 3 s) from about
   280 open screens; nudges are spaced 1.5 s apart (`AMONGUS_NUDGE_GAP`) and read models are shared for 1 s, so 566
   screens answer at p95 2.8 s where they took 10 s before.
-* **Java Run code.** It runs on the server, so it costs real CPU. On one 4-core machine with 149 screens open, 35 Java teams pressing
+* **Java and C++ Run code.** It runs on the server, so it costs real CPU. A C++ run compiles first, so it takes about 4 to 5 s alone where Java takes about 2. On one 4-core machine with 149 screens open, 35 Java teams pressing
   Run every 30 s got answers at p50 3.8 s and p95 6.7 s with no errors, and every other endpoint stayed under 20 ms at p95. With all 70
   teams in Java pressing every minute the game still answered in under 40 ms, but Run code reached p95 about 17 s and a few presses
   were told the server is busy. For a field where most teams pick Java, use a sandbox machine with 8 or more cores
