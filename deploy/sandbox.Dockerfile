@@ -1,9 +1,9 @@
 # The scoring sandbox image for a real event. Build once on the organizer laptop (it needs the internet once, for the two base images):
 #   docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .
 # The server runs every submission in it with:
-#   --network none --memory 256m (640m for Java, 1024m for C++) --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges
+#   --network none --memory 256m (640m for Java and C, 1024m for C++) --cpus 1 --pids-limit 128 --cap-drop ALL --security-opt no-new-privileges
 # Hidden tests only ever exist inside this container, copied in per run.
-# C++ teams: the image holds gcc and g++ (C++20); the judge is the pack's own testkit/judge.py, copied into each run.
+# C and C++ teams: the image holds gcc and g++; the judge is the pack's own testkit/judge.py, copied into each run.
 # Java teams: the image also holds a JDK (copied from the Eclipse Temurin image) and the compiled Java test kit, the judge that
 # compiles a team's classes and runs the tests.
 FROM eclipse-temurin:21-jdk AS jdk

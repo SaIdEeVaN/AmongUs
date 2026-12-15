@@ -5,7 +5,7 @@ detectors, scores and the visible-test list all use. Every other language is a f
 rounds, the same bug and patch ids and the same tests by name, and its manifest says which of its test files stands for which
 canonical file. A language's results are translated to canonical ids here, so nothing downstream needs to know the language.
 
-C++ (and C) run through testkit/judge.py in their pack: it compiles each module on its own with g++, so a module that does not
+C++ and C run through testkit/judge.py in their pack: it compiles each module on its own with g++, so a module that does not
 compile takes down only the modules that include it, links the tests that can still run, and runs each test in its own child
 process with a time limit.
 
@@ -25,6 +25,7 @@ LANGUAGES = {
     "python": {"label": "Python", "editor": "python", "compiled": False},
     "java": {"label": "Java", "editor": "java", "compiled": True, "memory_mb": 640},
     "cpp": {"label": "C++", "editor": "cpp", "compiled": True, "memory_mb": 1024},
+    "c": {"label": "C", "editor": "c", "compiled": True, "memory_mb": 640},
 }
 NATIVE = ("cpp", "c")  # built by testkit/judge.py with gcc or g++
 DEFAULT = "python"

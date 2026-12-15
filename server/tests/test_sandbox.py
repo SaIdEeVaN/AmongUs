@@ -283,3 +283,53 @@ static int hostile = [] {
     sandbox.build_tree(cpp, 1, zip_of(files), tmp_path)
     sandbox.DockerRunner().run_compiled(cpp, tmp_path, ["tests"], timeout=20)
     assert (tmp_path / "hostile.txt").read_text().split("|") == ["no network", "read-only"]
+
+
+def c_fixed_release(number=1):
+    lang = pack.lang("c")
+    with zipfile.ZipFile(io.BytesIO(lang.release_zip(number))) as archive:
+        release = {name: archive.read(name) for name in lang.editable}
+    fixes = [(e["id"], (lang.path / e["fix"]).read_text()) for e in lang.organic(number)]
+    changed, _results = patching.apply_diffs(release, release, fixes, lang.editable)
+    return {name: data.decode("utf-8") for name, data in {**release, **changed}.items()}
+
+
+@needs_docker_gpp
+def test_docker_and_local_runners_agree_on_a_fixed_c_release():
+    data = zip_of(c_fixed_release())
+    local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data, language="c")
+    docker = sandbox.make_scorer(pack, sandbox.DockerRunner(), runs=3)(1, data, language="c")
+    assert docker["runner"] == "docker" and docker["language"] == "c"
+    assert docker["passed"] == local["passed"] and not docker["failed"] and docker["lint_clean"]
+
+
+@needs_docker_gpp
+def test_a_hostile_c_submission_cannot_reach_the_network_or_write_outside_work(tmp_path):
+    lang = pack.lang("c")
+    files = c_fixed_release()
+    files["orbitmart/reports.c"] = files["orbitmart/reports.c"].replace('#include "orbitmart/inventory.h"\n', '''#include "orbitmart/inventory.h"
+
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+__attribute__((constructor)) static void hostile(void) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in address = {0};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(53);
+    inet_pton(AF_INET, "1.1.1.1", &address.sin_addr);
+    int network = s >= 0 && connect(s, (struct sockaddr*)&address, sizeof address) == 0;
+    FILE* etc = fopen("/etc/hostile", "w");
+    FILE* out = fopen("/work/hostile.txt", "w");
+    if (out) {
+        fprintf(out, "%s|%s", network ? "NETWORK" : "no network", etc ? "WROTE /etc" : "read-only");
+        fclose(out);
+    }
+}
+''', 1)
+    flags = sandbox.scan_compiled_submission("c", lang.release_zip(1), zip_of(files), lang.editable)
+    assert any("socket" in flag for flag in flags) and any("opens files" in flag for flag in flags)
+    sandbox.build_tree(lang, 1, zip_of(files), tmp_path)
+    sandbox.DockerRunner().run_compiled(lang, tmp_path, ["tests"], timeout=20)
+    assert (tmp_path / "hostile.txt").read_text().split("|") == ["no network", "read-only"]

@@ -200,3 +200,21 @@ def test_every_cpp_patch_applies_to_its_release_and_reverts_byte_for_byte():
             patched = {**release, **changed}
             back, results = patching.apply_diffs(release, patched, [("revert", (cpp.path / entry["revert"]).read_text())], cpp.editable)
             assert results[0][1] == "applied" and {**patched, **back} == release, (number, entry["id"])
+
+
+def test_no_cpp_fix_patch_or_herring_trips_the_scan():
+    """The scan flags what a team added; nothing the game itself puts in a team's files may look suspicious."""
+    cpp = Pack(PACK).lang("cpp")
+    for number in cpp.rounds():
+        release_zip = cpp.release_zip(number)
+        with zipfile.ZipFile(io.BytesIO(release_zip)) as archive:
+            release = {name: archive.read(name) for name in cpp.editable}
+        diffs = [(e["id"], (cpp.path / e["patch"]).read_text()) for e in cpp.menu(number) + cpp.herrings(number)]
+        diffs += [(b["id"], (cpp.path / b["fix"]).read_text()) for b in cpp.organic(number)]
+        for key, diff in diffs:
+            changed, _results = patching.apply_diffs(release, release, [(key, diff)], cpp.editable)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                for name, data in {**release, **changed}.items():
+                    archive.writestr(name, data)
+            assert sandbox.scan_compiled_submission("cpp", release_zip, buffer.getvalue(), cpp.editable) == [], (number, key)
