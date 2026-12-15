@@ -68,6 +68,8 @@ function ClockCard({ ev, rt }) {
   )
 }
 
+const RUN_COMMANDS = { java: '$ java testkit.Judge --tests tests', cpp: '$ g++ -std=c++20 ... && ./tests', c: '$ gcc -std=c11 ... && ./tests' }
+
 export function LanguagePicker({ languages, value, onPick, label = 'Language' }) {
   if (!languages || languages.length < 2) return null
   return (
@@ -92,7 +94,7 @@ function Launch({ ws, state }) {
   return (
     <section className="hull hull-cyan flex flex-col items-center gap-4 px-6 py-9 text-center max-lg:order-1" aria-label="Start coding">
       <h2 className="title m-0 text-4xl"><span className="skew">CODE IN YOUR BROWSER</span></h2>
-      <p className="m-0 max-w-xl text-[.95rem] font-semibold leading-relaxed text-muted">Your team's copy of Orbit Mart is ready: five files, the visible tests with a Run button, and an upload to the sandbox. Sabotage patches land in this workspace on the server, exactly as they would on a laptop. Two teammates can open it at once.</p>
+      <p className="m-0 max-w-xl text-[.95rem] font-semibold leading-relaxed text-muted">Your team's copy of Orbit Mart is ready: the five parts of the shop, the visible tests with a Run button, and an upload to the sandbox. Sabotage patches land in this workspace on the server, exactly as they would on a laptop. Two teammates can open it at once.</p>
       {ws.languages.length > 1 && (
         <div className="flex flex-col items-center gap-2">
           <span className="text-xs font-extrabold uppercase tracking-wider text-muted">Pick the language your team codes in</span>
@@ -270,7 +272,7 @@ export default function Mission({ state, rt, toast }) {
                       {locked && <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border border-coral bg-[#3a0d14] px-3 py-1.5 font-mono text-[.7rem] font-bold uppercase tracking-wider text-coral"><Icon name="lock" size={13} />Hands off: locked at {mmss(ev.hard_stop)}</div>}
                     </div>
                   </section>
-                  <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} limitSeconds={ws.onServer ? 20 : 25} command={ws.language === 'java' ? '$ java testkit.Judge --tests tests' : '$ pytest tests'} /></div>
+                  <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} limitSeconds={ws.onServer ? 20 : 25} command={RUN_COMMANDS[ws.language] || '$ pytest tests'} /></div>
                   <div className="flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] max-lg:order-3">
                     <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted md:flex">
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>Enter</kbd> run</span>
