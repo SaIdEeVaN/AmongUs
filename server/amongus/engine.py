@@ -151,6 +151,9 @@ class GameCore:
             return None
         return self.db.one("SELECT * FROM sessions WHERE token = ?", (token,))
 
+    def logout(self, token):
+        self.db.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
     # ------------------------------------------------------------------------------------ teams
     def team(self, team_id):
         row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,))
@@ -673,14 +676,21 @@ class GameCore:
         source = sqlite3.connect(str(path))
         try:
             with self.db.lock:
-                kept = self.db.query("SELECT * FROM sessions") if keep_sessions else []
+                active = self.db.query("SELECT * FROM sessions")
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
-                for row in kept:  # viewers stay signed in when a permanent demo starts its next event ...
-                    if row["kind"] == "team" and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (row["subject"],)):
-                        continue  # ... except visitors' teams the snapshot does not hold: the next visitor is given that code again
-                    self.db.execute("INSERT OR REPLACE INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                                    (row["token"], row["kind"], row["subject"], row["role"], row["zone"], row["created_at"]))
+                # A restore may retain live sessions, but must never revive a signed-out token.
+                # Manual restores also drop sessions created after the snapshot.
+                saved = {row["token"] for row in self.db.query("SELECT token FROM sessions")}
+                with self.db.tx():
+                    self.db.execute("DELETE FROM sessions")
+                    for row in active:
+                        if not keep_sessions and row["token"] not in saved:
+                            continue
+                        if row["kind"] == "team" and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (row["subject"],)):
+                            continue  # a new visitor can be assigned this team code after a demo restart
+                        self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                                        (row["token"], row["kind"], row["subject"], row["role"], row["zone"], row["created_at"]))
         finally:
             source.close()
         self.db.audit("admin", "snapshot_restored", safe)

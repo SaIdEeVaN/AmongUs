@@ -74,6 +74,11 @@ def build_router(game):
     def projector():
         return views.get("projector", game.projector)
 
+    @router.post("/logout")
+    def logout(s=Depends(session_of)):
+        game.logout(s["token"])
+        return {"ok": True}
+
     @router.post("/login")
     def login(body: dict = Body(...)):
         token, team = game.login_team(body.get("code"), body.get("pin"))

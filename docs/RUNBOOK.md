@@ -40,6 +40,14 @@ python -m amongus seed --csv teams.csv                                  # or pas
 python -m amongus serve                                                 # prints the staff passwords and URLs
 ```
 
+**Protect staff access.** Reload old portal tabs after updating the server. Open exports and printable cards from the admin
+console. Allow its print pop-up and close the cards tab after printing. Treat the downloads as private.
+API clients must send `Authorization: Bearer <token>` in a header. Query tokens no longer work.
+
+Use **Sign out** before handing over a laptop. It revokes that browser session, leaving teammates on separate devices signed in.
+If the portal cannot confirm sign-out, it clears this browser and warns that the server session may still be active.
+A manual snapshot restore retains only sessions still active from the snapshot. Anyone who joined later must sign in again.
+
 Then in `/admin`:
 
 - [ ] **Runner** reads `docker` (an amber `local (not isolated)` means the sandbox image is missing).

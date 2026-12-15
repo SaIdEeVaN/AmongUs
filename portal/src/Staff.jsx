@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { api, session, useSession } from './api.js'
+import { api, session, signOut, useSession } from './api.js'
 import { Btn, Login } from './ui.jsx'
 
 /** Staff sign-in shared by the moderator and admin consoles. */
 export function StaffGate({ title, subtitle, roles, children }) {
   const who = useSession('staff')
   const [error, setError] = useState('')
+  const out = () => signOut('staff')
   if (!who) {
     return (
       <Login title={title} subtitle={subtitle} error={error}
@@ -23,9 +24,9 @@ export function StaffGate({ title, subtitle, roles, children }) {
       <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-6">
         <h1 className="m-0 font-display text-2xl font-bold">Wrong console</h1>
         <p className="text-muted">You are signed in as <b>{who.username}</b> ({who.role}). This page is for {roles.join(' or ')}.</p>
-        <Btn onClick={() => { session.clear('staff'); window.location.reload() }}>Sign out</Btn>
+        <Btn onClick={out}>Sign out</Btn>
       </main>
     )
   }
-  return children(who, () => { session.clear('staff'); window.location.reload() })
+  return children(who, out)
 }

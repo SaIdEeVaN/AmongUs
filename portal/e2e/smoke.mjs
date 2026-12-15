@@ -21,6 +21,13 @@ const watch = (page, label) => {
   page.on('pageerror', (e) => fail(`[${label}] pageerror: ${e.message.slice(0, 160)}`))
   page.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url()) && !/\/api\/login$/.test(r.url())) fail(`[${label}] HTTP ${r.status()} ${r.url().replace(base, '')}`) })
 }
+async function checkSignOut(page, kind) {
+  const response = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/logout')
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  if (!(await response).ok()) fail(kind + ' logout request failed')
+  await page.waitForFunction((key) => !localStorage.getItem(key), 'amongus.' + kind)
+  ok(kind + ' signed out')
+}
 const text = async (page) => (await page.locator('body').innerText()).replace(/\s+/g, ' ')
 const expectText = async (page, label, needle) => { const t = await text(page); if (t.toLowerCase().includes(needle.toLowerCase())) ok(`${label} shows "${needle}"`); else fail(`${label} does not show "${needle}"`) }
 
@@ -58,6 +65,7 @@ try {
   for (const [route, needle] of [['/mission', 'Round'], ['/role', 'Role'], ['/clues', 'Clue'], ['/voting', 'Voting'], ['/leaderboard', 'Leaderboard'], ['/result', 'Screen 11']]) {
     await page.goto(base + route); await sleep(1300); await expectText(page, route, needle)
   }
+  await checkSignOut(page, 'team')
   await ctx.close()
 
   // Private downloads must still work without handing a bearer token to the address bar.
@@ -79,6 +87,7 @@ try {
   if (cards.url().startsWith('blob:') && await cards.locator('.card').count()) ok('printable team cards opened')
   else fail('printable cards missing')
   await cards.close()
+  await checkSignOut(page, 'staff')
   await ctx.close()
 
   // 3. the screen tour: twelve screens of sample data

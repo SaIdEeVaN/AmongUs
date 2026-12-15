@@ -24,14 +24,22 @@ export const session = {
 
 /** The signed-in team (or staff) session, live: signing in or out anywhere re-renders everything that reads it. */
 export function useSession(kind = 'team') {
+  useEffect(() => {
+    // Discard private views on account changes in another tab, without disturbing other consoles.
+    function changed(event) {
+      if (event.storageArea === localStorage && (event.key === null || event.key === KEYS[kind])) window.location.reload()
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [kind])
   return useSyncExternalStore((fn) => { sessionSubs.add(fn); return () => sessionSubs.delete(fn) }, () => snapshot(kind), () => null)
 }
 
-export async function api(path, { method = 'GET', body, kind = 'team', fileType } = {}) {
+export async function api(path, { method = 'GET', body, kind = 'team', fileType, signal } = {}) {
   if (getPreview() && kind === 'team') return previewResponse(path, method, body)  // the screen tour never reaches the server
   const who = KEYS[kind] ? session.get(kind) : null
   const response = await fetch(path, {
-    method,
+    method, signal,
     headers: { ...(who?.token ? { Authorization: 'Bearer ' + who.token } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
@@ -42,13 +50,31 @@ export async function api(path, { method = 'GET', body, kind = 'team', fileType 
   const isJson = (response.headers.get('content-type') || '').includes('json')
   const data = isJson ? await response.json() : await response.text()
   if (!response.ok) {
-    if (response.status === 401 && who) session.clear(kind)
+    if (response.status === 401 && who && session.get(kind)?.token === who.token) session.clear(kind)
     const error = new Error((data && data.error) || 'Request failed')
     error.status = response.status
     error.data = data  // e.g. the current copy of a file a stale save was refused for
     throw error
   }
   return data
+}
+
+/** Revoke just this device's session. Always clear the local copy, including on a disconnected LAN. */
+export async function signOut(kind) {
+  const token = session.get(kind)?.token
+  if (!token || (kind === 'team' && getPreview())) return
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 5000)
+  let unconfirmed = false
+  try {
+    await api('/api/logout', { method: 'POST', kind, signal: controller.signal })
+  } catch (e) {
+    unconfirmed = e.status !== 401  // an expired token is already invalid
+  } finally {
+    clearTimeout(timeout)
+    if (session.get(kind)?.token === token) session.clear(kind)
+  }
+  if (unconfirmed) window.alert('Signed out on this device. The server could not confirm sign-out, so the session may still be active.')
 }
 
 // --- one shared WebSocket: the server only nudges ("version N is ready"); clients refetch.
