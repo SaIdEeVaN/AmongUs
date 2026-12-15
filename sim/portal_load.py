@@ -33,6 +33,8 @@ class Meter:
         self.reconnects = 0
         self.retried = 0  # a keep-alive connection the server had just closed: a browser retries these silently
         self.refused = 0  # normal refusals of a workspace call in a live round (no round, stale version, locked)
+        self.runs = 0  # Run code presses the server answered (compiled languages)
+        self.busy = 0  # Run code presses the server turned away as busy
 
     def ok(self, kind, seconds):
         self.latency.setdefault(kind, []).append(seconds * 1000)
@@ -124,10 +126,12 @@ class Typist:
     when a save is refused as stale. Refusals that are normal in a live round (no round running, a stale version, the hard-stop lock) are
     counted apart: they are not server errors."""
 
-    def __init__(self, token, base, meter, until, every):
+    def __init__(self, token, base, meter, until, every, language="python", run_every=0.0):
         self.token, self.base, self.meter, self.until, self.every = token, base, meter, until, every
         self.headers = {"Authorization": "Bearer " + token}
         self.files = {}  # path -> [text, version]
+        self.language, self.run_every = language, run_every  # a Java team also presses Run code, which runs on the server
+        self.next_run = 0.0
 
     async def call(self, http, kind, method, path, body=None):
         started = time.perf_counter()
@@ -138,19 +142,27 @@ class Typist:
             return None
         if response.status_code in (200, 304):
             self.meter.ok(kind, time.perf_counter() - started)
-        elif response.status_code in (409, 423, 429):
-            self.meter.refused += 1
+        elif response.status_code in (409, 423, 429) or (response.status_code == 503 and "/workspace/run" in path):
+            self.meter.refused += 1  # a busy Run code says so, and the person presses again: not a server error
         else:
             self.meter.fail(kind, "HTTP %d" % response.status_code)
         return response
 
     async def open(self, http):
-        reply = await self.call(http, "workspace open", "POST", "/api/workspace/open")
+        reply = await self.call(http, "workspace open", "POST", "/api/workspace/open", {"language": self.language})
         if reply is None or reply.status_code != 200:
             return False
         self.files = {f["path"]: [f["content"], f["version"]] for f in reply.json()["files"]}
-        await self.call(http, "workspace kit", "GET", "/api/workspace/kit")
+        await self.call(http, "workspace kit", "GET", "/api/workspace/kit?language=" + self.language)
+        self.next_run = time.time() + self.run_every * random.random()
         return True
+
+    async def run_code(self, http):
+        reply = await self.call(http, "workspace run (%s)" % self.language, "POST", "/api/workspace/run")
+        if reply is not None and reply.status_code == 200:
+            self.meter.runs += 1
+        elif reply is not None and reply.status_code == 503:
+            self.meter.busy += 1
 
     async def run(self, http):
         opened = False
@@ -160,10 +172,14 @@ class Typist:
             if not opened:
                 opened = await self.open(http)
                 continue
+            if self.run_every and time.time() >= self.next_run:
+                self.next_run = time.time() + self.run_every * (0.5 + random.random())
+                await self.run_code(http)
+                continue
             path = random.choice(sorted(self.files))
             text, version = self.files[path]
             count += 1
-            edited = text + "\n# edit %d" % count
+            edited = text + ("\n// edit %d" if path.endswith(".java") else "\n# edit %d") % count
             reply = await self.call(http, "workspace save", "PUT", "/api/workspace/file", {"path": path, "content": edited, "base_version": version})
             if reply is None:
                 continue
@@ -207,7 +223,9 @@ async def main_async(args):
             if not isinstance(token, Exception):
                 clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, until, args.safety_poll))
                 if index < args.typists:
-                    typists.append(Typist(token, base, meter, until, args.type_every))
+                    java = index % max(1, round(1 / args.java)) == 0 if args.java > 0 else False
+                    typists.append(Typist(token, base, meter, until, args.type_every, "java" if java else "python",
+                                          args.run_every if java else 0.0))
                 for _extra in range(args.per_team - 1):  # a second member on another laptop signs in on their own
                     try:
                         extra = await login(http, base, "/api/login", {"code": code, "pin": credentials.get(code, "%04d" % (1000 + int(code[1:])))})
@@ -236,13 +254,16 @@ async def main_async(args):
         elapsed = time.time() - started
 
     print("\n%-28s %7s %6s %7s %7s %7s %7s" % ("endpoint", "calls", "errors", "p50 ms", "p95 ms", "p99 ms", "max ms"))
-    worst = 0.0
+    worst = run_worst = 0.0
     total_errors = len(failed)
     for kind in sorted(set(meter.latency) | set(meter.errors)):
         values = meter.latency.get(kind, [])
         errors = len(meter.errors.get(kind, []))
         total_errors += errors
-        worst = max(worst, percentile(values, 0.95))
+        if kind.startswith("workspace run"):  # compiling and running tests takes seconds by nature: it has its own budget
+            run_worst = max(run_worst, percentile(values, 0.95))
+        else:
+            worst = max(worst, percentile(values, 0.95))
         print("%-28s %7d %6d %7.0f %7.0f %7.0f %7.0f" % (kind, len(values) + errors, errors, percentile(values, 0.5), percentile(values, 0.95),
                                                          percentile(values, 0.99), max(values) if values else 0))
     calls = sum(len(v) for v in meter.latency.values())
@@ -252,11 +273,16 @@ async def main_async(args):
         print("  errors on %s: %s" % (kind, sorted(set(reasons))[:4]))
     if meter.refused:
         print("  %d workspace call(s) were refused the way a live round refuses them (no round running, a stale version, the hard-stop lock)" % meter.refused)
+    if meter.runs:
+        print("  %d Run code presses ran on the server (Java), %d were told it was busy; runs are measured against --run-p95-budget"
+              % (meter.runs, meter.busy))
     if meter.retried:
         print("  %d request(s) were retried once on a fresh connection (an idle keep-alive closed at the same moment)" % meter.retried)
     problems = []
     if worst > args.p95_budget:
         problems.append("p95 %.0f ms is over the %d ms budget" % (worst, args.p95_budget))
+    if run_worst > args.run_p95_budget:
+        problems.append("Run code p95 %.0f ms is over the %d ms budget" % (run_worst, args.run_p95_budget))
     if total_errors > args.max_errors:
         problems.append("%d errors (budget %d)" % (total_errors, args.max_errors))
     print("PASS" if not problems else "FAIL: " + "; ".join(problems))
@@ -279,6 +305,9 @@ def main(argv=None):
     parser.add_argument("--staff-password", default="demo")
     parser.add_argument("--typists", type=int, default=1000, help="how many teams also code in a browser workspace (0 for none; default: all of them)")
     parser.add_argument("--type-every", type=float, default=4.0, help="seconds between one typist's autosaves, on average")
+    parser.add_argument("--java", type=float, default=0.0, help="share of the typing teams that code in Java (0.5: every second one)")
+    parser.add_argument("--run-every", type=float, default=30.0, help="seconds between a Java team's Run code presses, on average")
+    parser.add_argument("--run-p95-budget", type=int, default=15000, help="fail when Run code's p95 exceeds this many ms")
     parser.add_argument("--p95-budget", type=int, default=600, help="fail when any endpoint's p95 exceeds this many ms")
     parser.add_argument("--max-errors", type=int, default=0)
     args = parser.parse_args(argv)

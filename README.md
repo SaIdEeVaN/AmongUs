@@ -38,7 +38,14 @@ python -m amongus rehearse --teams 12     # a REAL event with no bots: teams T01
 AMONGUS_RUNNER=docker python -m amongus serve   # the event itself
 ```
 
-`docs/RUNBOOK.md` section 6b has the details; `docs/DECISIONS.md` 31 to 36 say why it is built this way.
+**Java.** Before starting, a team picks **Python** or **Java** (more languages are coming). Java gets the same Orbit Mart, ported
+file for file, with the same visible and hidden tests, the same bugs and the same sabotage patches, so both languages are scored
+against identical tests and the scoreboard does not care which one a team used. A team can switch language until its first save in a
+round. Java's **Run code** runs on the game server, in the Docker sandbox (no network, 640 MB, 2 CPUs, 3 s a test), because a browser
+cannot compile Java. Free-form Python *wildcard* sabotage cannot reach a Java workspace, so those Java teams are left out of that
+wildcard's crew. The laptop `ship` client stays Python only.
+
+`docs/RUNBOOK.md` section 6b has the details; `docs/DECISIONS.md` 31 to 37 say why it is built this way.
 
 ## See it in 60 seconds
 
@@ -85,6 +92,12 @@ for the team count (blank means "use the recommendation"):
   it passed with p95 15 to 40 ms and no errors on one 4-core machine. It slows (no errors, p95 about 2 to 3 s) from about
   280 open screens; nudges are spaced 1.5 s apart (`AMONGUS_NUDGE_GAP`) and read models are shared for 1 s, so 566
   screens answer at p95 2.8 s where they took 10 s before.
+* **Java Run code.** It runs on the server, so it costs real CPU. On one 4-core machine with 149 screens open, 35 Java teams pressing
+  Run every 30 s got answers at p50 3.8 s and p95 6.7 s with no errors, and every other endpoint stayed under 20 ms at p95. With all 70
+  teams in Java pressing every minute the game still answered in under 40 ms, but Run code reached p95 about 17 s and a few presses
+  were told the server is busy. For a field where most teams pick Java, use a sandbox machine with 8 or more cores
+  (`AMONGUS_WORKERS` = cores minus 1). Repeat presses with the same code are answered from a cache.
+  `python -m sim.portal_load ... --java 0.5 --run-every 30` measures it.
 * **Load check.** `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --seconds 120` opens 70 team portals, the projector and the staff consoles the way browsers do (WebSocket, refetch on nudge, 4 s polling) and prints latency percentiles; it exits non-zero over budget. `python -m sim.bots --teams 70` runs the real git, `ship` and sandbox pipeline.
 
 ## Look and feel

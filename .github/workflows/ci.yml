@@ -29,6 +29,10 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       # Rules, the whole game through the HTTP API with a fake clock, the real ship client against a real
       # server, and a full lite event through the finale. Docker tests skip here (see the sandbox job).
       - run: python -m pytest
@@ -70,6 +74,12 @@ jobs:
       - run: python -m challenge.verify --pack "$RUNNER_TEMP/pack" --copies 10
       # The committed pack is what the hosted demo serves: check it too.
       - run: python -m challenge.verify --pack pack --quick
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The Java port: every bug and sabotage is caught by the same detectors as in Python, herrings change nothing.
+      - run: python -m challenge.build_lang java --out "$RUNNER_TEMP/java"
 
   portal:
     name: portal build
