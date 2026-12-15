@@ -81,3 +81,39 @@ def test_a_server_error_is_reported_and_not_retried():
     meter = one_fetch(handler)
     assert meter.retried == 0
     assert meter.errors == {"team": ["HTTP 500"]}
+
+
+def test_peak_counts_simultaneous_connections_and_never_sends_credentials(monkeypatch):
+    from contextlib import asynccontextmanager
+    from sim import portal_load
+
+    meter = Meter()
+    both_connected = asyncio.Event()
+
+    async def messages():
+        if meter.live == 2:
+            both_connected.set()
+        await both_connected.wait()
+        yield '{"t":"hello"}'
+
+    urls = []
+
+    @asynccontextmanager
+    async def connect(url, **kwargs):
+        urls.append(url)
+        yield messages()
+
+    monkeypatch.setattr(portal_load.websockets, "connect", connect)
+
+    async def run():
+        clients = [Client("team", "/api/state", "tok", "https://example.invalid", meter, 4, float("inf")) for _ in range(2)]
+        tasks = [asyncio.create_task(c.listen()) for c in clients]
+        await asyncio.wait_for(both_connected.wait(), timeout=2)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    asyncio.run(run())
+    assert urls == ["wss://example.invalid/ws"] * 2
+    assert meter.peak_live == 2
+    assert meter.live == 0

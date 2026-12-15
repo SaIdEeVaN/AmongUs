@@ -30,6 +30,7 @@ class Meter:
         self.latency = {}
         self.errors = {}
         self.messages = 0
+        self.live = self.peak_live = 0
         self.reconnects = 0
         self.retried = 0  # a keep-alive connection the server had just closed: a browser retries these silently
         self.refused = 0  # normal refusals of a workspace call in a live round (no round, stale version, locked)
@@ -80,11 +81,13 @@ class Client:
             self.meter.fail(self.kind, type(error).__name__)
 
     async def listen(self):
-        ws_url = self.base.replace("http", "ws", 1) + "/ws?token=" + (self.token or "")
+        ws_url = self.base.replace("http", "ws", 1) + "/ws"
         while time.time() < self.until:
             try:
                 async with websockets.connect(ws_url, open_timeout=10, ping_interval=None) as socket:
                     self.socket_open = True
+                    self.meter.live += 1
+                    self.meter.peak_live = max(self.meter.peak_live, self.meter.live)
                     async for text in socket:
                         self.meter.messages += 1
                         try:
@@ -96,9 +99,12 @@ class Client:
                             return
             except Exception:
                 self.meter.reconnects += 1
-                await asyncio.sleep(1.5)
             finally:
-                self.socket_open = False
+                if self.socket_open:
+                    self.meter.live -= 1
+                    self.socket_open = False
+            if time.time() < self.until:
+                await asyncio.sleep(1.5)
 
     async def run(self, http):
         listener = asyncio.create_task(self.listen())
@@ -142,7 +148,7 @@ class Typist:
             return None
         if response.status_code in (200, 304):
             self.meter.ok(kind, time.perf_counter() - started)
-        elif response.status_code in (409, 423, 429) or (response.status_code == 503 and "/workspace/run" in path):
+        elif response.status_code in (409, 423) or (response.status_code == 503 and "/workspace/run" in path):
             self.meter.refused += 1  # a busy Run code says so, and the person presses again: not a server error
         else:
             self.meter.fail(kind, "HTTP %d" % response.status_code)
@@ -210,7 +216,6 @@ async def main_async(args):
         health = (await http.get(base + "/api/health")).json()
         print("server: %s teams, round %s, %s runner" % (health.get("teams"), health.get("round"), health.get("runner")))
         clients = []
-        until = time.time() + args.ramp + args.seconds + 5
         logins = []
         for n in range(1, args.teams + 1):
             code = "T%02d" % n
@@ -222,29 +227,31 @@ async def main_async(args):
         languages = language_cycle(args)
         for index, ((code, _t), token) in enumerate(zip(logins, tokens)):
             if not isinstance(token, Exception):
-                clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, until, args.safety_poll))
+                clients.append(Client("team /api/state", "/api/state", token, base, meter, args.poll, None, args.safety_poll))
                 if index < args.typists:
                     language = languages[index % len(languages)]
-                    typists.append(Typist(token, base, meter, until, args.type_every, language,
+                    typists.append(Typist(token, base, meter, None, args.type_every, language,
                                           args.run_every if language != "python" else 0.0))
                 for _extra in range(args.per_team - 1):  # a second member on another laptop signs in on their own
                     try:
                         extra = await login(http, base, "/api/login", {"code": code, "pin": credentials.get(code, "%04d" % (1000 + int(code[1:])))})
-                        clients.append(Client("team /api/state", "/api/state", extra, base, meter, args.poll, until, args.safety_poll))
+                        clients.append(Client("team /api/state", "/api/state", extra, base, meter, args.poll, None, args.safety_poll))
                     except Exception as error:
                         failed.append("%s#2 (%s)" % (code, type(error).__name__))
         for _n in range(args.projectors):
-            clients.append(Client("projector /api/projector", "/api/projector", "", base, meter, args.poll, until, args.safety_poll))
+            clients.append(Client("projector /api/projector", "/api/projector", "", base, meter, args.poll, None, args.safety_poll))
         staff = [("admin", "/api/admin/overview")] + [("mod%d" % z, "/api/mod/overview") for z in range(1, args.zones + 1)]
         for name, path in staff:
             try:
                 token = await login(http, base, "/api/staff/login", {"username": name, "password": args.staff_password})
-                clients.append(Client("staff " + path, path, token, base, meter, args.poll, until, args.safety_poll))
+                clients.append(Client("staff " + path, path, token, base, meter, args.poll, None, args.safety_poll))
             except Exception as error:
                 failed.append("%s (%s)" % (name, type(error).__name__))
-        print("%d interfaces open (team portals, %d projector screens and %d staff consoles), %d of them typing in a browser workspace; "
+        print("%d interfaces scheduled (team portals, %d projector screens and %d staff consoles), %d of them typing in a browser workspace; "
               "ramping over %d s, running %d s" % (len(clients), args.projectors, len(staff), len(typists), args.ramp, args.seconds))
         started = time.time()
+        for participant in clients + typists:
+            participant.until = started + args.ramp + args.seconds
 
         async def staggered(index, client):
             if args.ramp:  # people arrive over the ramp, not in one instant
@@ -279,7 +286,10 @@ async def main_async(args):
               % (meter.runs, meter.busy))
     if meter.retried:
         print("  %d request(s) were retried once on a fresh connection (an idle keep-alive closed at the same moment)" % meter.retried)
+    print("  %d of %d interfaces connected simultaneously at peak" % (meter.peak_live, len(clients)))
     problems = []
+    if args.require_live and meter.peak_live < len(clients):
+        problems.append("only %d of %d sockets open simultaneously" % (meter.peak_live, len(clients)))
     if worst > args.p95_budget:
         problems.append("p95 %.0f ms is over the %d ms budget" % (worst, args.p95_budget))
     if run_worst > args.run_p95_budget:
@@ -325,6 +335,7 @@ def main(argv=None):
                         '(overrides --java); every team but a Python one presses Run code on the server')
     parser.add_argument("--run-every", type=float, default=30.0, help="seconds between a compiled-language team's Run code presses, on average")
     parser.add_argument("--run-p95-budget", type=int, default=15000, help="fail when Run code's p95 exceeds this many ms")
+    parser.add_argument("--require-live", action="store_true", help="require all logged-in clients to have live sockets at the same time")
     parser.add_argument("--p95-budget", type=int, default=600, help="fail when any endpoint's p95 exceeds this many ms")
     parser.add_argument("--max-errors", type=int, default=0)
     args = parser.parse_args(argv)
