@@ -61,15 +61,31 @@ browser is preinstalled, run `npx playwright install chromium` once in `portal/`
 
 ```bash
 # from the repo root
-python -m amongus demo --lite --teams 40 --port 8100 &
+python -m amongus demo --lite --teams 40 --port 8100 --host 127.0.0.1 --data "$(mktemp -d)" &
 AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &
-python -m sim.portal_load --url http://127.0.0.1:8100 --teams 40 --seconds 25 --p95-budget 2500   # browser-like load, with typists; --teams <= the demo's
 
 # from portal/
 node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds; needs no server
 BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, the tour, a phone width (the lite demo above)
 BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit, run, sabotage, submit, scored (the rehearsal above)
 ```
+
+## Session checklist
+
+For each addition, run this load check against an isolated demo. Use two terminals, wait for the demo to be ready and
+stop it after the check. Keep real rosters and hosted services out of the test.
+
+```bash
+python -m amongus demo --lite --host 127.0.0.1 --teams 85 --scale 60 --port 8120 --data "$(mktemp -d)"
+python -m sim.portal_load --url http://127.0.0.1:8120 --teams 85 --per-team 2 --require-live --seconds 30 --p95-budget 2500
+```
+
+- Require all 170 players plus six staff consoles and one projector to be connected together. Check failed logins,
+  errors, reconnects, p95 by endpoint and the separate workspace refusal count. Loopback skips the address limits.
+- Review the change for access control, private data and resource limits. Add regression tests for security fixes and
+  repeat the load check after changes. Keep the release and security checks below.
+- Before finishing, refresh the handoff below with results, gaps and concrete questions for the next improvements.
+  Fetch, commit directly to `main`, push without force and check CI.
 
 ## If you change... run...
 
@@ -213,7 +229,21 @@ from `main`. Those accounts also hold unrelated projects: touch only this reposi
 
 ## What is proven, and what is not
 
-CI runs seven jobs: server tests on 3.11 and 3.12, the Docker sandbox, the content pack, the portal build, a 70-team load smoke, and the
+CI runs seven jobs: server tests on 3.11 and 3.12, the Docker sandbox, the content pack, the portal build, a 170-player load smoke, and the
 browser job (smoke, runner and mission). A fresh `main` should be green on all of them. Not proven: a real LAN with 70 physical laptops,
 the browser-to-Docker submit path end to end (the Docker sandbox has its own job, and `mission.mjs` scores with the local runner), and
 any browser but Chromium.
+
+## Current handoff
+
+The portal uses bearer headers for staff downloads. The public socket carries only time and version updates.
+Sign-out revokes the calling session. A snapshot restore cannot reactivate it. Keep the portal bundle and server in sync.
+The local 170-player check passed after both security changes. The second run reached 177 simultaneous connections,
+4,176 successful requests, zero request errors, failed logins or reconnects, and a worst endpoint p95 of 328 ms.
+It counted 347 expected workspace refusals separately. These numbers cover the lite demo with 85 typists on loopback.
+
+Questions for the next session
+
+- On the venue network, do 170 players stay connected through a round boundary with the normal address limits enabled?
+- How long do mixed Java, C++, C and Python teams wait to run and submit together on the organizer's Docker host?
+- Can abandoned sessions expire after an event without interrupting a long round or a paused event?

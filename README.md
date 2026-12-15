@@ -90,6 +90,10 @@ for the team count (blank means "use the recommendation"):
 * **Throughput.** The sandbox runs one scoring thread per core but one (2 to 8; `AMONGUS_WORKERS` overrides). One submission, three runs plus lint, takes about 2 s on a 4-core laptop, so 70 uploads at the hard stop clear in well under a minute with the local runner.
 * **Interface.** The reveal wall switches to one row per team above seven teams a zone, so 14 (or 20) a zone fits the stage; the replay tightens its cards when a zone drops many patches. After each server nudge every portal waits a random 120 to 620 ms before refetching, so 70 laptops do not hit the server in the same instant.
 * **Measured** (one 4-core sandbox, everything on one machine). A whole 70-team event through the real pipeline at 12x speed (`python -m amongus demo --teams 70 --scale 12`: 1,396 patches applied with `git apply --3way` on 70 working copies, 1,017 `ship test` sessions, 350 hidden-suite scorings) finished with zero errors, and each round's 70 simultaneous uploads were scored within about 30 s of the hard stop. With 77 browser-like interfaces refetching constantly on a 70-team server at 60x speed, `/api/state` answered in 4 ms at the median and 17 ms at p95 (it was 168 ms and 362 ms before the refetch jitter).
+* **170-player regression check.** CI starts a fresh 85-team lite event and signs in both members of each team.
+  It requires all 170 player sockets, six staff consoles and one projector to be open together. One player per team
+  edits files. The check fails on request errors, failed sign-ins or endpoint p95 above 2.5 seconds.
+  See the [session checklist](CLAUDE.md#session-checklist) to repeat it locally. Test compilation and the venue LAN separately.
 * **150 people.** `python -m sim.portal_load --teams 70 --per-team 2 --projectors 3 --ramp 30 --seconds 120` opens both
   members' portals for 70 teams plus three projectors and the staff consoles (149 screens). With a state change every second
   it passed with p95 15 to 40 ms and no errors on one 4-core machine. It slows (no errors, p95 about 2 to 3 s) from about

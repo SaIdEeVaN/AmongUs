@@ -106,7 +106,7 @@ jobs:
           fi
 
   load:
-    name: 70-team load smoke
+    name: 170-player load smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -117,14 +117,14 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
-      # A whole 70-team event at 60x speed (a round every 30 s, so state changes constantly) ...
-      - name: Start the lite demo with 70 teams
+      # An 85-team event at 60x speed (a round every 30 s, so state changes constantly) ...
+      - name: Start the lite demo with 85 teams
         run: |
-          python -m amongus demo --lite --teams 70 --scale 60 --port 8100 --data "$RUNNER_TEMP/data" > "$RUNNER_TEMP/server.log" 2>&1 &
+          python -m amongus demo --lite --teams 85 --scale 60 --port 8100 --data "$RUNNER_TEMP/data" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8100/api/health && break; sleep 1; done
-      # ... and 77 browser-like interfaces on it. The budget is lenient: this is a smoke test on a shared 2-core runner.
-      - name: Browser-like load (70 portals, projector, staff consoles)
-        run: python -m sim.portal_load --url http://127.0.0.1:8100 --teams 70 --seconds 25 --p95-budget 2500
+      # ... and two players per team plus seven display and staff clients. The budget is lenient: this is a smoke test on a shared 2-core runner.
+      - name: Browser-like load (170 portals, projector, staff consoles)
+        run: python -m sim.portal_load --url http://127.0.0.1:8100 --teams 85 --per-team 2 --require-live --seconds 30 --p95-budget 2500
       - name: Server log
         if: failure()
         run: tail -60 "$RUNNER_TEMP/server.log"
