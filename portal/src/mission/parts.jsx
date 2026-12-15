@@ -65,7 +65,7 @@ export function FileTabs({ files, active, onPick, status }) {
           <button key={f.path} role="tab" aria-selected={on} type="button" onClick={() => onPick(f.path)}
             className={`flex shrink-0 items-center gap-2 border-r border-cyan/15 px-4 py-3 font-mono text-[.78rem] font-bold transition-colors ${on ? 'bg-cyan/[.13] text-cyan shadow-[inset_0_2px_0_var(--color-cyan)]' : 'text-muted hover:bg-cyan/[.06] hover:text-ink'}`}>
             <Dot tone={status(f)} />
-            {f.module}.py
+            {f.path.split('/').pop()}
             {f.dirty && <span className="text-amber" title="Not saved yet" aria-label="not saved yet">●</span>}
           </button>
         )
@@ -84,7 +84,7 @@ export function FileList({ files, active, onPick, status }) {
           <button key={f.path} type="button" onClick={() => onPick(f.path)} aria-current={f.path === active}
             className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left font-mono text-[.8rem] font-bold transition-colors ${f.path === active ? 'border-cyan/40 bg-cyan/[.12] text-cyan' : 'border-transparent text-muted hover:bg-cyan/[.06] hover:text-ink'}`}>
             <Icon name="code" size={14} className="opacity-70" />
-            <span className="min-w-0 flex-1 truncate">{f.module}.py</span>
+            <span className="min-w-0 flex-1 truncate">{f.path.split('/').pop()}</span>
             {(tone === 'amber' || f.changed) && <span className={`rounded px-1.5 py-px font-sans text-[.6rem] font-extrabold uppercase tracking-wider ${tone === 'amber' ? 'bg-amber/15 text-amber' : 'bg-white/10 text-ink/70'}`}>{tone === 'amber' ? 'patched' : 'edited'}</span>}
             <Dot tone={tone} className="mx-0.5" />
             <span className="sr-only">{label[tone]}</span>
@@ -126,9 +126,12 @@ export function TestList({ tests, onJump }) {
   )
 }
 
-export function OutputPanel({ run, phase, total, limitSeconds = 25 }) {
+export function OutputPanel({ run, phase, total, limitSeconds = 25, onServer = false, command = '$ pytest tests' }) {
   const body = (() => {
-    if (run.state === 'running') return <div className="flex items-center gap-2.5 text-amber"><Spinner />{phase === 'ready' ? `Running ${total} tests…` : 'Starting Python in your browser (first run only, a few seconds)…'}</div>
+    if (run.state === 'running') {
+      if (onServer) return <div className="flex items-center gap-2.5 text-amber"><Spinner />Compiling and running {total} tests on the game server…</div>
+      return <div className="flex items-center gap-2.5 text-amber"><Spinner />{phase === 'ready' ? `Running ${total} tests…` : 'Starting Python in your browser (first run only, a few seconds)…'}</div>
+    }
     if (run.state === 'timeout') return <div className="text-coral">Stopped after {limitSeconds} s: your code never finished. Look for a loop that cannot end.</div>
     if (run.state === 'error') return <div className="text-coral">The test runner could not start: {run.message}. Reload the page and try again.</div>
     if (run.state === 'done') {
@@ -136,6 +139,9 @@ export function OutputPanel({ run, phase, total, limitSeconds = 25 }) {
       return (
         <>
           <div className={run.failed ? 'text-coral' : 'text-mint'}>{run.failed ? `${run.failed} failed, ${run.passed} passed` : `All ${run.passed} visible tests pass`} in {run.seconds}s</div>
+          {(run.compile || []).slice(0, 2).map((e, index) => (
+            <div key={`c${index}`} className="mt-1 truncate text-amber" title={e.message}>does not compile · {String(e.file).split('/').pop()}:{e.line} {e.message}</div>
+          ))}
           {bad.slice(0, 4).map((t) => (
             <div key={t.id} className="mt-1 truncate text-muted" title={`${t.where} ${t.message}`}><span className="text-coral">✗</span> {t.module || 'smoke'} · {humanTest(t.name)}{t.where ? <span className="text-ink/60"> → {t.where}</span> : null}</div>
           ))}
@@ -143,12 +149,12 @@ export function OutputPanel({ run, phase, total, limitSeconds = 25 }) {
         </>
       )
     }
-    return <div className="text-muted">Press <strong className="text-ink">Run code</strong> to run the {total} visible tests here in your browser. They are a hint, not the score.</div>
+    return <div className="text-muted">Press <strong className="text-ink">Run code</strong> to run the {total} visible tests {onServer ? 'on the game server' : 'here in your browser'}. They are a hint, not the score.</div>
   })()
   return (
     <section className="screen flex flex-col overflow-hidden" aria-label="Test output" aria-live="polite">
       <div className="flex items-center justify-between gap-3 border-b border-cyan/15 px-4 py-2">
-        <div className="flex items-center gap-2 font-mono text-[.74rem] font-bold text-muted"><Icon name="terminal" size={14} className="text-cyan" />$ pytest tests</div>
+        <div className="flex items-center gap-2 font-mono text-[.74rem] font-bold text-muted"><Icon name="terminal" size={14} className="text-cyan" />{command}</div>
         <span className="font-mono text-[.66rem] font-bold uppercase tracking-wider text-muted">{run.state === 'running' ? 'running' : run.state === 'done' ? `finished ${ago(run.at / 1000)}` : 'idle'}</span>
       </div>
       <div className="min-h-[5.5rem] px-4 py-3 font-mono text-[.8rem] leading-relaxed">{body}</div>

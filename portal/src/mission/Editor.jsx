@@ -4,9 +4,10 @@ import { Decoration, EditorView, GutterMarker, WidgetType, drawSelection, gutter
 import { defaultKeymap, history, historyKeymap, indentWithTab, temporarilySetTabFocusMode } from '@codemirror/commands'
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { python } from '@codemirror/lang-python'
+import { languageFor } from './clike.js'
 import { tags as t } from '@lezer/highlight'
 
-// The code editor of the Mission console: CodeMirror 6 in the ship's colours. Loaded on demand (the other screens never pay for it).
+// The code editor of the Mission console: CodeMirror 6 in the ship's colours, for Python or Java (by the file's extension). Loaded on demand (the other screens never pay for it).
 // It owns the text while a person types; the page tells it about outside changes (a patch landed, a save was refused) through `value`.
 
 const outside = Annotation.define()  // marks a change the page made, so it is not echoed back as an edit
@@ -14,7 +15,8 @@ const outside = Annotation.define()  // marks a change the page made, so it is n
 const palette = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.definitionKeyword, t.moduleKeyword, t.operatorKeyword], color: '#ff7b7b' },
   { tag: [t.string, t.special(t.string), t.regexp], color: '#5ff0a0' },
-  { tag: [t.number, t.bool, t.null], color: '#ffc83d' },
+  { tag: [t.number, t.bool, t.null, t.atom], color: '#ffc83d' },
+  { tag: [t.typeName, t.meta], color: '#c3adff' },
   { tag: t.comment, color: '#8da2c4', fontStyle: 'italic' },
   { tag: [t.function(t.variableName), t.function(t.definition(t.variableName)), t.function(t.propertyName)], color: '#2ad8f7' },
   { tag: [t.className, t.definition(t.className)], color: '#ffd873' },
@@ -109,7 +111,7 @@ const Editor = forwardRef(function Editor({ path, value, readOnly, patchedLines,
 
   const extensions = () => [
     lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), drawSelection(), bracketMatching(),
-    python(), syntaxHighlighting(palette), theme, marks,
+    languageFor(path) || python(), syntaxHighlighting(palette), theme, marks,
     indentUnit.of('    '), EditorState.tabSize.of(4),
     lock.current.of([EditorState.readOnly.of(!!readOnly), EditorView.editable.of(!readOnly)]),
     EditorView.contentAttributes.of({ 'aria-label': label || 'Code editor', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' }),

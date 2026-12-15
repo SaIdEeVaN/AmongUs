@@ -4,8 +4,9 @@ import { onRunnerPhase, runTests, runnerPhase, warm } from './runner.js'
 import { summarize } from './results.js'
 
 // Everything the Mission console does with a team's code, in one hook: the server's copy of the files, what has been typed but not yet saved,
-// the autosave (with the version rule that stops a save from overwriting a patch), the patches that land, Run code in the browser, and Submit.
-// The server never runs the code; it stores the files, applies sabotage and hands the zip to the scorer, exactly as for a laptop.
+// the autosave (with the version rule that stops a save from overwriting a patch), the patches that land, Run code, and Submit.
+// Python runs in the browser and the server never runs it; it stores the files, applies sabotage and hands the zip to the scorer, exactly as
+// for a laptop. Java cannot run in a browser, so its Run code saves first and asks the server to run the visible tests in its sandbox.
 
 const AUTOSAVE_MS = 1600
 const POLL_SCORING_MS = 2000
@@ -77,16 +78,23 @@ export function useWorkspace({ enabled, running, round, rev, rt, hardStop, toast
     try { const next = await api('/api/workspace'); apply(next); setLoadError(''); return next } catch (error) { setLoadError(error.message); return null }
   }, [enabled, apply])
 
-  const open = useCallback(async () => {
-    try { apply(await api('/api/workspace/open', { method: 'POST' })); setLoadError('') } catch (error) { toast(error.message, 'err') }
+  const open = useCallback(async (language) => {
+    try {
+      apply(await api('/api/workspace/open', { method: 'POST', body: typeof language === 'string' ? { language } : {} }))
+      setLoadError('')
+      setRun({ state: 'idle' })
+    } catch (error) { toast(error.message, 'err') }
   }, [apply, toast])
 
   useEffect(() => { if (enabled && running) reload() }, [enabled, running, round, reload])
   // the kit (the visible tests, conftest and pytest.ini) is the same for every team: fetch it once the workspace is open
+  const language = view?.language || 'python'
+  const kitPath = `/api/workspace/kit?language=${encodeURIComponent(language)}`
+  const kitFresh = (k) => k && k.round === round && (k.language || 'python') === language
   useEffect(() => {
-    if (!view?.open || kit.current?.round === round) return
-    api('/api/workspace/kit').then((k) => { kit.current = k; setTotal(k.visible_ids.length) }).catch(() => {})
-  }, [view?.open, round])
+    if (!view?.open || kitFresh(kit.current)) return
+    api(kitPath).then((k) => { kit.current = k; setTotal(k.visible_ids.length) }).catch(() => {})
+  }, [view?.open, round, language])
   // the team state carries a revision number: a patch landed (or a teammate saved) when it is not the one this screen knows
   useEffect(() => { if (view?.open && rev && rev !== revSeen.current) reload() }, [rev, view?.open, reload])
 
@@ -120,7 +128,7 @@ export function useWorkspace({ enabled, running, round, rev, rt, hardStop, toast
           setView((v) => v && ({ ...v, files: v.files.map((f) => (f.path === path ? { ...f, content: sent, version: reply.version, origin: 'edit', changed: true } : f)) }))
           if (draftsRef.current[path] === sent) commitDrafts(omit(draftsRef.current, path))  // typed more meanwhile? it stays a draft
         } catch (error) {
-          if (error.status === 409 && error.data?.current) setConflict({ path, server: { ...error.data.current, module: path.split('/').pop().replace('.py', '') } })
+          if (error.status === 409 && error.data?.current) setConflict({ path, server: { ...error.data.current, module: (view?.files || []).find((f) => f.path === path)?.module || path.split('/').pop().replace(/\.\w+$/, '') } })
           else if (error.status === 423) { state = 'locked'; break }
           else throw error
         }
@@ -179,23 +187,32 @@ export function useWorkspace({ enabled, running, round, rev, rt, hardStop, toast
   // ----------------------------------------------------------------------------------------------- run, submit
   const files = useMemo(() => (view?.files || []).map((f) => ({ ...f, content: drafts[f.path] ?? f.content, dirty: drafts[f.path] !== undefined })), [view?.files, drafts])
 
+  const onServer = view?.runs_on === 'server'
   const runCode = useCallback(async (options) => {
     if (run.state === 'running') return
     setRun({ state: 'running' })
     try {
-      kit.current = kit.current?.round === round ? kit.current : await api('/api/workspace/kit')
-      const bundle = { ...kit.current.files }
-      for (const f of files) bundle[f.path] = f.content
-      const raw = await runTests({ files: bundle })
+      kit.current = kitFresh(kit.current) ? kit.current : await api(kitPath)
+      let raw
+      if (onServer) {
+        await flush()  // the server runs what it has saved
+        raw = await api('/api/workspace/run', { method: 'POST' })
+      } else {
+        const bundle = { ...kit.current.files }
+        for (const f of files) bundle[f.path] = f.content
+        raw = await runTests({ files: bundle })
+      }
       if (raw.timedOut) return setRun({ state: 'timeout', at: Date.now() })
       const summary = summarize(raw.rows, kit.current)
-      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, at: Date.now() })
+      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: Date.now() })
       if (options?.report !== false && Date.now() - lastReport.current > 3000) {  // a hint for the moderators and the Mission panel, like `ship test`
         lastReport.current = Date.now()
         api('/api/workspace/test-report', { method: 'POST', body: { modules: summary.modules } }).catch(() => {})
       }
-    } catch (error) { setRun({ state: 'error', message: error.message }) }
-  }, [run.state, round, files])
+    } catch (error) {
+      if (error.status === 429 || error.status === 503) { toast(error.message, 'err', 'EASY'); setRun((r) => (r.state === 'running' ? { state: 'idle' } : r)) } else setRun({ state: 'error', message: error.message })
+    }
+  }, [run.state, round, files, onServer, kitPath, flush, toast])
 
   const submit = useCallback(async () => {
     setSubmitting(true)
@@ -239,5 +256,7 @@ export function useWorkspace({ enabled, running, round, rev, rt, hardStop, toast
     locked: !!view?.locked, submission: view?.submission || null, uploads: view ? view.uploads !== false : true,
     save, drafts, conflict, resolveConflict, edit, flush, openWorkspace: open, reload,
     run, runCode, submit, submitting, total: run.total || total,
+    language, languages: view?.languages || [{ id: 'python', label: 'Python' }], canSwitch: !!view?.can_switch,
+    onServer, codeRuns: view ? view.code_runs !== false : true,
   }
 }
