@@ -4,6 +4,9 @@
 @import "@fontsource/bangers/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
 @import "@fontsource/jetbrains-mono/700.css";
+@import "./navigation.css";
+@import "./landing.css";
+@import "./lobby.css";
 
 /* The look: a dark spaceship at night. Glass panels with thin cyan borders and corner studs, red CTAs, cyan outlines,
    italic comic titles (Bangers), cinematic SVG scenes behind the content (art.jsx). All artwork is drawn in this repo;
