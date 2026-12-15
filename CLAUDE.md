@@ -238,9 +238,11 @@ any browser but Chromium.
 
 The portal uses bearer headers for staff downloads. The public socket carries only time and version updates.
 Sign-out revokes the calling session. A snapshot restore cannot reactivate it. Keep the portal bundle and server in sync.
-The local 170-player check passed after both security changes. The second run reached 177 simultaneous connections,
-4,176 successful requests, zero request errors, failed logins or reconnects, and a worst endpoint p95 of 328 ms.
-It counted 347 expected workspace refusals separately. These numbers cover the lite demo with 85 typists on loopback.
+The first 170-player CI run exceeded the 2.5 s budget. Screen refreshes now group SQLite reads, and the simulator
+gives each browser its own HTTP connections so one large connection pool cannot stall the whole room.
+The latest local run reached 177 simultaneous connections, 4,288 successful requests, zero request errors, failed
+logins or reconnects, and a worst endpoint p95 of 60 ms. It counted 330 expected workspace refusals separately.
+These numbers cover the lite demo with 85 typists on loopback. Compare future results using the same simulator.
 
 Questions for the next session
 

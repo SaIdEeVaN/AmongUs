@@ -15,8 +15,10 @@ import argparse
 import asyncio
 import json
 import random
+import ssl
 import sys
 import time
+from contextlib import AsyncExitStack
 
 import httpx
 import websockets
@@ -212,7 +214,7 @@ async def main_async(args):
     credentials = json.loads(open(args.credentials, encoding="utf-8").read()) if args.credentials else {}
     size = args.teams * args.per_team + args.projectors + 40
     limits = httpx.Limits(max_connections=size, max_keepalive_connections=size)
-    async with httpx.AsyncClient(timeout=20, limits=limits) as http:
+    async with httpx.AsyncClient(timeout=20, limits=limits) as http, AsyncExitStack() as stack:
         health = (await http.get(base + "/api/health")).json()
         print("server: %s teams, round %s, %s runner" % (health.get("teams"), health.get("round"), health.get("runner")))
         clients = []
@@ -249,6 +251,11 @@ async def main_async(args):
                 failed.append("%s (%s)" % (name, type(error).__name__))
         print("%d interfaces scheduled (team portals, %d projector screens and %d staff consoles), %d of them typing in a browser workspace; "
               "ramping over %d s, running %d s" % (len(clients), args.projectors, len(staff), len(typists), args.ramp, args.seconds))
+        # Give each browser its own connections, including its workspace edits. With a single
+        # shared pool every GET scans the idle connections of the whole room on the load driver.
+        tls = ssl.create_default_context()
+        browsers = [await stack.enter_async_context(httpx.AsyncClient(timeout=20, verify=tls)) for _ in clients]
+        writers = {typist.token: typist for typist in typists}
         started = time.time()
         for participant in clients + typists:
             participant.until = started + args.ramp + args.seconds
@@ -256,9 +263,14 @@ async def main_async(args):
         async def staggered(index, client):
             if args.ramp:  # people arrive over the ramp, not in one instant
                 await asyncio.sleep(args.ramp * index / max(len(clients), 1))
-            await client.run(http)
+            browser = browsers[index]
+            writer = writers.get(client.token)
+            if writer:
+                await asyncio.gather(client.run(browser), writer.run(browser))
+            else:
+                await client.run(browser)
 
-        await asyncio.gather(*[staggered(i, client) for i, client in enumerate(clients)], *[typist.run(http) for typist in typists])
+        await asyncio.gather(*[staggered(i, client) for i, client in enumerate(clients)])
         elapsed = time.time() - started
 
     print("\n%-28s %7s %6s %7s %7s %7s %7s" % ("endpoint", "calls", "errors", "p50 ms", "p95 ms", "p99 ms", "max ms"))
