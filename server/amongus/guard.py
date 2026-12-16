@@ -19,6 +19,7 @@ entries from the right: those are the ones the proxies wrote, and anything furth
 On a LAN leave it unset: a laptop could otherwise claim any address.
 AMONGUS_GUARD=0 switches the whole guard off.
 """
+import hashlib
 import json
 import time
 
@@ -65,7 +66,7 @@ class Guard:
         self.buckets = {}   # address -> [tokens, last refill]
         self.failures = {}  # address -> [timestamps of failed sign-ins in the last minute]
         self.sockets = {}   # address -> open sockets
-        self.good = {}      # session tokens that the server accepted -> when, so a locked address keeps its real screens
+        self.good = {}      # accepted session fingerprints -> time, so a locked address keeps its real screens
         self.blocked = 0    # requests refused, shown in the admin console's server card
         self._pruned = clock()
 
@@ -93,7 +94,8 @@ class Guard:
     def _session(scope):
         for name, value in scope.get("headers") or ():
             if name == b"authorization" and value[:7].lower() == b"bearer ":
-                return value[7:71]
+                # Budgets and expiry bookkeeping do not need a copy of the bearer.
+                return hashlib.sha256(value[7:]).digest() if len(value) > 7 else None
         return None
 
     async def _refuse(self, send, wait, message):
@@ -133,6 +135,7 @@ class Guard:
             return await self.app(scope, receive, send)  # the interface's static files
         auth = path in AUTH_PATHS and scope.get("method") == "POST"
         session = None if path in PUBLIC_PATHS else self._session(scope)
+        known = session in self.good
         recent = [t for t in self.failures.get(ip, []) if now - t < 60]
         if recent:
             self.failures[ip] = recent
@@ -140,7 +143,7 @@ class Guard:
             # one person guessing PINs locks out new sign-ins for a minute, not the screens that are already open.
             # The public read-only screens (projector, leaderboard, health) stay up: they are cached and cost nothing.
             public_read = path in PUBLIC_PATHS and not auth
-            if len(recent) >= self.auth_fails and not public_read and not (session and session in self.good):
+            if len(recent) >= self.auth_fails and not public_read and not known:
                 return await self._refuse(send, 60 - (now - recent[0]), "Too many failed sign-ins from this device. Wait a minute.")
         # Sign-ins only count against the address ceiling: a room behind one address signs in all at once at the start,
         # and the failed-attempt limit above is what stops guessing.
@@ -153,8 +156,17 @@ class Guard:
         async def watch(message):  # count the sign-ins that fail and the unknown tokens, not the requests that work
             if message["type"] == "http.response.start":
                 if message["status"] in failing:
-                    self.failures.setdefault(ip, []).append(self.clock())
+                    # A whole room can reach its session deadline together behind
+                    # one address. Ignore expiry for polls already in flight when
+                    # a known session is rejected. Subsequent attempts count again.
+                    if known:
+                        self.good.pop(session, None)
+                    else:
+                        self.failures.setdefault(ip, []).append(self.clock())
                 elif session and message["status"] < 400:
-                    self.good[session] = self.clock()
+                    if path == "/api/logout":
+                        self.good.pop(session, None)
+                    else:
+                        self.good[session] = self.clock()
             await send(message)
         return await self.app(scope, receive, watch)

@@ -38,6 +38,11 @@ def _hash(secret, salt):
     return hashlib.pbkdf2_hmac("sha256", str(secret).encode("utf-8"), salt.encode("utf-8"), 20000).hex()
 
 
+def _session_key(token):
+    """Only store the fingerprint of the randomly generated 192-bit bearer token."""
+    return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 class GameCore:
     def __init__(self, db, pack, data_dir, scorer, now=time.time, hmac_key=None, allow_uploads=True,
                  runner_name="local", inline_scoring=False, demo=False):
@@ -49,6 +54,8 @@ class GameCore:
         self.scorer = scorer
         self._now = now
         db.now = self.now
+        self._session_seconds = config.session_seconds()
+        self._upgrade_sessions()
         self.hmac_key = hmac_key or secrets.token_hex(16)
         self.allow_uploads = allow_uploads
         self.runner_name = runner_name
@@ -99,6 +106,16 @@ class GameCore:
             return dirty, self.version
 
     # ------------------------------------------------------------------------------------ auth
+    def _prune_sessions(self):
+        self.db.execute("DELETE FROM sessions WHERE created_at <= ?", (self.now() - self._session_seconds,))
+
+    def _upgrade_sessions(self):
+        """Keep live browsers signed in when upgrading a database that stored bare tokens."""
+        with self.db.tx():
+            self._prune_sessions()
+            for row in self.db.query("SELECT token FROM sessions WHERE token NOT LIKE 'sha256:%'"):
+                self.db.execute("UPDATE sessions SET token = ? WHERE token = ?", (_session_key(row["token"]), row["token"]))
+
     def ensure_staff(self, accounts):
         """accounts: {username: (role, zone, password)}. Existing accounts keep their password."""
         for username, (role, zone, password) in accounts.items():
@@ -120,16 +137,17 @@ class GameCore:
     def login_team(self, code, pin):
         code = str(code or "").strip().upper()
         self._throttle("team:" + code)
-        team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
-        if not team or str(team["pin"]) != str(pin or "").strip():
-            self._failed("team:" + code)
-            raise GameError("Wrong team code or PIN.", 401)
-        return self._open_team_session(team)
+        with self.db.lock:  # issue the session before a concurrent PIN change can revoke it
+            team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
+            if not team or str(team["pin"]) != str(pin or "").strip():
+                self._failed("team:" + code)
+                raise GameError("Wrong team code or PIN.", 401)
+            return self._open_team_session(team)
 
     def _open_team_session(self, team):
         token = secrets.token_urlsafe(24)
         self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'team', ?, 'team', ?, ?)",
-                        (token, team["id"], team["zone"], self.now()))
+                        (_session_key(token), team["id"], team["zone"], self.now()))
         self.db.audit(team["id"], "login")
         return token, self.public_team(team)
 
@@ -142,17 +160,23 @@ class GameCore:
             raise GameError("Wrong username or password.", 401)
         token = secrets.token_urlsafe(24)
         self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'staff', ?, ?, ?, ?)",
-                        (token, username, row["role"], row["zone"], self.now()))
+                        (_session_key(token), username, row["role"], row["zone"], self.now()))
         self.db.audit(username, "staff_login")
         return token, {"username": username, "role": row["role"], "zone": row["zone"]}
 
     def session(self, token):
         if not token:
             return None
-        return self.db.one("SELECT * FROM sessions WHERE token = ?", (token,))
+        # Polling must not keep an unattended browser signed in forever. Enforce
+        # the deadline on every lookup, independently of the periodic cleanup.
+        row = self.db.one("SELECT kind, subject, role, zone, created_at FROM sessions WHERE token = ? AND created_at > ?",
+                          (_session_key(token), self.now() - self._session_seconds))
+        if row:
+            row["token"] = token  # /logout revokes this device's bearer
+        return row
 
     def logout(self, token):
-        self.db.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        self.db.execute("DELETE FROM sessions WHERE token = ?", (_session_key(token),))
 
     # ------------------------------------------------------------------------------------ teams
     def team(self, team_id):
@@ -177,20 +201,23 @@ class GameCore:
             raise GameError("The event has started; teams can no longer be added.")
         if not str(name or "").strip():
             raise GameError("A team needs a name.")
-        existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
-        if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
-            raise GameError("At most %d teams (codes T01 to T%d)." % (config.MAX_TEAMS, config.MAX_TEAMS))
-        pin = str(pin) if pin else (existing["pin"] if existing else "%04d" % random.SystemRandom().randrange(10000))
-        if existing:
-            self.db.execute("UPDATE teams SET name = ?, members = ?, contact = ?, tier = ?, pin = ?, seat = ? WHERE id = ?",
-                            (name.strip(), dumps(list(members)), contact, tier, pin, seat, team_id))
-            self.db.audit("admin", "team_updated", team_id)
-        else:
-            self.db.execute("INSERT INTO teams (id, name, members, contact, tier, pin, seat) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                            (team_id, name.strip(), dumps(list(members)), contact, tier, pin, seat))
-            self.db.audit("admin", "team_added", team_id)
-            if self.event()["roles_sealed"]:
-                self._place_late(team_id)
+        with self.db.tx():
+            existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
+            if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
+                raise GameError("At most %d teams (codes T01 to T%d)." % (config.MAX_TEAMS, config.MAX_TEAMS))
+            pin = str(pin) if pin else (existing["pin"] if existing else "%04d" % random.SystemRandom().randrange(10000))
+            if existing:
+                if existing["pin"] != pin:
+                    self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team_id,))
+                self.db.execute("UPDATE teams SET name = ?, members = ?, contact = ?, tier = ?, pin = ?, seat = ? WHERE id = ?",
+                                (name.strip(), dumps(list(members)), contact, tier, pin, seat, team_id))
+                self.db.audit("admin", "team_updated", team_id)
+            else:
+                self.db.execute("INSERT INTO teams (id, name, members, contact, tier, pin, seat) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (team_id, name.strip(), dumps(list(members)), contact, tier, pin, seat))
+                self.db.audit("admin", "team_added", team_id)
+                if self.event()["roles_sealed"]:
+                    self._place_late(team_id)
         self.touch()
         return team_id, pin
 
@@ -651,6 +678,7 @@ class GameCore:
     def backup_to(self, *directories):
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.now()))
         try:
+            self._prune_sessions()
             for directory in directories:
                 directory = Path(directory)
                 directory.mkdir(parents=True, exist_ok=True)
@@ -662,6 +690,7 @@ class GameCore:
 
     def snapshot(self, name):
         safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "event"
+        self._prune_sessions()
         self.db.backup(self.data_dir / "snapshots" / (safe + ".sqlite"))
         self.db.audit("admin", "snapshot", safe)
         return safe
@@ -676,12 +705,14 @@ class GameCore:
         source = sqlite3.connect(str(path))
         try:
             with self.db.lock:
+                self._prune_sessions()
                 active = self.db.query("SELECT * FROM sessions")
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
                 # A restore may retain live sessions, but must never revive a signed-out token.
                 # Manual restores also drop sessions created after the snapshot.
-                saved = {row["token"] for row in self.db.query("SELECT token FROM sessions")}
+                saved = {token if token.startswith("sha256:") else _session_key(token)
+                         for (token,) in self.db.conn.execute("SELECT token FROM sessions")}
                 with self.db.tx():
                     self.db.execute("DELETE FROM sessions")
                     for row in active:

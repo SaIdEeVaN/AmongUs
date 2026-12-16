@@ -135,3 +135,25 @@ def test_forwarded_for_is_only_believed_behind_a_proxy():
     assert client_address(scope(headers=spoof), 0) == "10.0.0.5"  # LAN: the header is ignored
     assert client_address(scope(headers=spoof), 1) == "9.9.9.9"  # one proxy: the entry it wrote, not the client's own
     assert client_address(scope(headers=spoof), 2) == "1.2.3.4"
+
+
+def test_expiring_active_browsers_together_does_not_lock_out_the_whole_room():
+    guard = Guard(app_status(200), rate=100, burst=100, auth_fails=2, clock=Clock())
+    browsers = [scope(token="client-%d" % n) for n in range(4)]
+    for browser in browsers:
+        assert call(guard, browser)[0] == 200
+    guard.app = app_status(401)
+    for browser in browsers:
+        assert call(guard, browser)[0] == 401
+    assert not guard.good
+    assert not guard.failures
+    assert [call(guard, browsers[0])[0] for _ in range(3)] == [401, 401, 429]
+
+
+def test_guard_discards_signed_out_sessions_and_retains_no_raw_bearer():
+    guard = Guard(app_status(200), trust_proxy=0, clock=Clock())
+    assert call(guard, scope(token="signed-in"))[0] == 200
+    assert guard.good and b"signed-in" not in guard.good
+    assert ("session", b"signed-in") not in guard.buckets
+    assert call(guard, scope(path="/api/logout", method="POST", token="signed-in"))[0] == 200
+    assert not guard.good

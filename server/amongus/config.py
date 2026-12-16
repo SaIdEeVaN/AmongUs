@@ -4,6 +4,8 @@ Times inside a round are "round seconds" (0-1800). The server clock maps real ti
 round seconds through a time scale, so the whole 30-minute script can run in minutes for demos.
 """
 import os
+from functools import cache
+from pathlib import Path
 
 # ---------------------------------------------------------------- the 30-minute round script
 ROUND_SECONDS = 1800
@@ -123,7 +125,6 @@ SANDBOX_MEMORY_MB_COMPILED = 640  # a JVM that compiles and runs the tests needs
 SANDBOX_CPUS_COMPILED = 2  # a JVM on one CPU spends most of a run starting up (2.5 s against 1.5 s with two); the run is still capped
 RUN_CODE_TIMEOUT = 20  # Run code for a compiled language: compile and run the visible tests on the server
 RUN_CODE_COOLDOWN = 4  # seconds between two Run code presses of one team
-RUN_CODE_QUEUE_WAIT = 10  # a press waits this long for a free sandbox slot, then the team is told the server is busy
 SHIP_POLL_SECONDS = 10
 BACKUP_SECONDS = 60
 
@@ -139,14 +140,95 @@ def env(name, default=None):
     return os.environ.get("AMONGUS_" + name, default)
 
 
+def session_seconds():
+    """Maximum age of one signed-in session, in seconds."""
+    value = env("SESSION_HOURS", "12").strip()
+    if value.isdecimal() and 1 <= int(value) <= 168:
+        return int(value) * 3600
+    raise ValueError("AMONGUS_SESSION_HOURS must be a whole number from 1 to 168.")
+
+
+def _worker_override(name):
+    try:
+        return max(0, min(32, int(env(name, 0))))
+    except ValueError:
+        return 0
+
+
 def workers():
     """Scoring threads: one per core but one, between 2 and 8, unless AMONGUS_WORKERS says otherwise.
     At the hard stop every team uploads at once (60 to 70), and each upload is run three times."""
-    try:
-        wanted = int(env("WORKERS", 0))
-    except ValueError:
-        wanted = 0
-    if wanted > 0:
-        return min(wanted, 32)
+    wanted = _worker_override("WORKERS")
+    if wanted:
+        return wanted
     cores = os.cpu_count()
     return SANDBOX_WORKERS if not cores else max(2, min(8, cores - 1))
+
+
+def _read_limit(path):
+    try:
+        return path.read_text().strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
+def _cgroup_dirs(root, membership):
+    """Include enclosing quotas, e.g. a systemd slice with a stricter limit than its child."""
+    yield root
+    for line in membership.splitlines():
+        hierarchy, _, path = line.partition("::/")
+        if hierarchy != "0" or ".." in path.split("/"):
+            continue
+        for part in path.split("/"):
+            if part:
+                root /= part
+                yield root
+
+
+def _hardware_limits(root, membership):
+    """Upper bounds for logical CPUs and RAM in bytes, including Linux container limits."""
+    cpus, memory = [], []
+    if cores := os.cpu_count():
+        cpus.append(cores)
+    try:
+        cpus.append(len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        pass
+    try:
+        pages, size = os.sysconf("SC_PHYS_PAGES"), os.sysconf("SC_PAGE_SIZE")
+        if pages > 0 and size > 0:
+            memory.append(pages * size)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+    for directory in _cgroup_dirs(root, membership):
+        cpu = _read_limit(directory / "cpu.max").split()
+        ram = _read_limit(directory / "memory.max")
+        if directory == root:  # older hosts may use separate v1 controller mounts
+            if not cpu:
+                cpu = [_read_limit(root / "cpu" / name) for name in ("cpu.cfs_quota_us", "cpu.cfs_period_us")]
+            if not ram:
+                ram = _read_limit(root / "memory/memory.limit_in_bytes")
+        if len(cpu) == 2 and all(n.isdecimal() and int(n) > 0 for n in cpu):
+            cpus.append(max(1, int(cpu[0]) // int(cpu[1])))
+        if ram.isdecimal() and int(ram) > 0:
+            memory.append(int(ram))
+    return min(cpus, default=1), min(memory, default=None)
+
+
+@cache
+def _auto_compile_workers():
+    """Size the visible build pool once per server. Leave room for scoring and the portal."""
+    from . import langs
+
+    cores, ram = _hardware_limits(Path("/sys/fs/cgroup"), _read_limit(Path("/proc/self/cgroup")))
+    slot_mb = max(SANDBOX_MEMORY_MB_COMPILED, *(langs.memory_mb(name) for name in langs.LANGUAGES))
+    # Keep a CPU free if possible and spend at most half the memory on compiler containers.
+    cpu_slots = (cores - 1) // SANDBOX_CPUS_COMPILED
+    memory_slots = ram // (2 * slot_mb * 1024 ** 2) if ram else 2
+    return max(1, min(16, cpu_slots, memory_slots))
+
+
+def compile_workers():
+    """A dedicated compiler override takes precedence over the legacy shared worker setting."""
+    return _worker_override("COMPILE_WORKERS") or _worker_override("WORKERS") or _auto_compile_workers()
