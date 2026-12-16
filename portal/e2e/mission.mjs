@@ -120,8 +120,8 @@ try {
   await page.getByText('ALREADY SENT').waitFor({ timeout: 10000 })
   check(true, 'submitting the same code again is recognised, not scored twice')
 
-  // A third team compiles C in the sandbox from the browser and receives its result by polling one ticket.
-  const compiledTeam = roster.teams.filter((t) => t.role === 'crewmate')[2]
+  // Use the Impostor's C workspace so the pending patch from this test cannot change its revision.
+  const compiledTeam = impostor
   const compiledLogin = await post('/api/login', { code: compiledTeam.id, pin: compiledTeam.pin })
   const compiled = await open({ width: 390, height: 844 }, compiledLogin)
   const starts = []
@@ -137,8 +137,12 @@ try {
   await compiled.getByRole('tab').first().waitFor()
   const run = compiled.getByRole('button', { name: /run code/i }).first()
   await run.click()
-  await compiled.waitForFunction(() => /\d+ (passed|failed)/.test(document.querySelector('[aria-label="Test output"]')?.innerText || ''), null, { timeout: 90000 })
-  check(starts.length === 1 && starts[0] === 202 && polls.at(-1) === 200, 'C gets a build ticket and reads the actual result with one Run press')
+  await compiled.waitForFunction(() => ['done', 'error', 'stale', 'timeout'].includes(
+    document.querySelector('[aria-label="Test output"] > div > span')?.textContent?.split(' ')[0]?.replace('finished', 'done')
+  ), null, { timeout: 90000 })
+  const compiledOutput = await outputText(compiled)
+  check(starts.length === 1 && starts[0] === 202 && polls.at(-1) === 200 && /\d+ (passed|failed)/.test(compiledOutput),
+    'C gets a build ticket and reads the actual result with one Run press (' + compiledOutput.slice(0, 160) + ')')
   await compiled.context().close()
 
   // 6. the hard stop: the editor locks, and the server uploads the work of a team that never pressed Submit
