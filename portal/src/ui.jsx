@@ -17,6 +17,7 @@ const ICONS = {
   arrow: ['M5 12h14', 'M13 6l6 6-6 6'],
   shield: ['M12 3 4.5 6v5.5c0 4.4 3.1 8.2 7.5 9.5 4.4-1.3 7.5-5.1 7.5-9.5V6L12 3Z'],
   code: ['M8 7l-5 5 5 5', 'M16 7l5 5-5 5', 'M14 4l-4 16'],
+  eyeOff: ['M3 3l18 18', 'M10 5a11 11 0 0 1 12 7 17 17 0 0 1-3 4M6 7a16 16 0 0 0-4 5s3.6 7 10 7a11 11 0 0 0 5-1.2M9 10a3.2 3.2 0 0 0 4.5 4.5'],
   eye: ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
   book: ['M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z', 'M8 7h7'],
   terminal: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z', 'M7 10l3 2-3 2', 'M12 15h5'],
@@ -175,8 +176,14 @@ export function useToast() {
 export function Login({ title, subtitle, fields, onSubmit, error, hint, kicker = 'Sign in', children, scene = 'bay' }) {
   const [values, setValues] = useState({})
   const [busy, setBusy] = useState(false)
-  const [demo, setDemo] = useState(false)
-  useEffect(() => { fetch('/api/health').then((r) => r.json()).then((h) => setDemo(!!h.demo)).catch(() => {}) }, [])
+  const [visible, setVisible] = useState(false)
+  async function submit(event) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setVisible(false)
+    try { await onSubmit(values) } finally { setBusy(false) }
+  }
   return (
     <>
       <Scene variant={scene} crew />
@@ -187,18 +194,33 @@ export function Login({ title, subtitle, fields, onSubmit, error, hint, kicker =
             <h1 className="title mt-2 text-4xl"><span className="skew">{title}</span></h1>
             {subtitle && <p className="m-0 mt-3 text-sm font-semibold text-muted">{subtitle}</p>}
           </div>
-          <form className="flex flex-col gap-4" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onSubmit(values); setBusy(false) }}>
-            {fields.map(([name, label, type, mode]) => (
-              <Field key={name} label={label}>
-                <input className={inputClass} type={type || 'text'} autoComplete="off" inputMode={mode} value={values[name] || ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} required />
-              </Field>
-            ))}
+          <form className="flex flex-col gap-4" onSubmit={submit} aria-busy={busy}>
+            {fields.map(([name, label, type, mode]) => {
+              const secret = type === 'password'
+              const id = `login-${name}`
+              return (
+                <div key={id} className="grid gap-1.5">
+                  <label htmlFor={id} className="text-[.7rem] font-extrabold uppercase tracking-[.14em] text-muted">{label}</label>
+                  <div className="login-field">
+                    <Icon name={secret ? 'lock' : name === 'code' ? 'users' : 'user'} size={17} />
+                    <input id={id} name={name} className={inputClass} type={secret && visible ? 'text' : type}
+                      autoComplete={name === 'username' ? 'username' : name === 'password' ? 'current-password' : 'off'}
+                      autoCapitalize={name === 'code' ? 'characters' : 'none'} spellCheck={false} inputMode={mode}
+                      value={values[name] || ''} onChange={(e) => setValues({ ...values, [name]: e.target.value })} required />
+                    {secret && <button type="button" aria-label={`${visible ? 'Hide' : 'Show'} ${label}`}
+                      aria-controls={id} onClick={() => setVisible(!visible)}>
+                      <Icon name={visible ? 'eyeOff' : 'eye'} size={19} />
+                    </button>}
+                  </div>
+                </div>
+              )
+            })}
             {error && <div role="alert" className="rounded-[10px] border border-[#ff5a5a]/60 bg-[#4a0f18]/80 px-3 py-2 text-sm font-bold text-[#ffb0b0]">{error}</div>}
             <Btn type="submit" disabled={busy}>{busy ? 'Signing in…' : <>Sign in <Icon name="arrow" size={16} className="ml-1 inline" /></>}</Btn>
           </form>
           {children}
+          {hint && <p className="m-0 flex items-center gap-2 border-t border-white/10 pt-4 text-sm font-bold text-muted"><Icon name="info" size={16} className="text-cyan" />{hint}</p>}
         </div>
-        {demo && hint && <p className="hull m-0 px-4 py-3 text-sm text-muted">Showcase server: {hint}</p>}
       </main>
     </>
   )

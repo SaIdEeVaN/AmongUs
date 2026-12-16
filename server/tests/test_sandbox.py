@@ -349,7 +349,7 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
     from amongus.main import create_app
 
     monkeypatch.setenv("AMONGUS_RUNNER", "docker")
-    monkeypatch.setenv("AMONGUS_WORKERS", "2")
+    monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "2")
     app = create_app(data_dir=tmp_path, pack_dir=PACK, start_loops=False, demo=False, lite=False)
     game = app.state.game
     assert game.runner_name == "docker" and game.code_runs_enabled
@@ -400,26 +400,34 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
         assert len({p["Authorization"] for p in players}) == 170
 
         async def press(player):
-            response = await http.post("/api/workspace/run", headers=players[player])
-            if response.status_code == 200:
-                result = response.json()
-                assert result["exit"] == 0 and not result.get("timedOut"), result.get("summary")
-                language = languages[(player // 2) % len(languages)]
-                assert {r["id"] for r in result["rows"]} == set(pack.lang(language).round(1)["visible_ids"])
-            elif response.status_code in (429, 503):
-                assert int(response.headers["retry-after"]) > 0
-            else:
-                pytest.fail("Unexpected compiler status %d" % response.status_code)
-            return response.status_code
+            team = teams[player // 2][0]
+            view = game.ws_view(team)
+            snapshot = {key: view[key] for key in ("round", "language", "rev")}
+            response = await http.post("/api/workspace/run?queue=true", json=snapshot, headers=players[player])
+            assert response.status_code in (200, 202), response.text
+            job = response.json()
+            ticket = job["ticket"]
+            saw_queue = job["status"] == "queued"
+            while response.status_code == 202:
+                assert job["status"] in ("queued", "running")
+                await asyncio.sleep((job["poll_ms"] + player % 21 * 10) / 1000)
+                response = await http.get("/api/workspace/run/" + ticket, headers=players[player])
+                assert response.status_code in (200, 202), response.text
+                job = response.json()
+                assert ticket == job["ticket"]
+            assert job["status"] == "ready"
+            result = job["result"]
+            assert result["exit"] == 0 and not result.get("timedOut"), result.get("summary")
+            assert {r["id"] for r in result["rows"]} == set(pack.lang(view["language"]).round(1)["visible_ids"])
+            return ticket, saw_queue
 
-        # At round start every teammate presses Run on one of three identical, fixed releases.
+        # Two teammates share each run and three identical releases need only three builds.
         start = time.monotonic()
         replies = await asyncio.gather(*(press(i) for i in range(170)))
-        assert all(sorted(replies[i:i + 2]) == [200, 429] for i in range(0, 170, 2))
+        assert all(replies[i][0] == replies[i + 1][0] for i in range(0, 170, 2))
         assert builds == Counter(languages)
         assert peak == 2
-        report("170 presses, 85 results, 85 duplicate presses limited, 3 builds, peak %d, %.2fs" %
-               (peak, time.monotonic() - start))
+        report("170 presses, 170 results, 3 builds, peak %d, %.2fs" % (peak, time.monotonic() - start))
 
         # One distinct source per team prevents reuse. The second player keeps reading state.
         for team, _ in teams:
@@ -443,21 +451,10 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
         start = time.monotonic()
         reader = asyncio.create_task(read_state())
         try:
-            owners = range(0, 170, 2)
-            replies = await asyncio.gather(*(press(i) for i in owners))
-            assert set(replies) == {200, 503}
-            pending = [i for i, status in zip(owners, replies) if status == 503]
-            report("85 distinct inputs, %d completed on first press, %d busy, %.2fs" %
-                   (85 - len(pending), len(pending), time.monotonic() - start))
-            # Respect the retry window and retry at the measured worker capacity.
-            await asyncio.sleep(max(3, config.RUN_CODE_COOLDOWN) + 0.1)
-            slots = asyncio.Semaphore(config.workers())
-
-            async def retry(i):
-                async with slots:
-                    assert await press(i) == 200
-
-            await asyncio.gather(*(retry(i) for i in pending))
+            replies = await asyncio.gather(*(press(i) for i in range(0, 170, 2)))
+            assert len({ticket for ticket, _ in replies}) == 85
+            queued = sum(saw_queue for _, saw_queue in replies)
+            assert queued > 0
         finally:
             stop.set()
             await reader
@@ -465,8 +462,8 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
         assert peak == 2 and active == 0
         assert not game._ws_run_flights and not game._ws_running
         p95 = quantiles(reads, n=100, method="inclusive")[94]
-        report("85 distinct builds passed %s in %.2fs including retries, %d state reads, p95 %.0fms" %
-               (dict(builds), time.monotonic() - start, len(reads), p95 * 1000))
+        report("85 distinct builds passed %s in %.2fs without resubmission, %d queued, %d state reads, p95 %.0fms" %
+               (dict(builds), time.monotonic() - start, queued, len(reads), p95 * 1000))
         assert p95 < 2.5
 
     async def main():

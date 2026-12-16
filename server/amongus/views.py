@@ -315,6 +315,7 @@ class ViewsMixin:
         return {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
             "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "backup": self.backup_status, "runner": self.runner_name,
+            "compiler": {"enabled": self.workspace_enabled and self.code_runs_enabled, **self.ws_queue_stats()},
             "uploads": self.allow_uploads, "round_info": {"organic": len(self.pack.organic(number)) if number and self.pack.round(number) else 0},
             "ready": {"doctor_ok": sum(1 for r in rows if r["doctor"] and r["doctor"].get("ok")), "teams": len(rows)},
             "late": self.db.query("SELECT id, team_id, round_no, received_at FROM submissions WHERE status = 'late' AND accepted = 0"),

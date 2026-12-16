@@ -19,23 +19,28 @@ import { audio } from './audio.js'
 import { useRunnerPhase, useWarmRunner } from './mission/workspace.js'
 import { previewEnabled, setPreview, usePreview } from './preview.js'
 
-const GAME = ['/lobby', '/mission', '/role', '/clues', '/voting', '/result', '/leaderboard']
+const TITLES = {
+  '/': 'Home', '/login': 'Team login', '/register': 'Registration', '/lobby': 'Lobby', '/mission': 'Mission',
+  '/role': 'Private role', '/clues': 'Clues', '/voting': 'Voting', '/result': 'Round result', '/leaderboard': 'Leaderboard',
+}
+const PUBLIC = ['/', '/login', '/register']
 
 export default function Site() {
   const route = useRoute()
-  const health = useHealth()
+  const inGame = Object.hasOwn(TITLES, route) && !PUBLIC.includes(route)
+  const health = useHealth(inGame ? 0 : 4000)
   const preview = usePreview()
   const real = useSession('team')
+  useEffect(() => { document.title = (TITLES[route] || 'Page unavailable') + ' · Among Us Live' }, [route])
   const team = preview ? { token: 'preview', team: { id: 'T05', name: 'Solar Parsers' } } : real
-  const inGame = GAME.includes(route)
   useEffect(() => {
     if (inGame && !team) navigate('/login', { replace: true })
     else if ((route === '/' || route === '/login') && real && !preview) navigate('/lobby', { replace: true })  // a signed-in team skips the landing page
   }, [route, team, real, preview, inGame])
   const demo = !!health.demo || previewEnabled
-  if (route === '/register') return <Register health={{ ...health, demo }} />
-  if (route === '/login') return <TeamLogin health={{ ...health, demo }} />
-  if (inGame) return team ? <GameShell route={route} demo={demo} /> : null
+  if (route === '/register') return <Register key={!!preview} health={{ ...health, demo }} />
+  if (route === '/login') return <TeamLogin key={!!preview} health={{ ...health, demo }} />
+  if (inGame) return team ? <GameShell key={!!preview} route={route} /> : null
   if (route !== '/') return <NotFound />
   return <Landing health={{ ...health, demo }} loggedIn={!!real && !preview} />
 }
@@ -60,9 +65,9 @@ function TeamLogin({ health }) {
     <>
       <TopBar mode="public" tour={!!health.demo} />
       <Login kicker="Team access" title="Team login" subtitle="Use the code and PIN from your team card."
-        hint="try team T05 with PIN 1005."
+        hint={preview ? 'The screen tour uses sample data. Your entries stay on this device.' : health.demo && 'Try the showcase with team T05 and PIN 1005.'}
         fields={[['code', 'Team code', 'text'], ['pin', 'PIN', 'password', 'numeric']]}
-        error={error || (preview ? 'The screen tour uses sample data, so nothing is checked here.' : '')}
+        error={error}
         onSubmit={async (v) => {
           if (preview) return navigate('/lobby')
           setError('')
@@ -78,8 +83,8 @@ function TeamLogin({ health }) {
   )
 }
 
-function GameShell({ route, demo }) {
-  const { data: state, error } = useLive('/api/state')
+function GameShell({ route }) {
+  const { data: state, error, reload } = useLive('/api/state')
   const preview = usePreview()
   const now = useNow()
   const [toast, toastView] = useToast()
@@ -100,21 +105,27 @@ function GameShell({ route, demo }) {
     else await signOut('team')
     navigate('/')
   }
-  if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-center text-muted"><div>{error ? error.message : 'Connecting…'}{error && <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-ghost" onClick={() => window.location.reload()}>Try again</button><button type="button" className="btn btn-outline" onClick={leave}>Sign out</button></div>}</div></main></>
+  if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-center text-muted"><div>{error ? error.message : 'Connecting…'}{error && <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-ghost" onClick={reload}>Try again</button><button type="button" className="btn btn-outline" onClick={leave}>Sign out</button></div>}</div></main></>
   const ev = state.event
   const rt = roundTime(ev, now)
-  const timer = ev.status === 'running' ? `R${ev.round}·${mmss(ev.round_seconds - rt)}` : ev.status === 'finished' ? 'FINISHED' : 'STANDBY'
+  const timer = ev.paused ? 'PAUSED' : ev.status === 'running' ? `R${ev.round}·${mmss(ev.round_seconds - rt)}` : ev.status === 'finished' ? 'FINISHED' : 'STANDBY'
   const chips = (
     <>
       <span className="hidden items-center gap-1.5 rounded-[10px] border border-cyan/25 bg-[#050b17]/80 px-2.5 py-1 text-xs font-extrabold min-[900px]:flex"><Crew id={state.team.id} size={24} out={state.team.ghost} /><Mono className="text-cyan">{state.team.id}</Mono></span>
       <span className="flex items-center gap-1.5 rounded-[10px] border border-red/40 bg-[#1a070c]/80 px-2.5 py-1.5 text-xs font-extrabold" aria-label="Round clock"><Icon name="clock" size={14} className="text-red" /><span className="digits !text-[.8rem]">{timer}</span></span>
     </>
   )
-  const out = preview ? null : <button type="button" className="hidden text-xs font-bold text-muted underline md:block" onClick={leave}>Sign out</button>
+  const out = preview ? null : <button type="button" className="hidden min-h-11 text-xs font-bold text-muted underline md:block" onClick={leave}>Sign out</button>
   return (
     <>
       <PreviewBanner />
-      <TopBar mode="game" chips={chips} right={out} tour={demo} />
+      <TopBar mode="game" chips={chips} right={out} tour={!!state.demo || previewEnabled} />
+      {error && !preview && (
+        <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 bg-[#392b0e] px-4 py-1 text-center text-sm font-bold text-[#ffdf89]">
+          <Icon name="alert" size={16} /> Updates paused. Showing the last saved state.
+          <button type="button" className="min-h-11 underline" onClick={reload}>Reconnect</button>
+        </div>
+      )}
       {route === '/lobby' ? <Lobby state={state} /> : (
         <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
           {ev.notice && <div role="status" className="hull hull-gold px-5 py-3 text-sm font-extrabold text-[#ffe074]">{ev.notice}</div>}

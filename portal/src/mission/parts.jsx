@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Chip, Icon, Mono } from '../ui.jsx'
 import { mmss, serverNow } from '../api.js'
 import { sortTests } from './results.js'
@@ -57,12 +57,32 @@ export function SaveBadge({ save }) {
 }
 
 export function FileTabs({ files, active, onPick, status }) {
+  const strip = useRef(null)
+  useEffect(() => {
+    const tab = strip.current.querySelector('[aria-selected=true]')
+    if (!tab) return
+    const box = strip.current.getBoundingClientRect()
+    const selected = tab.getBoundingClientRect()
+    // Only move the tab strip. Jumping to an error should never scroll the entire page away.
+    if (selected.left < box.left) strip.current.scrollLeft += selected.left - box.left
+    if (selected.right > box.right) strip.current.scrollLeft += selected.right - box.right
+  }, [active])
+
+  function move(event) {
+    const index = files.findIndex((file) => file.path === active)
+    const next = { ArrowLeft: (index - 1 + files.length) % files.length, ArrowRight: (index + 1) % files.length, Home: 0, End: files.length - 1 }[event.key]
+    if (!Number.isInteger(next)) return
+    event.preventDefault()
+    onPick(files[next].path)
+    strip.current.children[next].focus({ preventScroll: true })
+  }
+
   return (
-    <div role="tablist" aria-label="Orbit Mart files" className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
+    <div ref={strip} role="tablist" onKeyDown={move} aria-label="Orbit Mart files" className="flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
       {files.map((f) => {
         const on = f.path === active
         return (
-          <button key={f.path} role="tab" aria-selected={on} type="button" onClick={() => onPick(f.path)}
+          <button key={f.path} role="tab" aria-selected={on} tabIndex={on ? 0 : -1} type="button" onClick={() => onPick(f.path)}
             className={`flex shrink-0 items-center gap-2 border-r border-cyan/15 px-4 py-3 font-mono text-[.78rem] font-bold transition-colors ${on ? 'bg-cyan/[.13] text-cyan shadow-[inset_0_2px_0_var(--color-cyan)]' : 'text-muted hover:bg-cyan/[.06] hover:text-ink'}`}>
             <Dot tone={status(f)} />
             {f.path.split('/').pop()}
@@ -126,36 +146,66 @@ export function TestList({ tests, onJump }) {
   )
 }
 
-export function OutputPanel({ run, phase, total, limitSeconds = 25, onServer = false, command = '$ pytest tests' }) {
+function CompileStatus({ run, total }) {
+  const waiting = run.stage === 'queued'
+  const retrying = run.stage === 'retry' || run.stage === 'reconnect'
+  const seconds = run.retryAt ? Math.max(1, Math.ceil((run.retryAt - Date.now()) / 1000)) : 0
+  const title = {
+    preparing: 'Preparing your files',
+    queued: 'Waiting for a compiler',
+    retry: 'Compiler busy',
+    reconnect: 'Restoring connection',
+    running: 'Compiling and testing',
+  }[run.stage]
+  const position = run.ahead ? `${run.ahead} build${run.ahead === 1 ? '' : 's'} ahead` : 'Next in line'
+  return (
+    <div className="mission-compile" data-stage={run.stage}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Spinner />
+        <strong className="font-display text-base font-semibold">{title}</strong>
+        {waiting && <span className="mission-position">{position}</span>}
+        {retrying && <span aria-hidden="true" className="mission-position">Retry in {seconds}s</span>}
+      </div>
+      <p className="m-0 text-sm font-semibold text-muted">
+        {retrying ? 'Retrying automatically.' : run.stage === 'running' ? `Checking ${total} visible tests.` : 'Tests will start automatically.'} Editing a file makes this run out of date.
+      </p>
+    </div>
+  )
+}
+
+export function OutputPanel({ run, phase, total, limitSeconds = 25, onServer = false, unavailable = false, command = '$ pytest tests' }) {
   const body = (() => {
     if (run.state === 'running') {
-      if (onServer) return <div className="flex items-center gap-2.5 text-amber"><Spinner />Compiling and running {total} tests on the game server…</div>
+      if (onServer) return <CompileStatus run={run} total={total} />
       return <div className="flex items-center gap-2.5 text-amber"><Spinner />{phase === 'ready' ? `Running ${total} tests…` : 'Starting Python in your browser (first run only, a few seconds)…'}</div>
     }
     if (run.state === 'timeout') return <div className="text-coral">Stopped after {limitSeconds} s: your code never finished. Look for a loop that cannot end.</div>
-    if (run.state === 'error') return <div className="text-coral">The test runner could not start: {run.message}. Reload the page and try again.</div>
+    if (unavailable) return <div className="text-amber">Compilation is off on this server. You can still edit and save your files.</div>
+    if (run.state === 'stale') return <div className="text-amber">{run.message || 'The workspace changed. Run the tests again to check your latest code.'}</div>
+    if (run.state === 'error') return <div className="text-coral">{run.message}</div>
     if (run.state === 'done') {
       const bad = run.tests.filter((t) => t.outcome !== 'passed')
       return (
         <>
+          {run.stale && <div className="mb-1 text-amber">Earlier version · run again to check your changes.</div>}
           <div className={run.failed ? 'text-coral' : 'text-mint'}>{run.failed ? `${run.failed} failed, ${run.passed} passed` : `All ${run.passed} visible tests pass`} in {run.seconds}s</div>
           {(run.compile || []).slice(0, 2).map((e, index) => (
-            <div key={`c${index}`} className="mt-1 truncate text-amber" title={e.message}>does not compile · {String(e.file).split('/').pop()}:{e.line} {e.message}</div>
+            <div key={`c${index}`} className="mt-1 text-amber [overflow-wrap:anywhere]" title={e.message}>does not compile · {String(e.file).split('/').pop()}:{e.line} {e.message}</div>
           ))}
           {bad.slice(0, 4).map((t) => (
             <div key={t.id} className="mt-1 truncate text-muted" title={`${t.where} ${t.message}`}><span className="text-coral">✗</span> {t.module || 'smoke'} · {humanTest(t.name)}{t.where ? <span className="text-ink/60"> → {t.where}</span> : null}</div>
           ))}
-          {bad.length > 4 && <div className="mt-1 text-muted">… and {bad.length - 4} more in the list on the left.</div>}
+          {bad.length > 4 && <div className="mt-1 text-muted">… and {bad.length - 4} more under Test cases.</div>}
         </>
       )
     }
     return <div className="text-muted">Press <strong className="text-ink">Run code</strong> to run the {total} visible tests {onServer ? 'on the game server' : 'here in your browser'}. They are a hint, not the score.</div>
   })()
   return (
-    <section className="screen flex flex-col overflow-hidden" aria-label="Test output" aria-live="polite">
+    <section className="screen mission-output flex flex-col overflow-hidden" aria-label="Test output" aria-live="polite">
       <div className="flex items-center justify-between gap-3 border-b border-cyan/15 px-4 py-2">
-        <div className="flex items-center gap-2 font-mono text-[.74rem] font-bold text-muted"><Icon name="terminal" size={14} className="text-cyan" />{command}</div>
-        <span className="font-mono text-[.66rem] font-bold uppercase tracking-wider text-muted">{run.state === 'running' ? 'running' : run.state === 'done' ? `finished ${ago(run.at / 1000)}` : 'idle'}</span>
+        <div className="flex min-w-0 items-center gap-2 font-mono text-[.74rem] font-bold text-muted"><Icon name="terminal" size={14} className="shrink-0 text-cyan" /><span className="truncate" title={command}>{command}</span></div>
+        <span className="shrink-0 font-mono text-[.66rem] font-bold uppercase tracking-wider text-muted">{run.state === 'running' && onServer ? run.stage : run.state === 'done' ? `finished ${ago(run.at / 1000)}` : run.state}</span>
       </div>
       <div className="min-h-[5.5rem] px-4 py-3 font-mono text-[.8rem] leading-relaxed">{body}</div>
     </section>

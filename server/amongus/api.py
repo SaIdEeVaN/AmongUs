@@ -235,14 +235,24 @@ def build_router(game):
         language = body.get("language") if isinstance(body, dict) else None
         return JSONResponse(game.ws_open(s["subject"], str(language) if language else None))
 
+    def run_response(job):
+        return JSONResponse(job, status_code=200 if job["status"] == "ready" else 202)
+
     @router.post("/workspace/run")
-    async def workspace_run(s=Depends(team_session)):
-        # Run code waits seconds for a compiler: it runs on its own threads, never on the pool that serves every screen's state
+    async def workspace_run(queue: bool = False, body: dict = Body(default={}), s=Depends(team_session)):
+        if queue:
+            return run_response(await run_in_threadpool(game.ws_queue_run, s["subject"], body))
         return await game.ws_run_async(s["subject"])
 
+    @router.get("/workspace/run/{ticket}")
+    def workspace_run_status(ticket: str, s=Depends(team_session)):
+        return run_response(game.ws_run_status(s["subject"], ticket))
+
     @router.get("/workspace/kit")
-    def workspace_kit(request: Request, language: str = "", s=Depends(team_session)):
+    def workspace_kit(request: Request, language: str = "", round: int | None = None, s=Depends(team_session)):
         kit = game.ws_kit(language or None)
+        if round is not None and round != kit["round"]:
+            raise GameError("The round changed. Open the current workspace for its tests.", 409)
         tag = '"%s"' % kit["etag"]
         headers = {"ETag": tag, "Cache-Control": "private, max-age=600"}
         if request.headers.get("if-none-match") == tag:
@@ -251,15 +261,15 @@ def build_router(game):
 
     @router.put("/workspace/file")
     def workspace_save(body: dict = Body(...), s=Depends(team_session)):
-        return game.ws_save(s["subject"], body.get("path"), body.get("content"), body.get("base_version"))
+        return game.ws_save(s["subject"], body.get("path"), body.get("content"), body.get("base_version"), expected=body)
 
     @router.post("/workspace/test-report")
     def workspace_report(body: dict = Body(...), s=Depends(team_session)):
         return game.ws_report(s["subject"], body.get("modules"))
 
     @router.post("/workspace/submit")
-    def workspace_submit(s=Depends(team_session)):
-        return game.ws_submit(s["subject"])
+    def workspace_submit(body: dict = Body(default={}), s=Depends(team_session)):
+        return game.ws_submit(s["subject"], expected=body)
 
     @router.post("/workspace/reactor")
     def workspace_reactor(s=Depends(team_session)):

@@ -409,6 +409,9 @@ def test_the_kit_for_the_in_browser_runner_is_the_same_for_everyone_and_cacheabl
     assert world.get(world.team(crew(world)[1]), "/api/workspace/kit").json() == kit
     cached = world.client.get("/api/workspace/kit", headers={**world.team(team), "If-None-Match": reply.headers["etag"]})
     assert cached.status_code == 304
+    assert world.get(world.team(team), "/api/workspace/kit?round=1").json() == kit
+    wrong_round = world.get(world.team(team), "/api/workspace/kit?round=2")
+    assert wrong_round.status_code == 409 and wrong_round.headers["cache-control"] == "no-store"
 
 
 # ----------------------------------------------------------------------------- the same patch, the same bytes, as the ship client

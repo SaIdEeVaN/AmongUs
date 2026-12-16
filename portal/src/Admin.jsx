@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
-import { Badge, Btn, Card, Chip, Field, Mono, inputClass, useToast } from './ui.jsx'
+import { Badge, Btn, Card, Chip, Field, Icon, Mono, inputClass, useToast } from './ui.jsx'
 import { StaffGate } from './Staff.jsx'
 import { Crew } from './crew.jsx'
+import './admin.css'
 
 /** Fetch private files with the staff header so credentials stay out of links and browser history. */
 function StaffFile({ csv, className, children }) {
@@ -41,32 +42,95 @@ export default function Admin() {
 
 function Console({ who, out }) {
   const isAdmin = who.role === 'admin'
-  const overview = useLive('/api/admin/overview', { kind: 'staff', interval: 2500, enabled: isAdmin })
+  // Compilation never broadcasts to players. Refresh this one console even with a healthy socket.
+  const overview = useLive('/api/admin/overview', { kind: 'staff', interval: 2500, safetyPoll: 1500, enabled: isAdmin })
   const stage = useLive('/api/projector', { kind: 'staff', interval: 2500, enabled: !isAdmin })
   const judge = useLive('/api/admin/disputes', { kind: 'staff', interval: 4000, enabled: who.role !== 'mc' })
   const [toast, toastView] = useToast()
   const now = useNow()
   const data = isAdmin ? overview.data : stage.data
   useEffect(() => { if (data) noteServerTime(data.now) }, [data])
-  if (!data) return <div className="p-8 text-muted">Loading…</div>
+  if (!data) {
+    const feed = isAdmin ? overview : stage
+    return <main className="mx-auto max-w-lg p-8 text-center text-muted" role="status">
+      {feed.error ? <><p>Could not load the console. Reconnecting…</p><Btn tone="ghost" onClick={feed.reload}>Retry now</Btn></> : 'Loading…'}
+    </main>
+  }
   const ev = data.event
   const rt = roundTime(ev, now)
   const act = async (path, ok, body, after) => {
     try { const r = await api(path, { method: 'POST', body: body || {}, kind: 'staff' }); toast(typeof ok === 'function' ? ok(r) : ok); overview.reload(); stage.reload(); judge.reload(); if (after) after(r) } catch (e) { toast(e.message, 'err') }
   }
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-8">
+    <main className="staff-console mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4"><Badge /><div><h1 className="m-0 font-display text-2xl font-bold">{who.role === 'mc' ? 'MC console' : who.role === 'judge' ? 'Judges console' : 'Admin console'}</h1>
+        <div className="flex items-center gap-4"><Badge /><div><h1 className="m-0 font-title text-4xl tracking-wide">{who.role === 'mc' ? 'MC console' : who.role === 'judge' ? 'Judges console' : 'Admin console'}</h1>
           <p className="m-0 text-sm text-muted">Signed in as {who.username} · {ev.status}{ev.round ? ` · round ${ev.round}` : ''}{ev.status === 'running' ? ` · ${mmss(rt)} ${ev.phase}${ev.paused ? ' (paused)' : ''}` : ''}</p></div></div>
-        <div className="flex items-center gap-3"><a className="text-sm text-cyan underline" href="/projector" target="_blank" rel="noreferrer">Open projector</a><button className="min-h-11 text-xs text-muted underline" onClick={out}>Sign out</button></div>
+        <div className="flex flex-wrap items-center gap-4"><a className="btn btn-ghost" href="/projector" target="_blank" rel="noreferrer"><Icon name="play" size={16} />Open projector</a><button className="min-h-11 text-xs text-muted underline" onClick={out}>Sign out</button></div>
       </header>
+      {(isAdmin ? overview.error : stage.error) && <div role="status" className="text-sm text-amber">Connection interrupted. Showing the last update while we reconnect.</div>}
+      {isAdmin && data.compiler && <CompilerMonitor stats={data.compiler} runner={data.runner} />}
       {(isAdmin || who.role === 'mc') && <Control data={data} ev={ev} act={act} isAdmin={isAdmin} />}
       {isAdmin && data.registration && <Registration data={data} act={act} />}
       {isAdmin && <Setup data={data} act={act} reload={overview.reload} />}
       {(isAdmin || who.role === 'judge') && <Judges data={judge.data} act={act} teams={overview.data?.teams} />}
       {toastView}
-    </div>
+    </main>
+  )
+}
+
+function CompilerMonitor({ stats, runner }) {
+  if (!stats.enabled) return (
+    <section aria-label="Compiler queue" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel/75 px-4 py-3 text-sm text-muted">
+      <Icon name="terminal" className="text-cyan" />
+      <strong className="text-ink">Server compilation off</strong>
+      {runner === 'lite' ? 'This showcase lets teams edit files and run Python in the browser.' : 'Server builds are disabled for this event.'}
+    </section>
+  )
+  const { workers, running, queued, teams, completed, cache_hits: reused } = stats
+  const state = queued ? 'Queue active' : running ? 'Building' : 'Idle'
+  return (
+    <Card aria-label="Compiler queue" title={<span className="flex items-center gap-2"><Icon name="terminal" />Compiler queue</span>}
+      aside={<div className="flex flex-wrap items-center gap-2">
+        <Chip tone={runner === 'docker' ? 'mint' : 'amber'}>{runner === 'docker' ? 'Docker' : 'Local · no isolation'}</Chip>
+        <Chip tone={queued ? 'amber' : running ? 'cyan' : 'muted'}>{state}</Chip>
+      </div>}>
+      <div className="grid items-center gap-5 md:grid-cols-[minmax(12rem,1fr)_2fr]">
+        <div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>Busy slots</span><Mono className="text-lg text-cyan">{running} / {workers}</Mono>
+          </div>
+          <div className="mt-2 flex gap-1" role="meter" aria-label="Busy compiler slots" aria-valuemin={0} aria-valuemax={workers} aria-valuenow={running}>
+            {Array.from({ length: workers }, (_, i) => <span key={i} className={`h-2.5 flex-1 rounded-sm ${i < running ? 'bg-cyan' : 'bg-line'}`} />)}
+          </div>
+        </div>
+        <dl className="m-0 grid grid-cols-2 gap-y-3 sm:grid-cols-4">
+          {[['Queued builds', queued], ['Active teams', teams], ['Completed', completed], ['Reused results', reused]].map(([label, value]) => (
+            <div key={label} className="border-l border-line pl-3 sm:pl-5">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className={`m-0 font-mono text-xl ${label === 'Queued builds' && queued ? 'text-amber' : ''}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className="m-0 text-xs text-muted">Identical code shares a build. Completed builds and reused results count from server start.</p>
+    </Card>
+  )
+}
+
+function TeamPin({ team }) {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!shown) return undefined
+    const timer = setTimeout(() => setShown(false), 15000)
+    return () => clearTimeout(timer)
+  }, [shown])
+  return (
+    <button type="button" aria-label={shown ? `Hide PIN ${team.pin} for ${team.id}` : `Show PIN for ${team.id}`}
+      onClick={() => setShown(!shown)} onBlur={() => setShown(false)}
+      className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-cyan hover:bg-cyan/10">
+      <Mono>{shown ? team.pin : '••••'}</Mono><Icon name={shown ? 'lock' : 'eye'} size={16} />
+    </button>
   )
 }
 
@@ -153,7 +217,7 @@ function Setup({ data, act, reload }) {
             }}>Add these teams</Btn>
           </div>
           <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <Field label={`Zones (1 to ${data.setup.max_zones})`}><input className={inputClass} type="number" min="1" max={data.setup.max_zones} value={zones} placeholder={String(rec.zones)} onChange={(e) => setZones(e.target.value)} /></Field>
               <Field label="Impostors a zone"><input className={inputClass} type="number" min="1" max="6" value={impostors} placeholder={String(rec.impostors)} onChange={(e) => setImpostors(e.target.value)} /></Field>
               <Field label="Detectives a zone"><input className={inputClass} type="number" min="0" max="3" value={detectives} placeholder={String(rec.detectives)} onChange={(e) => setDetectives(e.target.value)} /></Field>
@@ -184,13 +248,14 @@ function Setup({ data, act, reload }) {
           <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th><th className="p-2"></th></tr></thead>
           <tbody>{data.teams.filter((t) => !filter || `${t.id} ${t.name}`.toLowerCase().includes(filter.toLowerCase())).map((t) => (
             <tr key={t.id} className="border-t border-line"><td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={28} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="p-2">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
-              <td className={`p-2 font-semibold ${t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? t.role : '-'}</td><td className="p-2"><Mono>{t.pin}</Mono></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
+              <td className={`p-2 font-semibold ${t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? t.role : '-'}</td><td className="px-1"><TeamPin key={`${filter}:${t.id}:${t.name}:${t.pin}`} team={t} /></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
               <td className="p-2">{t.doctor ? (t.doctor.ok ? <span className="text-mint">ready</span> : <span className="text-coral" title={t.doctor.checks.filter((c) => !c.ok && !c.warn).map((c) => c.name).join(', ')}>FAIL</span>) : <span className="text-muted">not run</span>}</td>
               <td className="p-2 text-right">{data.event.round === 0 && <button type="button" className="min-h-9 rounded-lg px-2 text-xs text-muted hover:text-coral" onClick={() => { if (window.confirm(`Remove ${t.id} ${t.name}?` + (t.role === 'impostor' || t.role === 'detective' ? ` It is ${t.role === 'impostor' ? 'an Impostor' : 'a Detective'}: its zone will be a seat short.` : ''))) act('/api/admin/teams/remove', (r) => `${r.removed} removed` + (r.warnings.length ? '. ' + r.warnings.join(' ') : ''), { id: t.id }) }}>remove</button>}</td></tr>))}</tbody>
         </table></div>
       </Card>
       <Card title="Server" className="lg:col-span-6">
         <div className="grid grid-cols-2 gap-2 text-sm">
+          <div className="text-muted">Scoring workers</div><Mono>{data.setup.workers}</Mono>
           <div className="text-muted">Scoring queue</div><Mono>{Object.entries(data.queue).map(([k, v]) => `${k} ${v}`).join(', ') || 'empty'}</Mono>
           <div className="text-muted">Sandbox runner</div><Mono className={data.runner === 'docker' ? 'text-mint' : 'text-amber'}>{data.runner}{data.runner !== 'docker' ? ' (not isolated)' : ''}</Mono>
           <div className="text-muted">Uploads</div><Mono>{data.uploads ? 'on' : 'off'}</Mono>
@@ -227,7 +292,7 @@ function Judges({ data, act, teams }) {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card title="Score adjustment">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Team"><input className={inputClass} value={adj.team} onChange={(e) => setAdj({ ...adj, team: e.target.value.toUpperCase() })} list="team-list" /></Field>
           <Field label="Points"><input className={inputClass} value={adj.points} onChange={(e) => setAdj({ ...adj, points: e.target.value })} inputMode="decimal" /></Field>
           <Field label="Kind"><select className={inputClass} value={adj.category} onChange={(e) => setAdj({ ...adj, category: e.target.value })}><option value="strategy">Strategy (max 10 a game)</option><option value="adjust">Adjustment</option><option value="penalty">Penalty (20 for a second offence)</option></select></Field>
@@ -238,7 +303,7 @@ function Judges({ data, act, teams }) {
         <div className="text-xs text-muted">Published ladder: warning, then a 20-point penalty, then disqualification. Every entry carries your name and reason.</div>
       </Card>
       <Card title="Override a flaky hidden test">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Field label="Round"><input className={inputClass} value={ov.round} onChange={(e) => setOv({ ...ov, round: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Team (blank = everyone)"><input className={inputClass} value={ov.team} onChange={(e) => setOv({ ...ov, team: e.target.value.toUpperCase() })} /></Field>
           <Field label="Test id"><input className={`${inputClass} font-mono text-xs`} value={ov.test} onChange={(e) => setOv({ ...ov, test: e.target.value })} placeholder="hidden/test_x.py::test_name" /></Field>

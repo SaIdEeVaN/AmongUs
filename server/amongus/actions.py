@@ -553,10 +553,12 @@ class ActionsMixin:
     def ship_event(self, team_id, kind, data=None):
         self.db.audit(team_id, "ship_" + str(kind)[:30], None, data)
 
-    def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None):
+    def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None, expected_round=None):
         if not (self.allow_uploads or trusted):
             raise GameError("Uploads are switched off on this server.", 403)
         ev, rt = self._running()
+        if expected_round is not None and (expected_round != ev["round_no"] or self.ws_language(team_id, expected_round) != language):
+            raise self._ws_changed()
         try:
             inspect_zip(data)
         except SubmissionError as error:

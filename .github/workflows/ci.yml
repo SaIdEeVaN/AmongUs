@@ -148,6 +148,8 @@ jobs:
           cache-dependency-path: portal/package-lock.json
       - run: npm ci
         working-directory: portal
+      - run: node --test e2e/queue.test.mjs
+        working-directory: portal
       - run: npx playwright install --with-deps chromium
         working-directory: portal
       # The server serves the committed portal/dist; build it fresh so the test always runs on the current sources.

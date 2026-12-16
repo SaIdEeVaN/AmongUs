@@ -20,11 +20,11 @@ test ids are shared by every language, so scoring never needs to know which one 
 """
 import hashlib
 import io
+import secrets
 import zipfile
-from concurrent.futures import Future, ThreadPoolExecutor
-
-import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
 
 from . import config, langs, patching
 from .engine import CREW, GameError
@@ -35,6 +35,16 @@ ZIP_STAMP = (2026, 1, 1, 0, 0, 0)  # a fixed timestamp makes the same code the s
 
 def _module(path):
     return path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+
+
+@dataclass
+class _RunTicket:
+    snapshot: tuple
+    digest: bytes
+    shared: bool
+    ticket: str = field(default_factory=lambda: secrets.token_urlsafe(18))
+    started: float = field(default_factory=time.monotonic)
+    reply: Future = field(default_factory=Future)
 
 
 class WorkspaceMixin:
@@ -87,6 +97,12 @@ class WorkspaceMixin:
         return pool
 
     def ws_shutdown(self):
+        with self.db.lock:
+            if hasattr(self, "_ws_run_executor"):
+                for team in self._ws_running:
+                    self._ws_run_tickets[team].reply.set_exception(GameError("The server is restarting.", 503))
+                self._ws_running.clear()
+                self._ws_run_flights.clear()
         for key in ("_ws_pool", "_ws_run_executor"):
             pool = self.__dict__.get(key)
             if pool is not None:
@@ -219,7 +235,13 @@ class WorkspaceMixin:
         recent.append(stamp)
         saves[team_id] = recent
 
-    def ws_save(self, team_id, path, content, base_version):
+    def _ws_check_scope(self, team_id, number, expected):
+        language = self.ws_language(team_id, number)
+        if expected and (expected.get("round", number) != number or expected.get("language", language) != language):
+            raise self._ws_changed()
+        return language
+
+    def ws_save(self, team_id, path, content, base_version, expected=None):
         """Save one file. base_version is the version the editor loaded; if the file moved since (a patch landed, a teammate saved)
         the answer is 409 with the current copy, and nothing is overwritten."""
         self._ws_require()
@@ -227,7 +249,8 @@ class WorkspaceMixin:
         number = ev["round_no"]
         if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
             raise GameError("Hands off the keyboard: the round is locked.", 423)
-        editable = self._ws_pack(team_id, number).editable
+        language = self._ws_check_scope(team_id, number, expected)
+        editable = self._ws_lang_pack(language).editable
         if path not in editable:
             raise GameError("Only these files can be edited: " + ", ".join(editable))
         if not isinstance(content, str) or "\x00" in content:
@@ -240,8 +263,13 @@ class WorkspaceMixin:
         except (TypeError, ValueError):
             raise GameError("Send the version you loaded.")
         stamp = self.now()
-        self._ws_save_throttle(team_id, stamp)
         with self.db.tx():
+            current = self.event()
+            if current["round_no"] != number or self.ws_language(team_id, number) != language:
+                raise self._ws_changed()
+            if self._ws_locked(current):
+                raise GameError("Hands off the keyboard: the round is locked.", 423)
+            self._ws_save_throttle(team_id, stamp)
             row = self.db.one("SELECT content, version FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
             if not row:
                 raise GameError("Open your workspace first.", 409)
@@ -289,15 +317,17 @@ class WorkspaceMixin:
         self.ship_test_report(team_id, modules)
         return {"ok": True}
 
-    def ws_submit(self, team_id, kind="manual"):
+    def ws_submit(self, team_id, kind="manual", expected=None):
         self._ws_require()
         ev, rt = self._running()
         number = ev["round_no"]
         if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
             raise GameError("The round is locked: your workspace was uploaded at the hard stop.", 423)
-        if not self.ws_active(team_id, number):
-            raise GameError("Open your workspace first.", 409)
-        data = self.ws_zip(team_id, number)
+        with self.db.lock:
+            if not self.ws_active(team_id, number):
+                raise GameError("Open your workspace first.", 409)
+            language = self._ws_check_scope(team_id, number, expected)
+            data = self.ws_zip(team_id, number)
         sha = hashlib.sha256(data).hexdigest()
         same = self.db.one("SELECT id, status, late FROM submissions WHERE team_id = ? AND round_no = ? AND sha256 = ? AND status IN ('queued', 'running', 'scored') ORDER BY id DESC LIMIT 1",
                            (team_id, number, sha))
@@ -308,7 +338,7 @@ class WorkspaceMixin:
         wait = (row["last_submit_at"] or 0) + config.WEB_SUBMIT_COOLDOWN - stamp
         if wait > 0:
             raise GameError("Give the sandbox a moment: you can submit again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
-        reply = self.ship_submit(team_id, data, kind="final" if kind == "final" else "manual", language=self.ws_language(team_id, number))
+        reply = self.ship_submit(team_id, data, kind="final" if kind == "final" else "manual", language=language, expected_round=number)
         self.db.execute("UPDATE workspaces SET last_submit_at = ? WHERE team_id = ? AND round_no = ?", (stamp, team_id, number))
         self.ship_event(team_id, "web_submit", {"id": reply["id"], "bytes": len(data)})
         return {**reply, "repeated": False}
@@ -338,16 +368,69 @@ class WorkspaceMixin:
         future = await asyncio.to_thread(self._ws_schedule_run, team_id)
         return await asyncio.shield(asyncio.wrap_future(future))
 
-    def _ws_schedule_run(self, team_id):
-        """Reserve space before submitting work. Never wait for a compiler under the database lock."""
+    def ws_queue_stats(self):
+        """Aggregate counts for staff. Never include files, keys or team identities."""
+        with self.db.lock:
+            flights = getattr(self, "_ws_run_flights", {})
+            active = sum(flights.values())
+            return {"workers": self._ws_workers if hasattr(self, "_ws_workers") else config.compile_workers(),
+                    "running": active, "queued": len(flights) - active, "teams": len(getattr(self, "_ws_running", ())),
+                    "completed": getattr(self, "_ws_completed", 0), "cache_hits": getattr(self, "_ws_hits", 0)}
+
+    def _ws_snapshot(self, team_id, number):
+        row = self.db.one("SELECT language, opened_at, last_run_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
+        if not row:
+            return None, None
+        rev = self.db.scalar("SELECT SUM(version) FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))
+        return (number, row["language"] or self.pack.language, rev, row["opened_at"]), row["last_run_at"]
+
+    def _ws_sources(self, team_id, number, language):
+        files = {r["path"]: r["content"].encode("utf-8") for r in
+                 self.db.query("SELECT path, content FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
+        digest = hashlib.sha256(repr((language, number, sorted(files.items()))).encode("utf-8")).digest()
+        return files, digest
+
+    @staticmethod
+    def _ws_changed():
+        return GameError("The workspace changed. Refresh it before trying again.", 409)
+
+    def ws_queue_run(self, team_id, expected):
+        with self.db.lock:
+            self._ws_schedule_run(team_id, expected)
+            return self.ws_run_status(team_id, self._ws_run_tickets[team_id].ticket)
+
+    def ws_run_status(self, team_id, ticket):
+        """A ticket only identifies a request within the signed-in team's workspace."""
+        with self.db.lock:
+            job = getattr(self, "_ws_run_tickets", {}).get(team_id)
+            if not job or job.ticket != ticket:
+                raise GameError("Run request not found. Run your code again.", 404)
+            ev = self.event()
+            if ev["status"] != "running" or self._ws_snapshot(team_id, ev["round_no"])[0] != job.snapshot:
+                raise self._ws_changed()
+            if job.reply.done():
+                return {"ticket": ticket, "status": "ready", "result": job.reply.result()}
+            flights = self._ws_run_flights
+            ahead = 0
+            for key, active in flights.items():
+                if key == job.digest:
+                    break
+                if not active:
+                    ahead += 1
+            return {"ticket": ticket, "status": "running" if flights[job.digest] else "queued", "ahead": ahead, "poll_ms": 1500}
+
+    def _ws_schedule_run(self, team_id, expected=None):
+        """One job per team and one compiler invocation per distinct set of saved sources."""
         with self.db.lock:
             self._ws_require()
             ev, rt = self._running()
             number = ev["round_no"]
-            row = self.db.one("SELECT language, last_run_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
-            if not row:
+            snapshot, last_run_at = self._ws_snapshot(team_id, number)
+            if not snapshot:
                 raise GameError("Open your workspace first.", 409)
-            language = row["language"] or self.pack.language
+            language = snapshot[1]
+            if expected is not None and (expected.get("round"), expected.get("language"), expected.get("rev")) != snapshot[:3]:
+                raise self._ws_changed()
             if not langs.is_compiled(language):
                 raise GameError("%s runs in your browser: press Run code there." % langs.label(language), 409)
             if not self.code_runs_enabled:
@@ -356,77 +439,112 @@ class WorkspaceMixin:
                 raise GameError("The round is locked: hands off the keyboard.", 423)
 
             if not hasattr(self, "_ws_run_executor"):
-                self._ws_workers = max(1, config.workers())
-                self._ws_run_gate = threading.BoundedSemaphore(self._ws_workers)
-                self._ws_run_executor = ThreadPoolExecutor(max_workers=self._ws_workers * 3, thread_name_prefix="run-code")
+                self._ws_workers = config.compile_workers()
+                self._ws_run_executor = ThreadPoolExecutor(max_workers=self._ws_workers, thread_name_prefix="run-code")
                 self._ws_running = set()
                 self._ws_run_cache = {}
-                self._ws_run_flights = {}
+                self._ws_run_flights = {}  # digest -> dispatched, in admission order
+                self._ws_run_tickets = {}  # only the most recent ticket per team
+                self._ws_completed = self._ws_hits = 0
+            cache, flights = self._ws_run_cache, self._ws_run_flights
             if team_id in self._ws_running:
-                raise GameError("Your tests are already running.", 429, {"retry_in": 1})
+                old = self._ws_run_tickets[team_id]
+                if expected is not None and old.snapshot == snapshot:
+                    return old.reply  # the teammate or a reloaded browser joins this run
+                if expected is None or flights[old.digest]:
+                    raise GameError("Your tests are already running.", 429, {"retry_in": 1})
+                # A new edit replaces stale waiting work at the back of the queue.
+                self._ws_running.remove(team_id)
+                old.reply.set_exception(self._ws_changed())
+                if not any(self._ws_run_tickets[t].digest == old.digest for t in self._ws_running):
+                    del flights[old.digest]
             now = self.now()
-            wait = (row["last_run_at"] or 0) + config.RUN_CODE_COOLDOWN - now
+            wait = (last_run_at or 0) + config.RUN_CODE_COOLDOWN - now
             if wait > 0:
+                old = self._ws_run_tickets.get(team_id)
+                if (expected is not None and old and old.snapshot == snapshot and old.reply.done()
+                        and old.reply.exception() is None and not old.reply.result().get("timedOut")):
+                    return old.reply
                 raise GameError("Give it a moment: you can run again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
 
-            files = {r["path"]: r["content"].encode("utf-8") for r in
-                     self.db.query("SELECT path, content FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
-            digest = hashlib.sha256(repr((language, number, sorted(files.items()))).encode("utf-8")).digest()
-            cache, flights = self._ws_run_cache, self._ws_run_flights
-            started = time.monotonic()
+            _, digest = self._ws_sources(team_id, number, language)
             shared = digest in cache or digest in flights
+            # Legacy callers hold the HTTP request open and must not join a long backlog.
+            limit = config.MAX_TEAMS if expected is not None else 3 * self._ws_workers
+            if not shared and len(flights) >= limit:
+                raise GameError("The server is busy testing other teams' code. Try again in a few seconds.", 503, {"retry_in": 3})
+            self.db.execute("UPDATE workspaces SET last_run_at = ? WHERE team_id = ? AND round_no = ?", (now, team_id, number))
+            job = self._ws_run_tickets[team_id] = _RunTicket(snapshot, digest, shared)
+            self._ws_running.add(team_id)
+            self._ws_hits += int(shared)
             if digest in cache:
                 cache[digest] = cache.pop(digest)
-                future = Future()
-                future.set_result(cache[digest])
-            elif digest in flights:
-                future = flights[digest]
-            else:
-                # One running batch and at most two waiting batches. A refused request
-                # consumes neither an executor slot nor the team's cooldown.
-                if len(flights) >= 3 * self._ws_workers:
-                    raise self._ws_compile_busy()
-                future = self._ws_run_executor.submit(self._ws_compile, language, number, files)
-                flights[digest] = future
-            self._ws_running.add(team_id)
-            self.db.execute("UPDATE workspaces SET last_run_at = ? WHERE team_id = ? AND round_no = ?", (now, team_id, number))
+                self._ws_publish(team_id, cache[digest], None)
+            elif not shared:
+                flights[digest] = False
+                self._ws_dispatch()
+            return job.reply
 
-            # Publish to each caller only after releasing its team slot. Waiting for
-            # Future.result() alone would race the executor's completion callbacks.
-            reply = Future()
+    def _ws_dispatch(self):
+        """The executor only holds active jobs. The remaining FIFO holds keys, never copies of teams' code."""
+        free = self._ws_workers - sum(self._ws_run_flights.values())
+        for digest, active in self._ws_run_flights.items():
+            if not free:
+                break
+            if not active:
+                self._ws_run_flights[digest] = True
+                self._ws_run_executor.submit(self._ws_compile, digest)
+                free -= 1
 
-            def finished(done):
-                try:
-                    with self.db.lock:
-                        self._ws_running.discard(team_id)
-                        if not shared:
-                            flights.pop(digest, None)
-                        result = done.result()
-                        if not shared and not result.get("timedOut"):
-                            cache[digest] = result
-                            while len(cache) > 400:
-                                cache.pop(next(iter(cache)))
-                        self.ship_event(team_id, "web_run", {"language": language, "seconds": round(time.monotonic() - started, 2), "cached": shared})
-                    reply.set_result(result)
-                except Exception as error:
-                    reply.set_exception(error)
-
-            future.add_done_callback(finished)
-            return reply
-
-    @staticmethod
-    def _ws_compile_busy():
-        return GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503, {"retry_in": 3})
-
-    def _ws_compile(self, language, number, files):
-        if not self._ws_run_gate.acquire(timeout=config.RUN_CODE_QUEUE_WAIT):
-            raise self._ws_compile_busy()
+    def _ws_compile(self, digest):
+        result = error = None
         try:
-            return self.visible_runner(language, number, files)
-        except langs.ToolMissing as error:
-            raise GameError(str(error), 503)
-        finally:
-            self._ws_run_gate.release()
+            with self.db.lock:
+                ev, rt = self._running()
+                if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
+                    raise GameError("The round is locked. No new tests can start.", 423)
+                # Recheck all subscribers. A teammate may have edited files while
+                # waiting, but someone else can still need the original build.
+                for team_id in self._ws_running:
+                    job = self._ws_run_tickets[team_id]
+                    if job.digest == digest and self._ws_snapshot(team_id, ev["round_no"])[0] == job.snapshot:
+                        number, language = job.snapshot[:2]
+                        files, current = self._ws_sources(team_id, number, language)
+                        if current == digest:
+                            break
+                else:
+                    raise self._ws_changed()
+            result = self.visible_runner(language, number, files)
+        except langs.ToolMissing as exc:
+            error = GameError(str(exc), 503)
+        except Exception as exc:
+            error = exc
+        with self.db.lock:
+            if digest not in self._ws_run_flights:  # server shut down
+                return
+            del self._ws_run_flights[digest]
+            if error is None and not result.get("timedOut"):
+                self._ws_completed += 1
+                cache = self._ws_run_cache
+                cache[digest] = result
+                while len(cache) > 400:
+                    cache.pop(next(iter(cache)))
+            for team in tuple(self._ws_running):
+                if self._ws_run_tickets[team].digest == digest:
+                    self._ws_publish(team, result, error)
+            self._ws_dispatch()
+
+    def _ws_publish(self, team_id, result, error):
+        self._ws_running.remove(team_id)
+        job = self._ws_run_tickets[team_id]
+        if error is not None:
+            job.reply.set_exception(error)
+            return
+        try:
+            self.ship_event(team_id, "web_run", {"language": job.snapshot[1], "seconds": round(time.monotonic() - job.started, 2), "cached": job.shared})
+            job.reply.set_result(result)
+        except Exception as exc:
+            job.reply.set_exception(exc)
 
     # ------------------------------------------------------------------------------------ the server plays the ship client
     def ws_tick(self):

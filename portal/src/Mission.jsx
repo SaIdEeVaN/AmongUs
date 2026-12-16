@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import './mission/mission.css'
 import { Scene } from './art.jsx'
 import { ToolsTab } from './play.jsx'
 import { Card, Chip, Icon, Mono, Rich, Ring, Timeline } from './ui.jsx'
@@ -103,13 +104,18 @@ function Launch({ ws, state }) {
         </div>
       )}
       <button type="button" className="btn btn-primary !min-h-12 !px-8 !text-base" onClick={() => ws.openWorkspace(chosen)}><Icon name="code" size={18} />Start coding in {label}</button>
-      {!state.uploads && <Chip tone="amber">This server does not score uploads: you can edit and run the visible tests here</Chip>}
+      {!state.uploads && <p className="m-0 max-w-md text-sm font-bold text-amber">Uploads are off. {chosen === 'python' ? 'Run visible tests in your browser.' : 'You can edit this language here. Switch to Python to run tests.'}</p>}
       <p className="m-0 max-w-xl text-xs font-semibold leading-relaxed text-muted">Prefer your own editor? Keep using the <Mono className="text-cyan">ship</Mono> client on your laptop. Opening the workspace moves this round's patches here, so they never land twice.</p>
     </section>
   )
 }
 
-export default function Mission({ state, rt, toast }) {
+export default function Mission(props) {
+  const { team, event } = props.state
+  return <RoundWorkspace key={`${team.id}.${event.round}`} {...props} />
+}
+
+function RoundWorkspace({ state, rt, toast }) {
   const ev = state.event
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
@@ -125,6 +131,7 @@ export default function Mission({ state, rt, toast }) {
   useEffect(() => { if (ws.open && m.upload) ws.reload() }, [m.upload?.status, m.upload?.at])  // the server uploads at the hard stop by itself: pick that up
   // the visible tests run once when the workspace opens, so the numbers on screen are always the real ones (it does not count as an attempt)
   useEffect(() => {
+    if (ws.onServer) autoRan.current = false
     // (not for Java: it runs on the server, and 70 teams opening at once must not all compile at once)
     if (ws.open && ws.total && files.length && !autoRan.current && !ws.onServer) { autoRan.current = true; ws.runCode({ report: false }) }
   }, [ws.open, ws.total, files.length, ws.onServer])
@@ -136,6 +143,10 @@ export default function Mission({ state, rt, toast }) {
   const meltdown = (state.reactor || []).some((r) => r.zone === state.team.zone)
   const clueReady = !!state.clue
 
+  const busy = ws.run.state === 'running'
+  const unavailable = ws.onServer && !ws.codeRuns
+  const canRun = !!active && !busy && !commsDown && !unavailable && !(ws.onServer && (locked || ws.conflict))
+  const runLabel = { queued: 'Queued', running: 'Testing', retry: 'Waiting', reconnect: 'Connecting', preparing: 'Preparing' }
   const ran = ws.run.state === 'done'
   const modules = ran ? ws.run.modules : m.tests?.modules
   const passed = ran ? ws.run.passed : m.tests?.passed
@@ -207,7 +218,7 @@ export default function Mission({ state, rt, toast }) {
                 <>
                   <Card title="Files" className="max-lg:hidden"><FileList files={files} active={active?.path} onPick={setActivePath} status={fileTone} /></Card>
                   <Card title="Test cases" aside={ran ? <Chip tone={failed ? 'coral' : 'mint'}>{passed}/{total} passing</Chip> : null} className="max-lg:order-5">
-                    {ran ? <TestList tests={ws.run.tests} onJump={jump} /> : <p className="m-0 text-sm font-semibold leading-relaxed text-muted">Press <strong className="text-ink">Run code</strong> to see every visible test here, with the reason each one fails.</p>}
+                    {ran ? <TestList tests={ws.run.tests} onJump={jump} /> : busy ? <p className="m-0 text-sm text-muted">Results will appear here automatically.</p> : <p className="m-0 text-sm font-semibold leading-relaxed text-muted">Press <strong className="text-ink">Run code</strong> to see every visible test here, with the reason each one fails.</p>}
                   </Card>
                 </>
               ) : (
@@ -238,19 +249,19 @@ export default function Mission({ state, rt, toast }) {
               )}
               {browser ? (
                 <>
-                  <section className="hull hull-cyan flex min-h-[26rem] flex-col overflow-hidden !p-0 max-lg:order-1 lg:h-[min(62vh,40rem)]" aria-label="Code editor">
+                  <section className="hull hull-cyan mission-editor flex flex-col overflow-hidden !p-0 max-lg:order-1" aria-label="Code editor">
                     <div className="flex items-center border-b border-cyan/20 bg-black/30">
                       <FileTabs files={files} active={active?.path} onPick={setActivePath} status={fileTone} />
                     </div>
                     <div className="flex items-center justify-between gap-3 border-b border-cyan/10 px-4 py-1.5 font-mono text-[.68rem] font-bold uppercase tracking-wider text-muted">
-                      <span className="flex min-w-0 items-center gap-2 truncate">
-                        <span className="text-cyan">{ws.languages.find((l) => l.id === ws.language)?.label || 'Python'}</span> · {active?.path}
-                        {ws.canSwitch && ws.languages.length > 1 && !locked && (
+                      <span className="flex min-w-0 items-center gap-2">
+                        {ws.canSwitch && ws.languages.length > 1 && !locked ? (
                           <select aria-label="Change language" value={ws.language} onChange={(e) => ws.openWorkspace(e.target.value)}
-                            className="ml-1 rounded border border-cyan/30 bg-black/40 px-1.5 py-0.5 font-mono text-[.66rem] font-bold normal-case text-ink">
+                            className="mission-language shrink-0 rounded-md border border-cyan/30 bg-hull px-2 py-1 font-mono text-xs font-bold normal-case text-cyan">
                             {ws.languages.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
                           </select>
-                        )}
+                        ) : <span className="shrink-0 text-cyan">{ws.languages.find((l) => l.id === ws.language)?.label || 'Python'}</span>}
+                        <span className="hidden truncate normal-case md:block" title={active?.path}>{active?.path}</span>
                       </span>
                       <SaveBadge save={ws.save} />
                     </div>
@@ -262,26 +273,28 @@ export default function Mission({ state, rt, toast }) {
                         <button type="button" className="btn btn-ghost !min-h-9 !text-[.7rem]" onClick={() => ws.resolveConflict('mine')}>Keep mine</button>
                       </div>
                     )}
-                    <div className="code-surface relative min-h-[18rem] flex-1">
+                    <div className="code-surface relative min-h-0 flex-1">
                       {active && (
                         <Suspense fallback={<div className="grid h-full place-items-center text-muted"><Spinner className="size-5" /></div>}>
                           <Editor ref={editor} path={active.path} value={active.content} readOnly={locked} patchedLines={patchedLines} label={`Code editor: ${active.path}`}
-                            onChange={(text, path) => ws.edit(path, text)} onRun={ws.runCode} onSave={ws.flush} />
+                            onChange={(text, path) => ws.edit(path, text)} onRun={canRun ? ws.runCode : undefined} onSave={ws.flush} />
                         </Suspense>
                       )}
                       {locked && <div className="absolute right-3 top-3 z-10 flex items-center gap-2 rounded-md border border-coral bg-[#3a0d14] px-3 py-1.5 font-mono text-[.7rem] font-bold uppercase tracking-wider text-coral"><Icon name="lock" size={13} />Hands off: locked at {mmss(ev.hard_stop)}</div>}
                     </div>
                   </section>
-                  <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} limitSeconds={ws.onServer ? 20 : 25} command={RUN_COMMANDS[ws.language] || '$ pytest tests'} /></div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] max-lg:order-3">
+                  <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} unavailable={unavailable} limitSeconds={ws.onServer ? 20 : 25} command={RUN_COMMANDS[ws.language] || '$ pytest tests'} /></div>
+                  <div className="mission-actions flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] max-lg:order-3">
                     <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted md:flex">
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>Enter</kbd> run</span>
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>S</kbd> save</span>
                       <span className="min-w-0 truncate">{sub || m.upload ? <>Last upload: <strong className="text-ink">{sub?.status || m.upload.status}</strong>{sub?.summary ? ` · ${sub.summary.hidden_passed} hidden checks passed` : ''} · {ago(sub?.received_at || m.upload.at)}</> : 'Not uploaded yet: your work goes up by itself at the hard stop.'}</span>
                     </div>
                     <div className="flex w-full items-center gap-2 md:w-auto">
-                      <button type="button" className="btn btn-outline flex-1 md:flex-none md:min-w-36" onClick={ws.runCode} disabled={ws.run.state === 'running' || !!commsDown || !active || (ws.onServer && !ws.codeRuns)} title={commsDown ? 'Comms Down: Run code is disabled for a few minutes.' : ws.onServer ? (ws.codeRuns ? 'Run the visible tests on the game server' : 'This server does not run code, so it cannot test Java here') : 'Run the visible tests in your browser'}>
-                        {ws.run.state === 'running' ? <Spinner /> : <Icon name="play" size={14} />}{commsDown ? `Comms down ${mmss(state.chaos.ends_rt - rt)}` : 'Run code'}
+                      <button type="button" className="btn btn-outline flex-1 md:flex-none md:min-w-36" onClick={ws.runCode} disabled={!canRun} aria-busy={busy} aria-keyshortcuts="Control+Enter Meta+Enter"
+                        title={commsDown ? 'Comms Down temporarily disables tests.' : unavailable ? 'The server has disabled compilation.' : ws.onServer ? 'Run the visible tests on the game server' : 'Run the visible tests in your browser'}>
+                        {busy ? <Spinner /> : <Icon name="play" size={14} />}
+                        {commsDown ? `Comms down ${mmss(state.chaos.ends_rt - rt)}` : busy ? (ws.onServer ? runLabel[ws.run.stage] : 'Testing') : 'Run code'}
                       </button>
                       <button type="button" className="btn btn-primary flex-1 md:flex-none md:min-w-36" onClick={ws.submit} disabled={ws.submitting || !!submitHint} title={submitHint || 'Send your code to the sandbox for scoring'}>
                         {ws.submitting ? <Spinner /> : <Icon name="arrow" size={14} />}Submit fix

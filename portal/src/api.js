@@ -53,7 +53,8 @@ export async function api(path, { method = 'GET', body, kind = 'team', fileType,
     if (response.status === 401 && who && session.get(kind)?.token === who.token) session.clear(kind)
     const error = new Error((data && data.error) || 'Request failed')
     error.status = response.status
-    error.data = data  // e.g. the current copy of a file a stale save was refused for
+    const retry = Number(response.headers.get('retry-after'))
+    error.data = retry > 0 ? { retry_in: retry, ...data } : data
     throw error
   }
   return data
@@ -88,54 +89,118 @@ let retry = null
 // works: useLive polls.
 const WS_ORIGIN = (import.meta.env && import.meta.env.VITE_WS_ORIGIN) || ''
 
+let attempts = 0
+let idle = null
+
+function reconnect() {
+  if (!listeners.size) return
+  clearTimeout(retry)
+  // Stagger reconnection after a venue-wide interruption. HTTP polling continues.
+  const delay = Math.min(15000, 1000 * 2 ** Math.min(attempts++, 4))
+  retry = setTimeout(connect, delay * (0.75 + Math.random() * 0.5))
+}
+
 function connect() {
-  if (socket && socket.readyState <= 1) return
+  if (!listeners.size || (socket && socket.readyState <= 1)) return
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   const base = WS_ORIGIN || `${proto}//${window.location.host}`
-  try { socket = new WebSocket(`${base}/ws`) } catch { return }
-  socket.onmessage = (event) => { try { const message = JSON.parse(event.data); listeners.forEach((fn) => fn(message)) } catch { /* ignore */ } }
-  socket.onclose = () => { clearTimeout(retry); retry = setTimeout(connect, 1500) }
+  let current
+  try { current = new WebSocket(`${base}/ws`) } catch { reconnect(); return }
+  socket = current
+  current.onopen = () => {
+    if (socket !== current) return
+    if (attempts) listeners.forEach((fn) => fn())  // catch up on missed changes
+    attempts = 0
+  }
+  current.onmessage = (event) => {
+    if (socket !== current) return
+    let message
+    try { message = JSON.parse(event.data) } catch { return }
+    if (message?.t === 'v') listeners.forEach((fn) => fn())
+  }
+  current.onclose = () => {
+    if (socket !== current) return
+    socket = null
+    reconnect()
+  }
 }
-
-const SAFETY_POLL_MS = 15000
-/** True while the live-update socket is open, so screens can skip their fallback poll. */
-function liveOpen() { return !!socket && socket.readyState === 1 }
 
 function onLive(fn) {
+  clearTimeout(idle)
   listeners.add(fn)
   connect()
-  return () => listeners.delete(fn)
+  return () => {
+    listeners.delete(fn)
+    if (listeners.size) return
+    // React and route changes can replace a screen in the same turn.
+    idle = setTimeout(() => {
+      clearTimeout(retry)
+      attempts = 0
+      const old = socket
+      socket = null
+      old?.close()
+    }, 250)
+  }
 }
 
-/** Fetch a path, refetch when the server nudges, and poll as a fallback if the socket is down. */
-export function useLive(path, { kind = 'team', interval = 4000, enabled = true } = {}) {
+/** One in-flight read per view. Coalesce changes during a slow read into a single follow-up. */
+export function useLive(path, { kind = 'team', interval = 4000, safetyPoll = 15000, enabled = true } = {}) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
-  const timer = useRef(null)
+  const refresh = useRef(null)
+  const reload = useCallback(() => refresh.current?.(), [])
   const preview = usePreview()
-  const tour = !!preview && kind === 'team'
-  const load = useCallback(async () => {
-    if (!enabled) return
-    try { const next = await api(path, { kind }); setData(next); setError(null); return next } catch (e) { setError(e) }
-  }, [path, kind, enabled, preview])
+  const tour = kind === 'team' ? preview : null
   useEffect(() => {
-    if (!enabled) return undefined
-    load()
-    if (tour) { const id = setInterval(load, 1000); return () => clearInterval(id) }  // the tour redraws its canned data each second, so clocks tick
-    const off = onLive((message) => {
-      if (message.t === 'v') { clearTimeout(timer.current); timer.current = setTimeout(load, 120 + Math.random() * 500) }  // jitter: every portal gets the same nudge at once
-    })
-    // The socket's nudges carry every change, so while it is open the poll only runs as a slow safety net (every 15 s).
-    // When it is down every screen polls at the normal interval. This cuts a full room's steady load by about three quarters.
+    setData(null)
+    setError(null)
+    if (!enabled) return
+    let request, deferred = false, disposed = false, timer
     let last = Date.now()
+    async function load() {
+      if (disposed) return
+      if (request) { deferred = true; return }
+      clearTimeout(timer)
+      request = new AbortController()
+      const deadline = setTimeout(() => request.abort(), 12000)
+      try {
+        const next = await api(path, { kind, signal: request.signal })
+        if (disposed) return
+        setData(next)
+        setError(null)
+        return next
+      } catch (e) {
+        if (!disposed) setError(request.signal.aborted ? new Error('The server took too long to respond.') : e)
+      } finally {
+        clearTimeout(deadline)
+        last = Date.now()
+        request = null
+        if (deferred && !disposed) { deferred = false; load() }
+      }
+    }
+    function nudge() {
+      clearTimeout(timer)
+      timer = setTimeout(load, 120 + Math.random() * 500)
+    }
+    refresh.current = load
+    load()
+    const off = tour ? null : onLive(nudge)
     const poll = setInterval(() => {
-      if (liveOpen() && Date.now() - last < SAFETY_POLL_MS) return
-      last = Date.now()
+      if (request || (!tour && socket?.readyState === 1 && Date.now() - last < safetyPoll)) return
       load()
-    }, interval)
-    return () => { off(); clearInterval(poll); clearTimeout(timer.current) }
-  }, [load, kind, interval, enabled, tour])
-  return { data, error, reload: load }
+    }, tour ? 1000 : interval)
+    window.addEventListener('online', nudge)
+    return () => {
+      disposed = true
+      refresh.current = null
+      request?.abort()
+      off?.()
+      clearInterval(poll)
+      clearTimeout(timer)
+      window.removeEventListener('online', nudge)
+    }
+  }, [path, kind, interval, safetyPoll, enabled, tour])
+  return { data, error, reload }
 }
 
 // --- the round clock, from absolute timestamps and the measured offset to the server clock
@@ -154,18 +219,20 @@ export function roundTime(event, now) {
 export function useHealth(interval = 4000) {
   const [health, setHealth] = useState({ ok: false, loading: true, waking: false })
   useEffect(() => {
-    let dead = false
+    if (!interval) return
+    let dead = false, id
+    const controller = new AbortController()
     const ping = async () => {
       try {
-        const r = await fetch('/api/health', { cache: 'no-store' })
+        const r = await fetch('/api/health', { cache: 'no-store', signal: controller.signal })
         if (!r.ok) throw new Error(String(r.status))
         const j = await r.json()
         if (!dead) setHealth({ ...j, ok: true, loading: false, waking: false })
       } catch { if (!dead) setHealth((prev) => ({ ...prev, ok: false, loading: false, waking: true })) }
+      if (!dead) id = setTimeout(ping, interval)
     }
     ping()
-    const id = setInterval(ping, interval)
-    return () => { dead = true; clearInterval(id) }
+    return () => { dead = true; controller.abort(); clearTimeout(id) }
   }, [interval])
   return health
 }

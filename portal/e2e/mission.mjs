@@ -29,9 +29,9 @@ const adminToken = (await post('/api/staff/login', { username: 'admin', password
 
 const browser = await chromium.launch()
 const problems = []
-const open = async (viewport) => {
+const open = async (viewport, identity = login) => {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 })
-  await context.addInitScript((v) => localStorage.setItem('amongus.team', v), JSON.stringify({ token: login.token, team: login.team }))
+  await context.addInitScript((v) => localStorage.setItem('amongus.team', v), JSON.stringify({ token: identity.token, team: identity.team }))
   const page = await context.newPage()
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) problems.push(`console.${m.type()}: ${m.text().slice(0, 160)}`) })
   page.on('pageerror', (e) => problems.push('pageerror: ' + e.message.slice(0, 160)))
@@ -119,6 +119,27 @@ try {
   await page.getByRole('button', { name: /submit fix/i }).click()
   await page.getByText('ALREADY SENT').waitFor({ timeout: 10000 })
   check(true, 'submitting the same code again is recognised, not scored twice')
+
+  // A third team compiles C in the sandbox from the browser and receives its result by polling one ticket.
+  const compiledTeam = roster.teams.filter((t) => t.role === 'crewmate')[2]
+  const compiledLogin = await post('/api/login', { code: compiledTeam.id, pin: compiledTeam.pin })
+  const compiled = await open({ width: 390, height: 844 }, compiledLogin)
+  const starts = []
+  const polls = []
+  compiled.on('response', (r) => {
+    const url = new URL(r.url())
+    if (url.pathname === '/api/workspace/run' && r.request().method() === 'POST') starts.push(r.status())
+    if (url.pathname.startsWith('/api/workspace/run/')) polls.push(r.status())
+  })
+  await compiled.goto(base + '/mission')
+  await compiled.getByRole('radio', { name: 'C', exact: true }).click()
+  await compiled.getByRole('button', { name: /start coding/i }).click()
+  await compiled.getByRole('tab').first().waitFor()
+  const run = compiled.getByRole('button', { name: /run code/i }).first()
+  await run.click()
+  await compiled.waitForFunction(() => /\d+ (passed|failed)/.test(document.querySelector('[aria-label="Test output"]')?.innerText || ''), null, { timeout: 90000 })
+  check(starts.length === 1 && starts[0] === 202 && polls.at(-1) === 200, 'C gets a build ticket and reads the actual result with one Run press')
+  await compiled.context().close()
 
   // 6. the hard stop: the editor locks, and the server uploads the work of a team that never pressed Submit
   const second = roster.teams.filter((t) => t.role === 'crewmate')[1]

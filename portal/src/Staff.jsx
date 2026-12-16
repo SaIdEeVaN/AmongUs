@@ -9,14 +9,16 @@ export function StaffGate({ title, subtitle, roles, children }) {
   const out = () => signOut('staff')
   if (!who) {
     return (
-      <Login title={title} subtitle={subtitle} error={error}
+      <Login kicker="Staff access" title={title} subtitle={subtitle} error={error}
         fields={[['username', 'Username (mod1, admin, mc, judge1)', 'text'], ['password', 'Password', 'password']]}
         onSubmit={async (v) => {
           try {
             const r = await api('/api/staff/login', { method: 'POST', body: { username: v.username, password: v.password }, kind: 'staff' })
             session.set('staff', r)
           } catch (e) { setError(e.message) }
-        }} />
+        }}>
+        <a href="/" className="text-center text-sm font-bold text-cyan underline underline-offset-4">Back to the event</a>
+      </Login>
     )
   }
   if (roles && !roles.includes(who.role)) {

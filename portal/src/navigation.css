@@ -75,3 +75,23 @@
 @media (max-width: 359px), (min-width: 768px) and (max-width: 999px) {
   .game-bar .brand .title { display: none; }
 }
+
+/* Keep the credential controls inside the same focusable field on narrow screens. */
+.login-field { position: relative; color: var(--color-muted); }
+.login-field:focus-within { color: var(--color-cyan); }
+.login-field > svg { position: absolute; top: 50%; left: .9rem; transform: translateY(-50%); pointer-events: none; }
+.login-field .field { width: 100%; min-height: 3rem; padding-inline: 2.6rem 3rem; font-size: 1rem; }
+.login-field button {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  border-radius: .55rem;
+}
+.login-field button:hover { background: #2ad8f710; color: var(--color-cyan); }
+#login-code { text-transform: uppercase; font-family: var(--font-mono); letter-spacing: .08em; }
+#login-pin { font-family: var(--font-mono); letter-spacing: .18em; }
+@media (max-width: 640px) {
+  input.field, select.field, textarea.field { font-size: 1rem; min-width: 0; }
+}

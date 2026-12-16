@@ -252,14 +252,28 @@ The latest local run reached 177 simultaneous connections, 4,288 successful requ
 logins or reconnects, and a worst endpoint p95 of 60 ms. It counted 330 expected workspace refusals separately.
 These numbers cover the lite demo with 85 typists on loopback. Compare future results using the same simulator.
 
-Compiler admission now happens before dispatch. Identical builds share a future. Each team has one outstanding request,
-and distinct jobs are capped at three per configured worker including running jobs. The Docker rehearsal first issues
-170 simultaneous presses, then 85 distinct source variants. Read the "Compile rehearsal" log lines for the current
-machine's results. The second wave explicitly retries busy responses from the test driver.
+The browser uses a team-scoped compiler ticket. One outstanding revision per team can join the bounded FIFO.
+Two teammates and identical releases share work. The editor shows progress and ignores results when the saved
+revision changes. Waiting stale jobs are skipped, and no waiting build starts past the hard stop.
+The Docker rehearsal submits 170 presses against three equal releases, then 85 distinct builds without resubmission.
+Read the "Compile rehearsal" log lines for the runner's measured completion time and gameplay latency.
+
+Compiler slots respect the available CPU and RAM, including container quotas. `AMONGUS_COMPILE_WORKERS` overrides
+the estimate. `AMONGUS_WORKERS` still controls scoring and is the legacy compiler override when the dedicated
+setting is absent. The admin console shows aggregate compiler demand. Keep profiling visible runs and submission
+scoring together before increasing the slot count.
+
+Team and staff sessions expire after 12 hours by default (`AMONGUS_SESSION_HOURS`, from 1 to 168).
+Existing sessions migrate to token hashes in SQLite. Rotation of a team PIN revokes its sessions.
+Remove or protect old backup copies according to the organiser's retention plan, since they predate the migration.
+
+The portal now coalesces live reads and stops polling health while a team is signed in. Verify navigation and forms
+on a phone, the vote receipt and leaderboard, compiler status in Mission, and compiler metrics and masked PINs in Admin.
+Run `node --test portal/e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
 
 Questions for the next session
 
-- On the venue network, do 170 players stay connected through a round boundary with the normal address limits enabled?
-- Can the venue Docker host handle simultaneous scoring and visible builds while meeting the submission deadline?
-- Can the editor show a retry countdown without resubmitting changed code or disclosing other teams' activity?
-- Can abandoned sessions expire after an event without interrupting a long round or a paused event?
+- Can the venue machine handle simultaneous scoring and visible builds within the submission deadline?
+- Where is the browser build tail highest when we sweep compiler slots from two to eight on the event machine?
+- How many players can share the event Wi-Fi and one gateway through reconnection and a round boundary?
+- Can one coordinator rehearse standby recovery without leaving players on a stale round or workspace?

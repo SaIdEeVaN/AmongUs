@@ -47,6 +47,8 @@ API clients must send `Authorization: Bearer <token>` in a header. Query tokens 
 Use **Sign out** before handing over a laptop. It revokes that browser session, leaving teammates on separate devices signed in.
 If the portal cannot confirm sign-out, it clears this browser and warns that the server session may still be active.
 A manual snapshot restore retains only sessions still active from the snapshot. Anyone who joined later must sign in again.
+Sessions expire 12 hours after sign-in. Set `AMONGUS_SESSION_HOURS` to a whole number from 1 to 168 if the schedule
+requires a different window. Changing a team PIN signs that team out on all devices.
 
 Then in `/admin`:
 
@@ -156,14 +158,17 @@ sealed, round 1 running) and writes who is who to `data/rehearsal.json`. Use it 
 
 **Rehearse compiled languages on the event machine.** After building the sandbox image, run
 `python -m pytest -s server/tests/test_sandbox.py -k compile_burst_for_170_players` on a separate copy before the event.
-Allow up to 15 minutes. A skip means the compiler image is unavailable. Check the three "Compile rehearsal" lines.
-The first wave uses two logins per team on three identical releases. The second uses 85 distinct inputs across Java,
-C++ and C. The test checks every visible test result and measures state reads while two Docker slots are occupied.
-It runs in process and uses synthetic accounts. Rehearse Wi-Fi and final submission scoring separately.
+Allow up to 15 minutes. A skip means the compiler image is unavailable. Check the "Compile rehearsal" lines.
+The first wave uses 170 logins on three shared releases. The second submits 85 distinct Java, C++ and C builds.
+The test verifies every visible result and measures state reads with two Docker slots. It uses synthetic accounts in
+one process. Rehearse Wi-Fi and final submission scoring separately.
 
-Only one Run code request per team can be outstanding. A 429 means a teammate is running or the cooldown applies.
-A busy compiler queue returns 503 with a retry time. Wait before pressing Run again. The portal retains saved edits.
-The rehearsal driver retries busy jobs in batches. Users in the portal press Run again themselves.
+Players press **Run code** once and follow the queue status in Mission. Teammates testing the same saved revision share
+a ticket. Editing marks that result out of date. The admin console shows active slots and compiler demand.
+Set `AMONGUS_COMPILE_WORKERS` to tune visible builds and `AMONGUS_WORKERS` to tune scoring. With neither set,
+the compiler budget uses CPU affinity and container limits, reserves a logical CPU when possible and budgets up to
+half the available RAM for compilation. The compiler setting takes precedence over the shared worker setting.
+Restart the event server after changing these settings and compare on the same hardware with the same workload.
 
 **Never put the local runner on a public address.** It is not a security boundary: whoever can submit code can run Python on that machine.
 A public host (`AMONGUS_PUBLIC=1`) therefore takes no uploads with the local runner unless you set `AMONGUS_UPLOADS=1`
