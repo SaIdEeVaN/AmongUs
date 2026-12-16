@@ -87,6 +87,14 @@ python -m sim.portal_load --url http://127.0.0.1:8120 --teams 85 --per-team 2 --
 - Before finishing, refresh the handoff below with results, gaps and concrete questions for the next improvements.
   Fetch, commit directly to `main`, push without force and check CI.
 
+### Simultaneous compilation
+
+After a compiler or workspace change, build the Docker image from `deploy/sandbox.Dockerfile` and run
+`python -m pytest -s server/tests/test_sandbox.py -k compile_burst_for_170_players`. The Docker CI job runs this too.
+Require a pass, since a skip means the compiler image is unavailable. The test uses 170 authenticated sessions in one
+ASGI process, two compiler slots and the sample pack. Check the separate 170-player socket test for actual connections.
+The lite demo blocks compilation. For an editing-only mix add `--run-every 0` to `sim.portal_load`.
+
 ## If you change... run...
 
 Test files live in `server/tests/`; run one as `python -m pytest server/tests/<file>`.
@@ -244,8 +252,14 @@ The latest local run reached 177 simultaneous connections, 4,288 successful requ
 logins or reconnects, and a worst endpoint p95 of 60 ms. It counted 330 expected workspace refusals separately.
 These numbers cover the lite demo with 85 typists on loopback. Compare future results using the same simulator.
 
+Compiler admission now happens before dispatch. Identical builds share a future. Each team has one outstanding request,
+and distinct jobs are capped at three per configured worker including running jobs. The Docker rehearsal first issues
+170 simultaneous presses, then 85 distinct source variants. Read the "Compile rehearsal" log lines for the current
+machine's results. The second wave explicitly retries busy responses from the test driver.
+
 Questions for the next session
 
 - On the venue network, do 170 players stay connected through a round boundary with the normal address limits enabled?
-- How long do mixed Java, C++, C and Python teams wait to run and submit together on the organizer's Docker host?
+- Can the venue Docker host handle simultaneous scoring and visible builds while meeting the submission deadline?
+- Can the editor show a retry countdown without resubmitting changed code or disclosing other teams' activity?
 - Can abandoned sessions expire after an event without interrupting a long round or a paused event?

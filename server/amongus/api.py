@@ -476,7 +476,9 @@ class ViewCache:
 def install_error_handlers(app):
     @app.exception_handler(GameError)
     async def game_error(_request, error: GameError):
-        return JSONResponse({"error": error.message, **error.data}, status_code=error.status)
+        retry = error.data.get("retry_in")
+        headers = {"Retry-After": str(int(retry))} if retry and error.status in (429, 503) else None
+        return JSONResponse({"error": error.message, **error.data}, status_code=error.status, headers=headers)
 
 
 COMPRESSIBLE = {".wasm", ".mjs", ".js", ".css", ".json", ".svg", ".html", ".txt", ".map"}

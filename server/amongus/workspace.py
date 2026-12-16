@@ -21,7 +21,7 @@ test ids are shared by every language, so scoring never needs to know which one 
 import hashlib
 import io
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import threading
 import time
@@ -328,112 +328,105 @@ class WorkspaceMixin:
         return bool(self.allow_uploads) and getattr(self, "visible_runner", None) is not None
 
     def ws_run(self, team_id):
-        """Compile the team's saved files and run the round's visible tests, on the server, for a language a browser cannot run.
-        Returns what the in-browser runner returns for Python, with canonical test ids. One run at a time per team, a few seconds apart,
-        and never more at once than the scorer has workers, so Run code cannot starve the scoring of submissions."""
-        self._ws_require()
-        ev, rt = self._running()
-        number = ev["round_no"]
-        if not self.ws_active(team_id, number):
-            raise GameError("Open your workspace first.", 409)
-        language = self.ws_language(team_id, number)
-        if not langs.is_compiled(language):
-            raise GameError("%s runs in your browser: press Run code there." % langs.label(language), 409)
-        if not self.code_runs_enabled:
-            raise GameError("This server does not run code, so %s cannot be tested here. Your code is still saved." % langs.label(language), 403)
-        if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
-            raise GameError("The round is locked: hands off the keyboard.", 423)
-        busy = self.__dict__.setdefault("_ws_running", set())
-        lock = self.__dict__.setdefault("_ws_run_lock", threading.Lock())
-        gate = self.__dict__.get("_ws_run_gate")
-        if gate is None:
-            gate = self.__dict__["_ws_run_gate"] = threading.BoundedSemaphore(max(1, config.workers()))
-        with lock:
-            if team_id in busy:
-                raise GameError("Your tests are already running.", 429)
-            row = self.db.one("SELECT last_run_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
-            wait = (row["last_run_at"] or 0) + config.RUN_CODE_COOLDOWN - self.now() if row else 0
-            if wait > 0:
-                raise GameError("Give it a moment: you can run again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
-            busy.add(team_id)
-            self.db.execute("UPDATE workspaces SET last_run_at = ? WHERE team_id = ? AND round_no = ?", (self.now(), team_id, number))
-        try:
-            files = {r["path"]: r["content"].encode("utf-8") for r in
-                     self.db.query("SELECT path, content FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
-            started = time.time()
-            result, cached = self._ws_run_shared(language, number, files, gate)
-            self.ship_event(team_id, "web_run", {"language": language, "seconds": round(time.time() - started, 2), "cached": cached})
-            return result
-        finally:
-            with lock:
-                busy.discard(team_id)
-
-    def _ws_run_pool(self):
-        pool = self.__dict__.get("_ws_run_executor")
-        if pool is None:
-            pool = self.__dict__["_ws_run_executor"] = ThreadPoolExecutor(max_workers=max(2, config.workers()) * 3, thread_name_prefix="run-code")
-        return pool
+        """Synchronous entry point for callers outside the HTTP event loop."""
+        return self._ws_schedule_run(team_id).result()
 
     async def ws_run_async(self, team_id):
         import asyncio
-        return await asyncio.get_running_loop().run_in_executor(self._ws_run_pool(), self.ws_run, team_id)
+        # Only the short database read needs a general-purpose thread. Identical
+        # requests share the same future, even if one of the browsers disconnects.
+        future = await asyncio.to_thread(self._ws_schedule_run, team_id)
+        return await asyncio.shield(asyncio.wrap_future(future))
 
-    def _ws_run_shared(self, language, number, files, gate):
-        """Run the visible tests once per distinct code. The results hold nothing about a team, so teams with byte-identical files share
-        them: at the start of a round every Java team presses Run on the same untouched release, and the server compiles it once. A run
-        that is already going for the same code is waited for, not repeated."""
-        digest = hashlib.sha256(repr((language, number, sorted(files.items()))).encode("utf-8")).hexdigest()
-        cache = self.__dict__.setdefault("_ws_run_cache", {})
-        flights = self.__dict__.setdefault("_ws_run_flights", {})
-        lock = self.__dict__["_ws_run_lock"]
-        with lock:
+    def _ws_schedule_run(self, team_id):
+        """Reserve space before submitting work. Never wait for a compiler under the database lock."""
+        with self.db.lock:
+            self._ws_require()
+            ev, rt = self._running()
+            number = ev["round_no"]
+            row = self.db.one("SELECT language, last_run_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
+            if not row:
+                raise GameError("Open your workspace first.", 409)
+            language = row["language"] or self.pack.language
+            if not langs.is_compiled(language):
+                raise GameError("%s runs in your browser: press Run code there." % langs.label(language), 409)
+            if not self.code_runs_enabled:
+                raise GameError("This server does not run code, so %s cannot be tested here. Your code is still saved." % langs.label(language), 403)
+            if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
+                raise GameError("The round is locked: hands off the keyboard.", 423)
+
+            if not hasattr(self, "_ws_run_executor"):
+                self._ws_workers = max(1, config.workers())
+                self._ws_run_gate = threading.BoundedSemaphore(self._ws_workers)
+                self._ws_run_executor = ThreadPoolExecutor(max_workers=self._ws_workers * 3, thread_name_prefix="run-code")
+                self._ws_running = set()
+                self._ws_run_cache = {}
+                self._ws_run_flights = {}
+            if team_id in self._ws_running:
+                raise GameError("Your tests are already running.", 429, {"retry_in": 1})
+            now = self.now()
+            wait = (row["last_run_at"] or 0) + config.RUN_CODE_COOLDOWN - now
+            if wait > 0:
+                raise GameError("Give it a moment: you can run again in %d seconds." % (int(wait) + 1), 429, {"retry_in": int(wait) + 1})
+
+            files = {r["path"]: r["content"].encode("utf-8") for r in
+                     self.db.query("SELECT path, content FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
+            digest = hashlib.sha256(repr((language, number, sorted(files.items()))).encode("utf-8")).digest()
+            cache, flights = self._ws_run_cache, self._ws_run_flights
+            started = time.monotonic()
+            shared = digest in cache or digest in flights
             if digest in cache:
-                cache[digest] = cache.pop(digest)  # most recently used last
-                return cache[digest], True
-            flight = flights.get(digest)
-            leader = flight is None
-            if leader:
-                flight = flights[digest] = {"done": threading.Event(), "result": None, "error": None}
-        if not leader:
-            if not flight["done"].wait(config.RUN_CODE_TIMEOUT + 40):
-                raise GameError("The server is busy testing other teams' code. Try again in a few seconds.", 503)
-            if flight["error"]:
-                raise flight["error"]
-            return flight["result"], True
+                cache[digest] = cache.pop(digest)
+                future = Future()
+                future.set_result(cache[digest])
+            elif digest in flights:
+                future = flights[digest]
+            else:
+                # One running batch and at most two waiting batches. A refused request
+                # consumes neither an executor slot nor the team's cooldown.
+                if len(flights) >= 3 * self._ws_workers:
+                    raise self._ws_compile_busy()
+                future = self._ws_run_executor.submit(self._ws_compile, language, number, files)
+                flights[digest] = future
+            self._ws_running.add(team_id)
+            self.db.execute("UPDATE workspaces SET last_run_at = ? WHERE team_id = ? AND round_no = ?", (now, team_id, number))
+
+            # Publish to each caller only after releasing its team slot. Waiting for
+            # Future.result() alone would race the executor's completion callbacks.
+            reply = Future()
+
+            def finished(done):
+                try:
+                    with self.db.lock:
+                        self._ws_running.discard(team_id)
+                        if not shared:
+                            flights.pop(digest, None)
+                        result = done.result()
+                        if not shared and not result.get("timedOut"):
+                            cache[digest] = result
+                            while len(cache) > 400:
+                                cache.pop(next(iter(cache)))
+                        self.ship_event(team_id, "web_run", {"language": language, "seconds": round(time.monotonic() - started, 2), "cached": shared})
+                    reply.set_result(result)
+                except Exception as error:
+                    reply.set_exception(error)
+
+            future.add_done_callback(finished)
+            return reply
+
+    @staticmethod
+    def _ws_compile_busy():
+        return GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503, {"retry_in": 3})
+
+    def _ws_compile(self, language, number, files):
+        if not self._ws_run_gate.acquire(timeout=config.RUN_CODE_QUEUE_WAIT):
+            raise self._ws_compile_busy()
         try:
-            # a short queue, then an honest "busy": a long one only makes every team wait longer for the same machine
-            with lock:
-                waiting = self.__dict__.get("_ws_run_waiting", 0)
-                if waiting >= max(1, config.workers()) * 2:
-                    raise GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503)
-                self.__dict__["_ws_run_waiting"] = waiting + 1
-            try:
-                entered = gate.acquire(timeout=config.RUN_CODE_QUEUE_WAIT)
-            finally:
-                with lock:
-                    self.__dict__["_ws_run_waiting"] -= 1
-            if not entered:
-                raise GameError("The server is testing other teams' code right now. Press Run code again in a few seconds.", 503)
-            try:
-                result = self.visible_runner(language, number, files)
-            except langs.ToolMissing as error:
-                raise GameError(str(error), 503)
-            finally:
-                gate.release()
-            with lock:
-                if not result.get("timedOut"):
-                    cache[digest] = result
-                    while len(cache) > 400:
-                        cache.pop(next(iter(cache)))
-            flight["result"] = result
-            return result, False
-        except GameError as error:
-            flight["error"] = error
-            raise
+            return self.visible_runner(language, number, files)
+        except langs.ToolMissing as error:
+            raise GameError(str(error), 503)
         finally:
-            flight["done"].set()
-            with lock:
-                flights.pop(digest, None)
+            self._ws_run_gate.release()
 
     # ------------------------------------------------------------------------------------ the server plays the ship client
     def ws_tick(self):

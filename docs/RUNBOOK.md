@@ -154,6 +154,17 @@ A lite or public showcase never runs code, so Java teams there can edit but not 
 sealed, round 1 running) and writes who is who to `data/rehearsal.json`. Use it for the dress rehearsal on the venue network, with
 `AMONGUS_RUNNER=docker`. `python -m sim.portal_load --url http://SERVER:8000 --teams 70` now also makes every team save to a browser workspace.
 
+**Rehearse compiled languages on the event machine.** After building the sandbox image, run
+`python -m pytest -s server/tests/test_sandbox.py -k compile_burst_for_170_players` on a separate copy before the event.
+Allow up to 15 minutes. A skip means the compiler image is unavailable. Check the three "Compile rehearsal" lines.
+The first wave uses two logins per team on three identical releases. The second uses 85 distinct inputs across Java,
+C++ and C. The test checks every visible test result and measures state reads while two Docker slots are occupied.
+It runs in process and uses synthetic accounts. Rehearse Wi-Fi and final submission scoring separately.
+
+Only one Run code request per team can be outstanding. A 429 means a teammate is running or the cooldown applies.
+A busy compiler queue returns 503 with a retry time. Wait before pressing Run again. The portal retains saved edits.
+The rehearsal driver retries busy jobs in batches. Users in the portal press Run again themselves.
+
 **Never put the local runner on a public address.** It is not a security boundary: whoever can submit code can run Python on that machine.
 A public host (`AMONGUS_PUBLIC=1`) therefore takes no uploads with the local runner unless you set `AMONGUS_UPLOADS=1`
 knowingly. Keep registration by invitation with `AMONGUS_REGISTRATION_CODE` (the form then asks for it). A free host that sleeps loses its

@@ -333,3 +333,145 @@ __attribute__((constructor)) static void hostile(void) {
     sandbox.build_tree(lang, 1, zip_of(files), tmp_path)
     sandbox.DockerRunner().run_compiled(lang, tmp_path, ["tests"], timeout=20)
     assert (tmp_path / "hostile.txt").read_text().split("|") == ["no network", "read-only"]
+
+
+@needs_docker_gpp
+@pytest.mark.timeout(900)
+def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
+    """Two players per team through the HTTP routes, with actual Docker builds and no network listener."""
+    import asyncio
+    import threading
+    import time
+    from collections import Counter
+    from statistics import quantiles
+
+    import httpx
+    from amongus.main import create_app
+
+    monkeypatch.setenv("AMONGUS_RUNNER", "docker")
+    monkeypatch.setenv("AMONGUS_WORKERS", "2")
+    app = create_app(data_dir=tmp_path, pack_dir=PACK, start_loops=False, demo=False, lite=False)
+    game = app.state.game
+    assert game.runner_name == "docker" and game.code_runs_enabled
+    fixed = {"java": java_fixed_release(), "cpp": cpp_fixed_release(), "c": c_fixed_release()}
+    languages = list(fixed)
+    teams = [game.add_team("T%02d" % i, "Test %d" % i, tier="advanced") for i in range(1, 86)]
+    game.assign_roles(seed="compiler-load")
+    game.open_reveal()
+    game.start_round(1)
+
+    # Count actual runner invocations, not just successful API responses.
+    run = game.visible_runner
+    lock = threading.Lock()
+    builds = Counter()
+    active = peak = 0
+
+    def measured(language, number, files):
+        nonlocal active, peak
+        with lock:
+            builds[language] += 1
+            active += 1
+            peak = max(peak, active)
+        try:
+            return run(language, number, files)
+        finally:
+            with lock:
+                active -= 1
+
+    game.visible_runner = measured
+
+    def report(message):
+        with capsys.disabled():
+            print("\nCompile rehearsal: " + message, flush=True)
+
+    async def rehearse(http):
+        players = []
+        for i, (team, pin) in enumerate(teams):
+            language = languages[i % len(languages)]
+            workspace = game.ws_open(team, language)
+            for item in workspace["files"]:
+                content = fixed[language][item["path"]]
+                if content != item["content"]:
+                    game.ws_save(team, item["path"], content, item["version"])
+            for _ in range(2):
+                login = await http.post("/api/login", json={"code": team, "pin": pin})
+                assert login.status_code == 200
+                players.append({"Authorization": "Bearer " + login.json()["token"]})
+        assert len({p["Authorization"] for p in players}) == 170
+
+        async def press(player):
+            response = await http.post("/api/workspace/run", headers=players[player])
+            if response.status_code == 200:
+                result = response.json()
+                assert result["exit"] == 0 and not result.get("timedOut"), result.get("summary")
+                language = languages[(player // 2) % len(languages)]
+                assert {r["id"] for r in result["rows"]} == set(pack.lang(language).round(1)["visible_ids"])
+            elif response.status_code in (429, 503):
+                assert int(response.headers["retry-after"]) > 0
+            else:
+                pytest.fail("Unexpected compiler status %d" % response.status_code)
+            return response.status_code
+
+        # At round start every teammate presses Run on one of three identical, fixed releases.
+        start = time.monotonic()
+        replies = await asyncio.gather(*(press(i) for i in range(170)))
+        assert all(sorted(replies[i:i + 2]) == [200, 429] for i in range(0, 170, 2))
+        assert builds == Counter(languages)
+        assert peak == 2
+        report("170 presses, 85 results, 85 duplicate presses limited, 3 builds, peak %d, %.2fs" %
+               (peak, time.monotonic() - start))
+
+        # One distinct source per team prevents reuse. The second player keeps reading state.
+        for team, _ in teams:
+            item = game.ws_view(team)["files"][0]
+            game.ws_save(team, item["path"], item["content"] + "\n// rehearsal " + team + "\n", item["version"])
+        await asyncio.sleep(config.RUN_CODE_COOLDOWN + 0.1)
+        builds.clear()
+        reads = []
+        stop = asyncio.Event()
+
+        async def read_state():
+            while not stop.is_set():
+                i = 2 * (len(reads) % len(teams)) + 1
+                before = time.monotonic()
+                response = await http.get("/api/state", headers=players[i])
+                reads.append(time.monotonic() - before)
+                assert response.status_code == 200
+                assert response.json()["team"]["id"] == teams[i // 2][0]
+                await asyncio.sleep(0.25)
+
+        start = time.monotonic()
+        reader = asyncio.create_task(read_state())
+        try:
+            owners = range(0, 170, 2)
+            replies = await asyncio.gather(*(press(i) for i in owners))
+            assert set(replies) == {200, 503}
+            pending = [i for i, status in zip(owners, replies) if status == 503]
+            report("85 distinct inputs, %d completed on first press, %d busy, %.2fs" %
+                   (85 - len(pending), len(pending), time.monotonic() - start))
+            # Respect the retry window and retry at the measured worker capacity.
+            await asyncio.sleep(max(3, config.RUN_CODE_COOLDOWN) + 0.1)
+            slots = asyncio.Semaphore(config.workers())
+
+            async def retry(i):
+                async with slots:
+                    assert await press(i) == 200
+
+            await asyncio.gather(*(retry(i) for i in pending))
+        finally:
+            stop.set()
+            await reader
+        assert builds == Counter(languages[i % 3] for i in range(85))
+        assert peak == 2 and active == 0
+        assert not game._ws_run_flights and not game._ws_running
+        p95 = quantiles(reads, n=100, method="inclusive")[94]
+        report("85 distinct builds passed %s in %.2fs including retries, %d state reads, p95 %.0fms" %
+               (dict(builds), time.monotonic() - start, len(reads), p95 * 1000))
+        assert p95 < 2.5
+
+    async def main():
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
+                await rehearse(http)
+
+    asyncio.run(main())
