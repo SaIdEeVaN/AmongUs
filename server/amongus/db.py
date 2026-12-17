@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   language TEXT NOT NULL DEFAULT 'python'
 );
 CREATE INDEX IF NOT EXISTS idx_sub_team ON submissions (team_id, round_no, status);
+CREATE INDEX IF NOT EXISTS idx_sub_pending ON submissions (status) WHERE status IN ('queued', 'running');
 CREATE TABLE IF NOT EXISTS scores (
   id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, round_no INTEGER NOT NULL, category TEXT NOT NULL,
   points REAL NOT NULL, ref TEXT, auto INTEGER NOT NULL DEFAULT 1, note TEXT, by TEXT, at REAL

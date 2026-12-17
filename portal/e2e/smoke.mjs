@@ -101,6 +101,29 @@ try {
   if (cards.url().startsWith('blob:') && await cards.locator('.card').count()) ok('printable team cards opened')
   else fail('printable cards missing')
   await cards.close()
+  const scoring = page.getByRole('region', { name: 'Round scoring' })
+  await scoring.getByText('Uploads are off for this event.').waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  // The showcase has no sandbox uploads. Feed the console a synthetic snapshot to exercise the live queue UI.
+  await page.route('**/api/admin/overview', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.uploads = true
+    data.scoring = { round: 1, teams: 12, received: 10, missing: 2, scored: 7, queued: 1, running: 0, errors: 1, late: 1 }
+    data.queue = { running: 1, queued: 2 }
+    data.compiler = { enabled: true, workers: 2, running: 0, queued: 3, teams: 3, completed: 0, cache_hits: 0, waiting_for_scoring: true }
+    await route.fulfill({ response, json: data })
+  })
+  await scoring.getByText('Scoring in progress').waitFor()
+  const progress = scoring.getByRole('progressbar', { name: 'Teams whose latest upload was scored' })
+  if (await progress.getAttribute('value') === '7' && await progress.getAttribute('max') === '12'
+      && await scoring.getByText('1 running · 2 queued').isVisible()
+      && await scoring.getByRole('link', { name: 'Review late uploads' }).isVisible()
+      && await page.getByText('Waiting for scoring', { exact: true }).isVisible()
+      && await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 1) {
+    ok('admin distinguishes team scoring, worker backlog and paused compiler jobs on a phone')
+  } else fail('admin scoring progress or mobile layout is incorrect')
+  await page.unroute('**/api/admin/overview')
   await checkSignOut(page, 'staff')
   await ctx.close()
 

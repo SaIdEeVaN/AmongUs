@@ -1,4 +1,4 @@
-"""python -m amongus serve | rehearse | seed | demo | credentials | export"""
+"""python -m amongus serve | rehearse | seed | demo | credentials | export | recover"""
 import argparse
 import os
 import socket
@@ -173,6 +173,22 @@ def export(args):
     sys.stdout.write(app.state.game.export_csv(args.kind) or "unknown export\n")
 
 
+def recover(args):
+    import sqlite3
+
+    from .pack import Pack, PackError
+    from .recovery import RecoveryError, recover_event
+
+    try:
+        pack = Pack(args.pack or config.env("PACK", REPO / "pack"))
+        restored = recover_event(args.backup, args.data, args.secrets, pack, now=time.time,
+                                  keep_sessions=args.keep_sessions)
+    except (RecoveryError, PackError, OSError, sqlite3.Error) as error:
+        raise SystemExit("Recovery stopped. %s" % error) from None
+    print("Prepared %s with %d pending uploads. Start the server with this data directory and the same pack." % (args.data, restored))
+    print("If a round was active, an organizer must resume its clock after checking the recovered state.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="amongus", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -217,6 +233,13 @@ def main(argv=None):
     common(e)
     e.add_argument("kind")
     e.set_defaults(func=export)
+    recovery = sub.add_parser("recover", help="prepare a new event data directory from a standby backup")
+    recovery.add_argument("--backup", required=True, help="path to the primary server's event-latest.sqlite")
+    recovery.add_argument("--data", required=True, help="new event data directory")
+    recovery.add_argument("--secrets", required=True, help="path to the primary server's secrets.json")
+    recovery.add_argument("--pack", help="matching content pack (defaults to AMONGUS_PACK or ./pack)")
+    recovery.add_argument("--keep-sessions", action="store_true", help="keep unexpired sessions from the backup (default: sign in again)")
+    recovery.set_defaults(func=recover)
     args = parser.parse_args(argv)
     args.func(args)
 

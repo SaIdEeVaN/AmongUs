@@ -13,10 +13,12 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from . import config
 from .clock import RoundClock, phase_at, windows_passed
 from .db import dumps, loads
+from .recovery import BACKUP_NAME, publish_backup, write_backup
 from .rules import clues as clue_rules
 from .rules import roles as role_rules
 from .rules import scoring, voting
@@ -669,7 +671,12 @@ class GameCore:
                 if flags:
                     self.db.audit("system", "submission_flagged", row["team_id"], {"id": submission_id, "flags": flags[:8]})
                 self.recompute_scores(row["round_no"])
+        self.ws_resume_compilers()
         self.touch()
+
+    def scoring_pending(self):
+        """Whether submissions are waiting for a scoring worker or being scored."""
+        return bool(self.db.scalar("SELECT 1 FROM submissions WHERE status IN ('queued', 'running') LIMIT 1"))
 
     def queue_stats(self):
         rows = self.db.query("SELECT status, COUNT(*) AS n FROM submissions GROUP BY status")
@@ -678,11 +685,11 @@ class GameCore:
     def backup_to(self, *directories):
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.now()))
         try:
-            self._prune_sessions()
-            for directory in directories:
-                directory = Path(directory)
-                directory.mkdir(parents=True, exist_ok=True)
-                self.db.backup(directory / "event-latest.sqlite")
+            with TemporaryDirectory(prefix=".backup-", dir=self.data_dir) as scratch:
+                copy = Path(scratch) / BACKUP_NAME
+                write_backup(self, copy)
+                for directory in directories:
+                    publish_backup(copy, directory)
             self.backup_status = {"last": self.now(), "error": None, "stamp": stamp}
         except Exception as error:
             self.backup_status = {"last": self.backup_status.get("last"), "error": str(error)}

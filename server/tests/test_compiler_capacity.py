@@ -85,6 +85,7 @@ def test_only_admin_sees_compiler_demand_and_no_identifiers(world, monkeypatch):
         staff = world.staff("admin")
         assert world.get(staff, overview).json()["compiler"] == {
             "enabled": True, "workers": 1, "running": 1, "queued": 1, "teams": 3, "completed": 0, "cache_hits": 1,
+            "waiting_for_scoring": False,
         }
         assert world.get(world.staff("judge1"), overview).status_code == 403
         for who, path in [(world.staff("mod1"), "/api/mod/overview"), (world.team("T01"), "/api/state"), ({}, "/api/projector")]:

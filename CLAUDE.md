@@ -119,7 +119,7 @@ exits 0, `portal/dist` is rebuilt if the portal changed, docs are updated if org
 
 ```
 server/amongus/   the game server: FastAPI + SQLite, three runtime dependencies on purpose
-  __main__.py     CLI: serve, rehearse, demo, seed, credentials, export
+  __main__.py     CLI: serve, rehearse, demo, seed, credentials, export, recover
   main.py         app factory; tick, backup and workspace loops; runner and public-host rules
   api.py          routes; ViewCache (shared read models); static files (gzip cache, .wasm type); SPA fallback
   guard.py        ASGI abuse limits per session, per address, per failed sign-in, per socket; loopback is exempt
@@ -257,9 +257,9 @@ The portal uses bearer headers for staff downloads. The public socket carries on
 Sign-out revokes the calling session. A snapshot restore cannot reactivate it. Keep the portal bundle and server in sync.
 The first 170-player CI run exceeded the 2.5 s budget. Screen refreshes now group SQLite reads, and the simulator
 gives each browser its own HTTP connections so one large connection pool cannot stall the whole room.
-The latest local run reached 177 simultaneous connections, 4,288 successful requests, zero request errors, failed
-logins or reconnects, and a worst endpoint p95 of 60 ms. It counted 330 expected workspace refusals separately.
-These numbers cover the lite demo with 85 typists on loopback. Compare future results using the same simulator.
+The 170-player check requires 177 simultaneous sockets with staff and projector, plus 85 simulated typists.
+The CLI reports errors, reconnects, workspace refusals and endpoint p95. Run it on loopback for a repeatable baseline
+and rehearse separately on the venue network with its actual connection limits.
 
 The browser uses a team-scoped compiler ticket. One outstanding revision per team can join the bounded FIFO.
 Two teammates and identical releases share work. The editor shows progress and ignores results when the saved
@@ -269,8 +269,9 @@ Read the "Compile rehearsal" log lines for the runner's measured completion time
 
 Compiler slots respect the available CPU and RAM, including container quotas. `AMONGUS_COMPILE_WORKERS` overrides
 the estimate. `AMONGUS_WORKERS` still controls scoring and is the legacy compiler override when the dedicated
-setting is absent. The admin console shows aggregate compiler demand. Keep profiling visible runs and submission
-scoring together before increasing the slot count.
+setting is absent. Waiting compiles give priority to queued and running scores. Active builds can finish.
+The Docker rehearsal verifies overlap and automatic restart of waiting compilation once scoring drains.
+Admin shows compiler demand and the current round's latest submission for each zoned team.
 
 Team and staff sessions expire after 12 hours by default (`AMONGUS_SESSION_HOURS`, from 1 to 168).
 Existing sessions migrate to token hashes in SQLite. Rotation of a team PIN revokes its sessions.
@@ -280,20 +281,25 @@ The portal now coalesces live reads and stops polling health while a team is sig
 on a phone, the vote receipt and leaderboard, compiler status in Mission, and compiler metrics and masked PINs in Admin.
 Run `node --test portal/e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
 
+Unsaved edits are recoverable in the same browser tab and workspace. A changed base requires conflict review.
+Explicit sign-out asks before discarding a local draft. Re-authentication preserves the draft in the same tab.
+
+Standby backups include the archives for queued, running and late submissions. `amongus recover` verifies the
+pack and signing key and prepares a fresh data directory. It retains the original pause or pauses a running round
+at the backup time. By default it requires every device to sign in again. Use the recovery procedure in the runbook.
+
 The `shyam` branch, a teammate's TypeScript prototype, is merged with its history and kept. It is parked: not served, built, tested
-or deployed, and left out of the Docker images (decision 38). On the merged tree the Python suite gave 312 passed and 9 skipped, and
-the 170-player load check (85 teams, two portals each, six staff consoles, one projector) connected 177 of 177 at once with zero errors,
-reconnects or failed logins; the worst endpoint p95 was 185 ms against the 2.5 s budget. The merge adds no code that runs, so any
-difference from the 60 ms above comes from the machine and the moment, not the change. A review found no real secrets or personal
-data in the prototype, only a contact address on its landing page (`src/pages/LandingPage.tsx`, still to be confirmed as a placeholder)
-and a draft of the rules that disagrees with ours.
+or deployed, and left out of the Docker images (decision 38). On the merged tree the Python suite gave 322 passed and 9 skipped, and the 170-player
+load check (85 teams, two portals each, six staff consoles, one projector) connected 177 of 177 at once with zero errors, reconnects or failed logins; the worst endpoint p95 was 167 ms against the 2.5 s budget. A review found no real secrets or personal
+data in the prototype, only a contact address on its landing page (`src/pages/LandingPage.tsx`, still to be confirmed as a
+placeholder) and a draft of the rules that disagrees with ours.
 
 Questions for the next session
 
-- Can the venue machine handle simultaneous scoring and visible builds within the submission deadline?
-- Where is the browser build tail highest when we sweep compiler slots from two to eight on the event machine?
-- How many players can share the event Wi-Fi and one gateway through reconnection and a round boundary?
-- Can one coordinator rehearse standby recovery without leaving players on a stale round or workspace?
+- Can the venue machine grade a full round of simultaneous final submissions while active compiles finish?
+- Where is the build tail highest when we sweep compiler slots on the event machine?
+- How many players can share the venue Wi-Fi and gateway through a network interruption?
+- How long does rehearsed standby failover take, including re-authentication and reconciling edits after the last backup?
 - Should any screen or rule from the TypeScript prototype move into `portal/`, or should the prototype leave `main` (it stays on the
   `shyam` branch either way)?
 - Do the organizers own the contact address on the prototype's landing page (`src/pages/LandingPage.tsx`), or should it be removed?
