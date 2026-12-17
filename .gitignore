@@ -8,12 +8,19 @@ build/
 .mypy_cache/
 .ruff_cache/
 
-# --- Node
+# --- Node: root frontend (src/), Express API (server/src), portal/
 node_modules/
 portal/.vite/
+*.tsbuildinfo
+# Build output. ANCHORED on purpose: portal/dist is COMMITTED (offline laptops and
+# the hosted image serve it), so a bare "dist/" would silently ignore it.
+/dist/
+/server/dist/
 
 # --- Event data: NEVER commit. PINs, role lists, signing keys, databases, submissions.
 data/
+# The root frontend keeps source files in src/data/; re-include only that directory.
+!/src/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
@@ -21,12 +28,20 @@ secrets.json
 roles_sealed*.json
 roles_sealed*.csv
 team_cards*.html
+
+# --- Environment files: ignore every .env*, but keep the placeholder examples
+# (the negation must stay AFTER .env.*; it also covers server/.env.example)
 .env
 .env.*
+!.env.example
 
 # --- Generated scratch (the content pack under pack/ IS committed; see README)
 pack/_work/
 challenge/_work/
+
+# --- Logs
+*.log
+npm-debug.log*
 
 # --- OS / editor
 .DS_Store

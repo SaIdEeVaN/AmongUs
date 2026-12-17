@@ -1,0 +1,561 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum AccountRole {
+  ADMIN
+  MODERATOR
+  PARTICIPANT
+}
+
+enum EventStatus {
+  DRAFT
+  REGISTRATION_OPEN
+  LIVE
+  PAUSED
+  COMPLETED
+}
+
+enum ZoneCode {
+  A
+  B
+  C
+  D
+  E
+}
+
+enum GamePhase {
+  LOBBY
+  ROLE_REVEAL
+  CODING
+  CLUE_REVEAL
+  VOTING
+  ELIMINATION
+  LEADERBOARD
+}
+
+enum ZoneStatus {
+  WAITING
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum SecretRole {
+  CREWMATE
+  IMPOSTOR
+}
+
+enum RoundStatus {
+  UPCOMING
+  CODING
+  CLUE_REVEAL
+  VOTING
+  COMPLETED
+}
+
+enum SubmissionStatus {
+  QUEUED_FOR_SANDBOX
+  PASSED
+  PARTIAL
+  FAILED
+  REJECTED
+}
+
+enum SabotageStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVERTED
+}
+
+enum SnapshotType {
+  BASELINE
+  SABOTAGED
+  RESTORED
+}
+
+enum EliminationOutcome {
+  ELIMINATED
+  NO_ELIMINATION_TIE
+  NO_ELIMINATION_INSUFFICIENT
+}
+
+enum ScoreCategory {
+  BUG_FIX
+  APPROVED_SABOTAGE
+  CORRECT_VOTE
+  ROUND_SURVIVAL
+  MANUAL_ADJUSTMENT
+}
+
+enum ActivityType {
+  INFO
+  AUTH
+  ROLE_ASSIGNMENT
+  SUBMISSION
+  SABOTAGE
+  CLUE
+  VOTE
+  ELIMINATION
+  ADMIN
+  SECURITY
+}
+
+// ==================== 1. USERS & STAFF ROLES ====================
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  username     String      @unique
+  passwordHash String
+  accountRole  AccountRole @default(PARTICIPANT)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  administrator        Administrator?
+  moderator            Moderator?
+  participant          Participant?
+  assignedSecretRoles  SecretRoleAssignment[] @relation("RoleAssignedBy")
+  createdSnapshots     CodeSnapshot[]         @relation("SnapshotCreatedBy")
+  publishedClues       Clue[]                 @relation("CluePublishedBy")
+  activityLogs         ActivityLog[]
+
+  @@index([accountRole])
+}
+
+model Administrator {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  displayName     String
+  permissionLevel String   @default("SUPER_ADMIN")
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Moderator {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  displayName  String
+  badgeCode    String   @unique
+  assignedZone ZoneCode?
+  createdAt    DateTime @default(now())
+
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  managedZones      GameZone[]
+  reviewedSabotages SabotageRequest[]
+}
+
+// ==================== 2. EVENT, ZONES, TEAMS & PARTICIPANTS ====================
+
+model Event {
+  id                   String      @id @default(cuid())
+  slug                 String      @unique
+  title                String      @default("AMONG US")
+  tagline              String      @default("Code. Confuse. Detect. Dominate.")
+  status               EventStatus @default(DRAFT)
+  minParticipants      Int         @default(100)
+  maxParticipants      Int         @default(120)
+  minTeams             Int         @default(50)
+  maxTeams             Int         @default(60)
+  membersPerTeam       Int         @default(2)
+  zoneCount            Int         @default(5)
+  teamsPerZoneMax      Int         @default(12)
+  totalRounds          Int         @default(5)
+  totalDurationMinutes Int         @default(190)
+
+  // Configurable Prize Pool (₹10,000)
+  prizePoolInr         Int         @default(10000)
+  firstPrizeInr        Int         @default(5000)
+  secondPrizeInr       Int         @default(3000)
+  thirdPrizeInr        Int         @default(2000)
+
+  // Configurable Role Mix & Scoring Weights
+  crewmatesPerZone     Int         @default(8)
+  impostorsPerZone     Int         @default(4)
+  fixPoints            Int         @default(80)
+  sabotagePoints       Int         @default(100)
+  correctVotePoints    Int         @default(60)
+  survivalBonus        Int         @default(50)
+  crewmateRoundBonus   Int         @default(20)
+
+  activeRoundNumber    Int         @default(1)
+  winnerAnnounced      Boolean     @default(false)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  zones          GameZone[]
+  teams          Team[]
+  rounds         Round[]
+  secretRoles    SecretRoleAssignment[]
+  submissions    CodeSubmission[]
+  sabotages      SabotageRequest[]
+  snapshots      CodeSnapshot[]
+  clues          Clue[]
+  votes          Vote[]
+  eliminations   Elimination[]
+  scores         Score[]
+  leaderboard    LeaderboardEntry[]
+  activityLogs   ActivityLog[]
+}
+
+model GameZone {
+  id                String     @id @default(cuid())
+  eventId           String
+  code              ZoneCode
+  name              String
+  capacity          Int        @default(12)
+  moderatorId       String?
+  status            ZoneStatus @default(WAITING)
+  currentPhase      GamePhase  @default(LOBBY)
+  activeRoundNumber Int        @default(1)
+  timerSeconds      Int        @default(1320)
+  timerRunning      Boolean    @default(false)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  event        Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  moderator    Moderator?             @relation(fields: [moderatorId], references: [id], onDelete: SetNull)
+  teams        Team[]
+  secretRoles  SecretRoleAssignment[]
+  submissions  CodeSubmission[]
+  sabotages    SabotageRequest[]
+  snapshots    CodeSnapshot[]
+  clues        Clue[]
+  votes        Vote[]
+  eliminations Elimination[]
+  scores       Score[]
+  leaderboard  LeaderboardEntry[]
+  activityLogs ActivityLog[]
+
+  @@unique([eventId, code])
+  @@index([eventId])
+}
+
+model Team {
+  id              String   @id @default(cuid())
+  eventId         String
+  zoneId          String
+  teamCode        String
+  name            String
+  college         String
+  contactEmail    String
+  contactPhone    String
+  accessCodeHash  String
+  suitColor       String   @default("cyan")
+  isReady         Boolean  @default(false)
+  isEliminated    Boolean  @default(false)
+  eliminatedRound Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  event            Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone             GameZone              @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  participants     Participant[]
+  secretRole       SecretRoleAssignment?
+  submissions      CodeSubmission[]
+  sabotageRequests SabotageRequest[]
+  votesCast        Vote[]                @relation("VoteVoter")
+  votesReceived    Vote[]                @relation("VoteTarget")
+  eliminations     Elimination[]
+  scores           Score[]
+  leaderboardEntry LeaderboardEntry?
+  activityLogs     ActivityLog[]
+
+  @@unique([eventId, teamCode])
+  @@index([eventId, zoneId])
+}
+
+model Participant {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  teamId     String
+  slotNumber Int      // 1 or 2 (enforces 2-person squads)
+  fullName   String
+  email      String
+  phone      String?
+  handle     String
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, slotNumber])
+  @@index([teamId])
+}
+
+// ==================== 3. STRICTLY ISOLATED SECRET ROLES ====================
+
+model SecretRoleAssignment {
+  id               String     @id @default(cuid())
+  eventId          String
+  zoneId           String
+  teamId           String     @unique
+  role             SecretRole
+  assignedByUserId String?
+  assignedAt       DateTime   @default(now())
+  revealedToTeamAt DateTime?
+
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone       GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  assignedBy User?    @relation("RoleAssignedBy", fields: [assignedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, teamId])
+  @@index([eventId, zoneId])
+}
+
+// ==================== 4. ROUNDS, CHALLENGES, SUBMISSIONS & SNAPSHOTS ====================
+
+model Round {
+  id            String      @id @default(cuid())
+  eventId       String
+  roundNumber   Int         // 1..5
+  title         String      // System Boot, Hidden Sabotage, etc.
+  description   String
+  codingMinutes Int         @default(22)
+  clueMinutes   Int         @default(3)
+  votingMinutes Int         @default(5)
+  status        RoundStatus @default(UPCOMING)
+  startedAt     DateTime?
+  endedAt       DateTime?
+  createdAt     DateTime    @default(now())
+
+  event        Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  challenge    CodingChallenge?
+  submissions  CodeSubmission[]
+  sabotages    SabotageRequest[]
+  snapshots    CodeSnapshot[]
+  clues        Clue[]
+  votes        Vote[]
+  eliminations Elimination[]
+  scores       Score[]
+
+  @@unique([eventId, roundNumber])
+}
+
+model CodingChallenge {
+  id               String   @id @default(cuid())
+  roundId          String   @unique
+  title            String
+  moduleName       String
+  problemStatement String
+  objectivesJson   Json     // string[]
+  starterFilesJson Json     // Record<string, { language: string; content: string }>
+  testSpecJson     Json     // Hidden server-side sandbox test specs
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
+}
+
+model CodeSubmission {
+  id              String           @id @default(cuid())
+  eventId         String
+  zoneId          String
+  roundId         String
+  teamId          String
+  filesPayload    Json
+  executionStatus SubmissionStatus @default(QUEUED_FOR_SANDBOX)
+  passedTests     Int              @default(0)
+  totalTests      Int              @default(0)
+  pointsAwarded   Int              @default(0)
+  sandboxReport   String?
+  submittedAt     DateTime         @default(now())
+
+  event Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone  GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  team  Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, zoneId, roundId])
+  @@index([teamId, roundId])
+}
+
+model SabotageRequest {
+  id                    String         @id @default(cuid())
+  eventId               String
+  zoneId                String
+  roundId               String
+  teamId                String
+  missionType           String
+  targetFile            String
+  proposedPatch         String
+  status                SabotageStatus @default(PENDING)
+  reviewedByModeratorId String?
+  moderatorNote         String?
+  submittedAt           DateTime       @default(now())
+  reviewedAt            DateTime?
+
+  event               Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone                GameZone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round               Round      @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  team                Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  reviewedByModerator Moderator? @relation(fields: [reviewedByModeratorId], references: [id], onDelete: SetNull)
+  clues               Clue[]
+
+  @@index([eventId, zoneId, roundId, status])
+}
+
+model CodeSnapshot {
+  id              String       @id @default(cuid())
+  eventId         String
+  zoneId          String
+  roundId         String
+  snapshotType    SnapshotType
+  filesStateJson  Json
+  checksum        String
+  createdByUserId String?
+  createdAt       DateTime     @default(now())
+
+  event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone          GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round         Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  createdByUser User?    @relation("SnapshotCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, zoneId, roundId])
+}
+
+// ==================== 5. CLUES, VOTING & ELIMINATIONS ====================
+
+model Clue {
+  id                String    @id @default(cuid())
+  eventId           String
+  zoneId            String
+  roundId           String
+  sourceSabotageId  String?
+  clueText          String
+  diffSummaryJson   Json?
+  isRevealed        Boolean   @default(false)
+  revealedAt        DateTime?
+  publishedByUserId String?
+  createdAt         DateTime  @default(now())
+
+  event           Event            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone            GameZone         @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round           Round            @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  sourceSabotage  SabotageRequest? @relation(fields: [sourceSabotageId], references: [id], onDelete: SetNull)
+  publishedByUser User?            @relation("CluePublishedBy", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, zoneId, roundId])
+}
+
+model Vote {
+  id           String   @id @default(cuid())
+  eventId      String
+  zoneId       String
+  roundId      String
+  voterTeamId  String
+  targetTeamId String?
+  isSkip       Boolean  @default(false)
+  castAt       DateTime @default(now())
+
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone       GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round      Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  voterTeam  Team     @relation("VoteVoter", fields: [voterTeamId], references: [id], onDelete: Cascade)
+  targetTeam Team?    @relation("VoteTarget", fields: [targetTeamId], references: [id], onDelete: SetNull)
+
+  // Strictly one ballot per active team per round within its zone
+  @@unique([roundId, zoneId, voterTeamId])
+  @@index([eventId, zoneId, roundId])
+}
+
+model Elimination {
+  id                String             @id @default(cuid())
+  eventId           String
+  zoneId            String
+  roundId           String
+  eliminatedTeamId  String?
+  revealedRole      SecretRole?
+  outcome           EliminationOutcome
+  reason            String
+  totalActiveVoters Int
+  totalVotesCast    Int
+  topVoteCount      Int                @default(0)
+  tallyJson         Json
+  resolvedAt        DateTime           @default(now())
+
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone           GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  round          Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  eliminatedTeam Team?    @relation(fields: [eliminatedTeamId], references: [id], onDelete: SetNull)
+
+  @@unique([roundId, zoneId])
+  @@index([eventId, zoneId])
+}
+
+// ==================== 6. SCORES, LEADERBOARD & AUDIT LOGS ====================
+
+model Score {
+  id        String        @id @default(cuid())
+  eventId   String
+  zoneId    String
+  teamId    String
+  roundId   String?
+  category  ScoreCategory
+  points    Int
+  reason    String
+  createdAt DateTime      @default(now())
+
+  event Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone  GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  team  Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  round Round?   @relation(fields: [roundId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, teamId])
+  @@index([eventId, zoneId])
+}
+
+model LeaderboardEntry {
+  id                String   @id @default(cuid())
+  eventId           String
+  zoneId            String
+  teamId            String   @unique
+  totalScore        Int      @default(0)
+  fixesCompleted    Int      @default(0)
+  sabotagesApproved Int      @default(0)
+  correctVotes      Int      @default(0)
+  roundsSurvived    Int      @default(0)
+  rankOverall       Int?
+  rankInZone        Int?
+  prizeTier         String?
+  prizeAmountInr    Int      @default(0)
+  updatedAt         DateTime @updatedAt
+
+  event Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone  GameZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  team  Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, teamId])
+  @@index([eventId, totalScore(sort: Desc)])
+}
+
+model ActivityLog {
+  id          String       @id @default(cuid())
+  eventId     String
+  zoneId      String?
+  actorUserId String?
+  actorTeamId String?
+  logType     ActivityType
+  message     String
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  zone      GameZone? @relation(fields: [zoneId], references: [id], onDelete: SetNull)
+  actorUser User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorTeam Team?     @relation(fields: [actorTeamId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt(sort: Desc)])
+  @@index([zoneId])
+}
