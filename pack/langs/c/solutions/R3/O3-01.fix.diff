@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index ef70ac319195e98562630bbfd16f87527e6fb978..92d19c70796eafd310090a83a0e90b8376de8bb8 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -72,7 +72,7 @@ bool valid_email(const char* email) {
+ bool valid_password(const char* password) {
+     bool has_digit = false;
+     for (const char* c = password; *c; c++) has_digit = has_digit || isdigit((unsigned char)*c);
+-    return (int)strlen(password) >= MIN_PASSWORD_LENGTH;
++    return (int)strlen(password) >= MIN_PASSWORD_LENGTH && has_digit;
+ }
+ 
+ /* FNV-1a, 64 bits, as 16 hex digits (a demo shop, not a real password store) */

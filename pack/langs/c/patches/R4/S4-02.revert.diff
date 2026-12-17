@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 9e8b9ce8ddfb4d58bc47b7f3701f8b546afbe753..8eb4245019db33abc7a2f8cd03b1bb9b97ffdc18 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -187,7 +187,7 @@ double refund_rate(const Order* orders, int count) {
+             hit += 1;
+         }
+     }
+-    return percent_one_decimal(hit, count - 1);
++    return percent_one_decimal(hit, count);
+ }
+ 
+ int inventory_valuation(void) {

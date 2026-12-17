@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index d5a66919696dcb927a3d417053fa25f3e01cb047..94fda8e02cf0f4595097f76517ff715b501ab5c9 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -61,7 +61,7 @@ def orders_in_month(orders, year, month):
+     return [
+         order
+         for order in orders
+-        if start <= order["placed_at"].date() < end
++        if start <= order["placed_at"].astimezone(timezone.utc).date() < end
+     ]
+ 
+ 

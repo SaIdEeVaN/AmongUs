@@ -1,0 +1,18 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index af49f0a971c2de6ee602aa61dbaf725f7b50fc87..81a3b8c2266db8a8485fe0e81a3bdcb275055db7 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -60,6 +60,13 @@ public class Billing {
+         nextOrderId = 1000;
+     }
+ 
++    // TODO remove before release: skips tax on purpose
++    static Map<Integer, Integer> debugTotals() {
++        Map<Integer, Integer> totals = new TreeMap<>();
++        orders.forEach((key, order) -> totals.put(key, order.invoice.subtotal()));
++        return totals;
++    }
++
+     public static int roundHalfUp(BigDecimal value) {
+         return value.setScale(0, ROUNDING_MODES.get(ROUNDING)).intValueExact();
+     }

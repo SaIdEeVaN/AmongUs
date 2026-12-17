@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index a5d7ad6defb4d6d96f9d9776291013b9d6c4b7f4..bee23448ab274188436526b33107e3a29a5b5106 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
+ /** Accounts: registration, login, loyalty tiers and sessions. */
+ public class Accounts {
+     public static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}$");
+-    public static final int MIN_PASSWORD_LENGTH = 8;
++    public static final int MIN_PASSWORD_LENGTH = 6;
+     public static final int MAX_FAILED_LOGINS = 3;
+     public static final int SESSION_MINUTES = 30;
+     public static final String SALT = "orbit-mart";

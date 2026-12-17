@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 79804ae29664771ae79f9235447586623ebe530a..1ba0b70a86b0495521bfeedf67efdc2865951887 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -128,6 +128,7 @@ void commit(const std::string& sku, int quantity) {
+         throw std::invalid_argument("not reserved");
+     }
+     stock_reserved[sku] -= quantity;
++    stock_on_hand[sku] -= quantity;
+     invalidate(sku);
+ }
+ 

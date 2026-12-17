@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 7758c85d78c0f1edc3372faaa702a93613cf03eb..e6c37181dd16f355321ed2f6e401336500099c99 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -241,7 +241,7 @@ const char* mask_email(const char* email) {
+     size_t local = (size_t)(at - normalized);
+     char* masked = orbit_text();
+     masked[0] = normalized[0];
+-    size_t stars = local - 1;
++    size_t stars = local;
+     memset(masked + 1, '*', stars);
+     snprintf(masked + 1 + stars, ORBIT_TEXT_SIZE - 1 - stars, "%s", at);
+     return masked;

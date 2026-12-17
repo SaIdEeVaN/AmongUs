@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index 90ff3d6702956f5a32ecaadad2b8e964896e739c..ec095600a75aaebe64bcc6b9c8037a485218709c 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -172,6 +172,9 @@ public class Inventory {
+             if (onHand.get(sku) + change.getValue() < reserved.get(sku)) {
+                 throw new IllegalArgumentException("would drop below reserved stock");
+             }
++        }
++        for (Map.Entry<String, Integer> change : deltas.entrySet()) {
++            String sku = change.getKey();
+             onHand.put(sku, onHand.get(sku) + change.getValue());
+             invalidate(sku);
+         }

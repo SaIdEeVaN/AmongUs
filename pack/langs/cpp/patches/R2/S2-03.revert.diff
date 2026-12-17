@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index 2b7a1c7f530f88a14b734d657fe4799a4a882dac..899df7f5f2e189ca9bb442e7b032fa9cda91b4b2 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -109,7 +109,7 @@ std::string pick_carrier(int weight_g, const std::string& region) {
+     if (region != "US") {
+         return "globex";
+     }
+-    return weight_g < 2000 ? "speedy" : "freight";
++    return weight_g <= 2000 ? "speedy" : "freight";
+ }
+ 
+ static std::string strip(const std::string& text) {

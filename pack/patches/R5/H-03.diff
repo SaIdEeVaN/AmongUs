@@ -1,0 +1,17 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 620ff75f75264c215c554ddff838c50cbf9e7ea7..d71dbcc5eca411f3bc2b7452e5f3c140a13cb243 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -75,9 +75,9 @@ def login(email, password):
+ 
+ 
+ def unlock(email):
+-    user = get_user(email)
+-    user["locked"] = False
+-    user["failed_logins"] = 0
++    account = get_user(email)
++    account["locked"] = False
++    account["failed_logins"] = 0
+ 
+ 
+ def tier_for_points(points):

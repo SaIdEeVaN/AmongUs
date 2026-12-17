@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index f2f15cae70aa04b918b40f3e085418a90d31567e..a40fe41b83565f8dc7540a449ec4c3078d620ccf 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -105,6 +105,7 @@ public class Inventory {
+             throw new IllegalArgumentException("quantity must be a positive whole number");
+         }
+         onHand.put(sku, onHand.get(sku) + (int) quantity);
++        invalidate(sku);
+         return onHand.get(sku);
+     }
+ 

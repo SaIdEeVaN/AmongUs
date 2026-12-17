@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index db5c0b64481d7941bcfd32aea14ed90ca6bce831..06a6e11ef0ee314e338101581204f71e80372dfa 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -134,6 +134,7 @@ def bulk_adjust(deltas):
+             raise ValueError("unknown sku")
+         if _on_hand[sku] + delta < _reserved[sku]:
+             raise ValueError("would drop below reserved stock")
++    for sku, delta in deltas.items():
+         _on_hand[sku] += delta
+         _invalidate(sku)
+ 

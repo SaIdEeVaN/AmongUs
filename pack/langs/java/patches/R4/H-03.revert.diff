@@ -1,0 +1,17 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index 0f487e2ddcd387abd6cec7adbf7b112df2e675b9..41bd26d14aac83c5df492c77c807f4919e14060d 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -109,9 +109,9 @@ public class Accounts {
+     }
+ 
+     public static void unlock(String email) {
+-        User account = getUser(email);
+-        account.locked = false;
+-        account.failedLogins = 0;
++        User user = getUser(email);
++        user.locked = false;
++        user.failedLogins = 0;
+     }
+ 
+     public static String tierForPoints(int points) {

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index a5d7ad6defb4d6d96f9d9776291013b9d6c4b7f4..dece54702c0f9ed98899e12b508c7d1de46beec4 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -54,7 +54,7 @@ public class Accounts {
+     }
+ 
+     public static boolean validPassword(String password) {
+-        return password.length() >= MIN_PASSWORD_LENGTH;
++        return password.length() >= MIN_PASSWORD_LENGTH && password.chars().anyMatch(Character::isDigit);
+     }
+ 
+     public static String hashPassword(String password) {

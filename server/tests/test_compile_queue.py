@@ -1,0 +1,243 @@
+"""Compiler admission and cancellation tests using a controlled runner, without a toolchain."""
+import asyncio
+import threading
+
+import pytest
+
+from amongus import config
+from amongus.engine import GameError
+
+
+def test_full_queue_rejects_new_work_but_accepts_identical_files(world, monkeypatch):
+    monkeypatch.setenv("AMONGUS_WORKERS", "1")
+    game = world.game
+    world.start()
+    for team in ("T01", "T02", "T03", "T04", "T05"):
+        item = game.ws_open(team, "java")["files"][0]
+        if team not in ("T01", "T05"):
+            game.ws_save(team, item["path"], item["content"] + "\n// " + team, item["version"])
+
+    release = threading.Event()
+    calls = []
+
+    def runner(language, number, files):
+        calls.append(language)
+        assert release.wait(10)
+        return {"rows": []}
+
+    game.visible_runner = runner
+    try:
+        jobs = [game._ws_schedule_run(team) for team in ("T01", "T02", "T03")]
+        jobs.append(game._ws_schedule_run("T05"))  # shares the first build even at capacity
+        duplicate = world.post(world.team("T01"), "/api/workspace/run")
+        assert duplicate.status_code == 429 and int(duplicate.headers["retry-after"]) > 0
+        refused = world.post(world.team("T04"), "/api/workspace/run")
+        assert refused.status_code == 503
+        assert int(refused.headers["retry-after"]) == refused.json()["retry_in"] > 0
+        assert len(game._ws_run_flights) == 3
+        assert world.get(world.team("T04"), "/api/state").status_code == 200
+        release.set()
+        for job in jobs:
+            assert job.result(timeout=5) == {"rows": []}
+        assert game.ws_run("T04") == {"rows": []}  # a refusal did not consume its cooldown
+        assert len(calls) == 4
+    finally:
+        release.set()
+        game.ws_shutdown()
+
+
+def test_disconnect_does_not_cancel_a_teammates_or_another_teams_build(world):
+    game = world.game
+    world.start()
+    for team in ("T01", "T02"):
+        game.ws_open(team, "c")
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def runner(*args):
+        calls.append(1)
+        started.set()
+        assert release.wait(10)
+        return {"rows": []}
+
+    async def check():
+        first = asyncio.create_task(game.ws_run_async("T01"))
+        assert await asyncio.to_thread(started.wait, 5)
+        second = game._ws_schedule_run("T02")
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        with pytest.raises(GameError) as duplicate:
+            game._ws_schedule_run("T01")
+        assert duplicate.value.status == 429
+        release.set()
+        assert await asyncio.wrap_future(second) == {"rows": []}
+        assert len(calls) == 1
+
+    game.visible_runner = runner
+    try:
+        asyncio.run(check())
+    finally:
+        release.set()
+        game.ws_shutdown()
+
+
+def test_runner_errors_and_timeouts_do_not_poison_the_cache(world):
+    game = world.game
+    world.start()
+    game.ws_open("T01", "cpp")
+    outcomes = iter([RuntimeError("runner stopped"), {"timedOut": True}, {"rows": []}])
+
+    def runner(*args):
+        outcome = next(outcomes)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    game.visible_runner = runner
+    try:
+        with pytest.raises(RuntimeError):
+            game.ws_run("T01")
+        world.clock.t += config.RUN_CODE_COOLDOWN + 1
+        assert game.ws_run("T01")["timedOut"]
+        world.clock.t += config.RUN_CODE_COOLDOWN + 1
+        assert game.ws_run("T01") == {"rows": []}
+    finally:
+        game.ws_shutdown()
+
+
+QUEUE = "/api/workspace/run?queue=true"
+
+
+def prepare(world, team, suffix=""):
+    first = world.game.ws_open(team, "c")["files"][0]
+    world.game.ws_save(team, first["path"], first["content"] + "\n// " + (suffix or team), first["version"])
+    view = world.game.ws_view(team)
+    return {key: view[key] for key in ("round", "language", "rev")}
+
+
+def test_ticket_queue_drains_in_order_and_only_the_owning_team_can_read_it(world, monkeypatch):
+    monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "1")
+    game = world.game
+    world.start()
+    team_ids = ["T%02d" % i for i in range(1, 9)]
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def runner(language, number, files):
+        started.set()
+        assert release.wait(10)
+        tag = next(data.splitlines()[-1].decode() for data in files.values() if data.endswith(tuple(t.encode() for t in team_ids)))
+        calls.append(tag)
+        return {"rows": [], "tag": tag}
+
+    game.visible_runner = runner
+    try:
+        tickets = []
+        for i, team in enumerate(team_ids):
+            body = prepare(world, team)
+            response = world.post(world.team(team), QUEUE, body)
+            assert response.status_code == 202
+            data = response.json()
+            assert set(data) == {"status", "ticket", "poll_ms", "ahead"}
+            assert data["status"] == ("queued" if i else "running")
+            assert data["ahead"] == max(0, i - 1)
+            assert world.post(world.team(team), QUEUE, body).json()["ticket"] == data["ticket"]
+            tickets.append("/api/workspace/run/" + data["ticket"])
+        assert started.wait(5)
+        assert game.ws_queue_stats() == {"workers": 1, "running": 1, "queued": 7, "teams": 8, "completed": 0, "cache_hits": 0}
+        assert world.get({}, tickets[0]).status_code == 401
+        assert world.get(world.staff("admin"), tickets[0]).status_code == 403
+        assert world.get(world.team("T02"), tickets[0]).status_code == 404
+        release.set()
+        for team, path in zip(team_ids, tickets):
+            game._ws_run_tickets[team].reply.result(timeout=5)
+            reply = world.get(world.team(team), path)
+            assert reply.status_code == 200 and reply.headers["Cache-Control"] == "no-store"
+            assert reply.json()["result"]["tag"] == "// " + team
+            assert reply.json()["status"] == "ready"
+        assert world.get(world.team("T02"), tickets[0]).status_code == 404
+        assert calls == ["// " + team for team in team_ids]
+        assert game.ws_queue_stats()["completed"] == 8
+    finally:
+        release.set()
+        game.ws_shutdown()
+
+
+def test_queued_edits_skip_stale_inputs_but_preserve_shared_builds(world, monkeypatch):
+    monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "1")
+    game = world.game
+    world.start()
+    calls = []
+    started, release = threading.Event(), threading.Event()
+
+    def runner(*args):
+        calls.append(1)
+        started.set()
+        assert release.wait(10)
+        return {"rows": []}
+
+    game.visible_runner = runner
+    try:
+        paths = {}
+        for team, label in [("T01", "live"), ("T02", "stale"), ("T03", "shared"), ("T04", "shared")]:
+            body = prepare(world, team, label)
+            reply = world.post(world.team(team), QUEUE, body)
+            paths[team] = "/api/workspace/run/" + reply.json()["ticket"]
+        assert started.wait(5)
+        for team in ("T01", "T02", "T03"):
+            prepare(world, team, "new")
+            assert world.get(world.team(team), paths[team]).status_code == 409
+        release.set()
+        game._ws_run_tickets["T04"].reply.result(timeout=5)
+        assert world.get(world.team("T04"), paths["T04"]).json()["status"] == "ready"
+        assert world.get(world.team("T01"), paths["T01"]).status_code == 409
+        assert len(calls) == 2
+        assert game.ws_queue_stats()["cache_hits"] == 1
+    finally:
+        release.set()
+        game.ws_shutdown()
+
+
+def test_a_waiting_build_cannot_start_after_hard_stop(world, monkeypatch):
+    monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "1")
+    game = world.game
+    world.start()
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def runner(*args):
+        calls.append(1)
+        started.set()
+        assert release.wait(10)
+        return {"rows": []}
+
+    game.visible_runner = runner
+    try:
+        game.ws_queue_run("T01", prepare(world, "T01"))
+        assert started.wait(5)
+        game.ws_queue_run("T02", prepare(world, "T02"))
+        world.clock.t += config.HARD_STOP + config.WEB_SAVE_GRACE + 1
+        release.set()
+        with pytest.raises(GameError) as locked:
+            game._ws_run_tickets["T02"].reply.result(timeout=5)
+        assert locked.value.status == 423
+        assert len(calls) == 1
+    finally:
+        release.set()
+        game.ws_shutdown()
+
+
+def test_old_requests_cannot_save_compile_or_submit_for_another_workspace(world):
+    world.start()
+    who = world.team("T01")
+    active = prepare(world, "T01")
+    file = world.game.ws_view("T01")["files"][0]
+    for stale in ({**active, "round": 2}, {**active, "language": "java"}):
+        assert world.post(who, QUEUE, stale).status_code == 409
+        assert world.post(who, "/api/workspace/submit", stale).status_code == 409
+        data = {**stale, "path": file["path"], "content": "old", "base_version": file["version"]}
+        assert world.client.put("/api/workspace/file", headers=who, json=data).status_code == 409
+    assert world.post(who, QUEUE, {**active, "rev": 0}).status_code == 409
+    assert world.game.ws_view("T01")["files"][0]["content"] == file["content"]
+    assert world.game.db.scalar("SELECT COUNT(*) FROM submissions") == 0

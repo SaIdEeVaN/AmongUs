@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 5af5004ff4d586ac632e80edcfed68cf710b46cc..7ef98edfa59169c786b3b61abdd1662057496b38 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -81,7 +81,7 @@ public class Reports {
+         if (live.isEmpty()) {
+             return 0;
+         }
+-        return Billing.roundHalfUp(BigDecimal.valueOf(revenueTotal(live)).divide(BigDecimal.valueOf(orders.size()), MathContext.DECIMAL128));
++        return Billing.roundHalfUp(BigDecimal.valueOf(revenueTotal(live)).divide(BigDecimal.valueOf(live.size()), MathContext.DECIMAL128));
+     }
+ 
+     public static DateRange monthRange(int year, int month) {

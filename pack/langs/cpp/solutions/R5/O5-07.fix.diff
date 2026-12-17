@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9e93a6c034a9631e9ad5b761cfcfa25fa140d4cd..3eeadd700ea3718f6e9b0dba1ea402c7279f1767 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -91,7 +91,7 @@ std::vector<Order> orders_in_month(const std::vector<Order>& orders, int year, i
+     DateRange range = month_range(year, month);
+     std::vector<Order> found;
+     for (const Order& order : orders) {
+-        Date placed = order.placed_at->to_local_date();
++        Date placed = order.placed_at->with_offset_same_instant(0).to_local_date();
+         if (!placed.is_before(range.start) && placed.is_before(range.end)) {
+             found.push_back(order);
+         }

@@ -1,0 +1,14 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 632b2e674b9c6273f34389e7c686317bd9c174ca..99b1e742d33b99ce4c39fadafb3838141f5ac5a6 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -112,6 +112,9 @@ std::string register_user(std::string email, const std::string& password, const
+     if (!valid_password(password)) {
+         throw std::invalid_argument("weak password");
+     }
++    if (users.count(email)) {
++        throw std::invalid_argument("email already registered");
++    }
+     User user;
+     user.email = email;
+     user.name = strip(name);

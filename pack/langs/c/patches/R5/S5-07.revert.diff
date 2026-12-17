@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 3931dc5b75271e68cd18d6d016e74db568f7227c..686220233e64fec2aaca474254fef4fb7e5be966 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -200,7 +200,7 @@ int points_to_next_tier(int points) {
+ 
+ /* issued_at carries its offset; a session lasts SESSION_MINUTES. */
+ DateTime session_expires_at(DateTime issued_at) {
+-    return datetime_plus_seconds(issued_at, SESSION_MINUTES);
++    return datetime_plus_minutes(issued_at, SESSION_MINUTES);
+ }
+ 
+ bool session_valid(DateTime issued_at, DateTime now) {

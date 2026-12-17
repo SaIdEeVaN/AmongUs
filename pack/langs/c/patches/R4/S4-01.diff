@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 9d3fc9ea865b2325b88dd6e3ebc7e315affda76d..1d54dd56420bd4dab9316c5ac0bc6205fba84ae6 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -9,7 +9,7 @@
+ 
+ const TaxRate TAX_RATES[3] = {{"US", 700}, {"EU", 2000}, {"IN", 1800}};
+ const Coupon COUPONS[2] = {
+-    {"WELCOME10", "percent", 10},
++    {"WELCOME10", "percent", 15},
+     {"FIVEOFF", "fixed", 500},
+ };
+ const int MAX_COUPON_PERCENT = 50;

@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 4a78dc3409dc592ff827ee51cb0c620a013b3ecb..79804ae29664771ae79f9235447586623ebe530a 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -74,7 +74,6 @@ int reserved(const std::string& sku) {
+ }
+ 
+ int available(const std::string& sku) {
+-    // NOTE: known issue, this ignores reservations made after midnight
+     return stock_on_hand.at(sku) - stock_reserved.at(sku);
+ }
+ 

@@ -1,0 +1,15 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 7758c85d78c0f1edc3372faaa702a93613cf03eb..19970754bfec0083f2309684bae0780bb19f1aa2 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -163,10 +163,6 @@ const char* tier_for_points(int points) {
+ 
+ int add_points(const char* email, int points) {
+     User* user = get_user(email);
+-    if (points < 0) {
+-        orbit_fail("points must not be negative");
+-        return -1;
+-    }
+     user->points += points;
+     tier_cache[user - users][0] = '\0';
+     return user->points;

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 5b0c554a89fc6a960a8ef9aa5b03349f8495e181..ede6c5ae0b1ed4183668ab589d39fb5e9ae73e8e 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -212,7 +212,7 @@ int prorate(int amount, int days_used, int days_total) {
+     if (days_total <= 0 || days_used < 0 || days_used > days_total) {
+         throw std::invalid_argument("bad period");
+     }
+-    int remaining = days_used - days_total;
++    int remaining = days_total - days_used;
+     return round_half_up(static_cast<long long>(amount) * remaining, days_total);
+ }
+ 

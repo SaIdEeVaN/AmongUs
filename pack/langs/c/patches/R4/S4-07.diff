@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 8438227c98dc62c5f1b6675c215c78317594c185..85aeb9af7c82e315f7ddbadf44872c053f000659 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -38,7 +38,7 @@ static bool sku_shape(const char* sku) {
+ }
+ 
+ bool valid_sku(const char* sku) {
+-    return sku_shape(sku) && slot(sku) >= 0;
++    return sku_shape(sku);
+ }
+ 
+ int price_of(const char* sku) {

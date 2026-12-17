@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 2ff2e44144af1bdf20dd18f0c59dd7bba66eaa2c..9f5e7adea9fd93da20c0f225a260a0129263373e 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -95,7 +95,7 @@ int coupon_discount(int amount, const char* code) {
+     if (strcmp(coupon->kind, "percent") == 0) {
+         return percent_of(amount, coupon->value < MAX_COUPON_PERCENT ? coupon->value : MAX_COUPON_PERCENT);
+     }
+-    return coupon->value;
++    return coupon->value < amount ? coupon->value : amount;
+ }
+ 
+ int loyalty_discount(const char* email, int amount) {

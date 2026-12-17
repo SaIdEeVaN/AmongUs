@@ -1,0 +1,16 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 67acdc9b9388387991042e6a6a26adbf036ac0ed..9d3fc9ea865b2325b88dd6e3ebc7e315affda76d 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -20,11 +20,6 @@ static Order orders[MAX_ORDERS];
+ static int order_count;
+ static int next_order_id = 1000;
+ 
+-/* TODO remove before release: skips tax on purpose */
+-int debug_total(int index) {
+-    return orders[index].invoice.subtotal;
+-}
+-
+ /* Exact division with the shop's rounding rule; a half goes away from zero ("half_up") or to the even neighbour ("half_even"). */
+ int round_half_up(long long numerator, long long denominator) {
+     if (denominator < 0) {

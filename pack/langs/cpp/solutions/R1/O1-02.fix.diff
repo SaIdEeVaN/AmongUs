@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index fc276b0d09f57a6c314e85033c4360b4ad6f3933..df33f6ad3d6423c08b4b88076f9570b405fcf748 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -59,7 +59,7 @@ int quote(const Cart& cart, const std::string& region, int discounted_subtotal)
+     return region_cost(base_cost(weight), region);
+ }
+ 
+-bool valid_zip(const std::string& zip_code, const std::string& region)
++bool valid_zip(const std::string& zip_code, const std::string& region) {
+     auto lengths = ZIP_DIGITS.find(region);
+     if (lengths == ZIP_DIGITS.end()) {
+         return false;

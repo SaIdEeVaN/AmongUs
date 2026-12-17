@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index f84ab04ca90a02f6fb24606afce968a14dcc4188..686220233e64fec2aaca474254fef4fb7e5be966 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -204,7 +204,7 @@ DateTime session_expires_at(DateTime issued_at) {
+ }
+ 
+ bool session_valid(DateTime issued_at, DateTime now) {
+-    return !datetime_after(now, session_expires_at(issued_at));
++    return datetime_before(now, session_expires_at(issued_at));
+ }
+ 
+ /* A moment at any offset becomes the same instant in UTC. */

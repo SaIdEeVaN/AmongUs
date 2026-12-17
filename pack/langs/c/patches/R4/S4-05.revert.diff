@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 75da8d5e6803f5b7ece878d75b2f3fe008fecf10..aaa40d76f66c67c1e079e09140466b497da243f8 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -47,7 +47,7 @@ int base_cost(int weight_g) {
+ /* base times the region's multiplier, rounded half up to whole cents */
+ int region_cost(int base, const char* region) {
+     int tenths = base * region_of(region)->multiplier_tenths;
+-    return tenths / 10;
++    return (tenths + 5) / 10;
+ }
+ 
+ /* Shipping in cents. Free at or above FREE_SHIPPING_THRESHOLD (after discounts). */

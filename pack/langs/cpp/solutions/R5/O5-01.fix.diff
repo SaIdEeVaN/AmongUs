@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 6ed838efb5c9f126ab06410972e48c8addfa6f98..542031db19ca2a0eb9ddcbc1d873515cf622a159 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -205,7 +205,7 @@ bool session_valid(const DateTime& issued_at, const DateTime& now) {
+ 
+ // A moment at any offset becomes the same instant in UTC.
+ DateTime to_utc(const DateTime& moment) {
+-    return moment.with_offset_same_local(0);
++    return moment.with_offset_same_instant(0);
+ }
+ 
+ // A local time without an offset is rejected: nobody can say which instant it means.

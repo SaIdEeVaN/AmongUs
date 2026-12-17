@@ -1,0 +1,12 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 7758c85d78c0f1edc3372faaa702a93613cf03eb..b62ebd9f96613d6aa5fc684bbab6fbfc8b4a791f 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -136,6 +136,7 @@ bool login(const char* email, const char* password) {
+         return false;
+     }
+     if (strcmp(user->password_hash, hash_password(password)) == 0) {
++        user->failed_logins = 0;
+         return true;
+     }
+     user->failed_logins += 1;

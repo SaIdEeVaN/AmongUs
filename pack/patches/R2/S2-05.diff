@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index effb62b5f23c01cdee141d6104222552db28ac62..4d92566217c81d5ea547c294defeb2f1c5f888d3 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -89,8 +89,6 @@ def tier_for_points(points):
+ 
+ def add_points(email, points):
+     user = get_user(email)
+-    if points < 0:
+-        raise ValueError("points must not be negative")
+     user["points"] += points
+     _tier_cache.pop(user["email"], None)
+     return user["points"]

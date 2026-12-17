@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index 32d60dd6a0c8c903161e93fd19c5023c956a098c..c77b479cdff49020afdeea380b5a1ef6f3c575da 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -44,7 +44,7 @@ def average_order_value(orders):
+     live = [order for order in orders if order["status"] != "cancelled"]
+     if not live:
+         return 0
+-    return billing.round_half_up(Decimal(revenue_total(live)) / len(orders))
++    return billing.round_half_up(Decimal(revenue_total(live)) / len(live))
+ 
+ 
+ def month_range(year, month):

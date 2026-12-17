@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@theme {
+  --color-primary: #FF3B3B;
+  --color-accent: #00E5FF;
+  --color-space: #0B0F1A;
+  --color-surface: #151C2B;
+  --color-slate-text: #E2E8F0;
+
+  --font-display: 'Bangers', 'Fredoka', sans-serif;
+  --font-heading: 'Fredoka', 'Nunito', sans-serif;
+  --font-sans: 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-body);
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: var(--font-heading);
+    letter-spacing: 0.02em;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: 0.06em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Custom tactical scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0B0F1A;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #243047;
+    border-radius: 6px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #00E5FF;
+  }
+}
+
+/* Custom Game Cursor (desktop fine pointers only, preserves text inputs & editor) */
+@media (pointer: fine) {
+  body {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M3 2 L20 11 L12 14 L9 22 Z' fill='%23E2E8F0' stroke='%23070A12' stroke-width='2.2' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='17' r='2.4' fill='%2300E5FF'/%3E%3C/svg%3E") 3 2, default;
+  }
+
+  a, button, [role="button"], select, input[type="checkbox"], input[type="radio"] {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M4 2 L22 12 L13 15 L10 24 Z' fill='%2300E5FF' stroke='%23070A12' stroke-width='2.2' stroke-linejoin='round'/%3E%3Ccircle cx='19' cy='19' r='3' fill='%23FF3B3B' stroke='%23070A12' stroke-width='1.2'/%3E%3C/svg%3E") 4 2, pointer;
+  }
+
+  input[type="text"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"], textarea {
+    cursor: text;
+  }
+}
+
+/* Game-Styled Spaceship HUD Panels */
+.hud-panel {
+  background: rgba(18, 25, 40, 0.88);
+  border: 2px solid #2A3854;
+  box-shadow: var(--shadow-panel), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.hud-panel-cyan {
+  background: rgba(14, 22, 36, 0.9);
+  border: 2px solid rgba(0, 229, 255, 0.55);
+  box-shadow: var(--shadow-hud-cyan), inset 0 1px 0 rgba(0, 229, 255, 0.22);
+}
+
+.hud-panel-red {
+  background: rgba(24, 15, 24, 0.9);
+  border: 2px solid rgba(255, 59, 59, 0.62);
+  box-shadow: var(--shadow-hud-red), inset 0 1px 0 rgba(255, 59, 59, 0.22);
+}
+
+/* Comic-style text outline utility for Among Us titles */
+.game-title-stroke {
+  -webkit-text-stroke: 2px #070A12;
+  paint-order: stroke fill;
+}
+
+/* Subtle scanline overlay */
+.scanlines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.015) 0px,
+    rgba(255, 255, 255, 0.015) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* Keyframe visor reflection & walking animations (accessible with reduced motion) */
+@keyframes visorShimmer {
+  0%, 100% { transform: translateX(-4px); opacity: 0.65; }
+  50% { transform: translateX(4px); opacity: 0.9; }
+}
+
+.animate-visor-shimmer {
+  animation: visorShimmer 3.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index b36e5f862a88a785b188d35cbd42beb1b7f73acb..85e9c4c1572ae4e5268fd843a723b947c55eece9 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -117,7 +117,7 @@ const char* pick_carrier(int weight_g, const char* region) {
+     if (strcmp(region, "US") != 0) {
+         return "globex";
+     }
+-    return weight_g <= 2000 ? "speedy" : "freight";
++    return weight_g < 2000 ? "speedy" : "freight";
+ }
+ 
+ /* copies text[start, end) without the spaces around it */

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index 146e7a4b7cd357a417bf370d5baed374fd8cb5c8..cb1c54769cbc348769607dba85055b876e1067f2 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -56,7 +56,7 @@ public class Inventory {
+     }
+ 
+     public static boolean validSku(String sku) {
+-        return sku != null && SKU_PATTERN.matcher(sku).matches();
++        return sku != null && SKU_PATTERN.matcher(sku).matches() && CATALOG.containsKey(sku);
+     }
+ 
+     /** Unit price in cents. */

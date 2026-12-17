@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index cb1c54769cbc348769607dba85055b876e1067f2..ec095600a75aaebe64bcc6b9c8037a485218709c 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -24,7 +24,7 @@ public class Inventory {
+         "ORB-001", new Item("Orbit Mug", 1200, 350),
+         "ORB-002", new Item("Comet T-Shirt", 2500, 220),
+         "ORB-003", new Item("Nebula Notebook", 800, 300),
+-        "ORB-004", new Item("Rover Backpack", 6400, 110),
++        "ORB-004", new Item("Rover Backpack", 6400, 1100),
+         "ORB-005", new Item("Lunar Lamp", 3900, 900),
+         "ORB-006", new Item("Satellite Socks", 900, 100)
+     ));

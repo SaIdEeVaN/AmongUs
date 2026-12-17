@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index dc90e1bc708b2661b55030a754ee7366be66d9f6..76560b6115848042b560f8b24bb5752eebffb101 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -207,7 +207,7 @@ RankedList customer_ranking(const Order* orders, int count, int how_many) {
+ 
+ /* Change from previous to current as a percent, one decimal; false when previous is 0. */
+ bool growth_percent(int previous, int current, double* percent) {
+-    *percent = half_up(((long long)current - previous) * 1000, previous) / 10.0;
++    *percent = half_up(((long long)previous - current) * 1000, previous) / 10.0;
+     return true;
+ }
+ 

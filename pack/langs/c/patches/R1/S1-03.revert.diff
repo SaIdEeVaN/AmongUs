@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index a5a5a09d5f498866acb71e93b0851a21b4fd217a..54e64b25061689e67fb4d5e047ae1304e5c569ac 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -155,7 +155,7 @@ void unlock(const char* email) {
+ const char* tier_for_points(int points) {
+     const char* tier = TIERS[0].name;
+     for (int i = 0; i < 3; i++) {
+-        if (points > TIERS[i].minimum) {
++        if (points >= TIERS[i].minimum) {
+             tier = TIERS[i].name;
+         }
+     }

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index d48b507977fa6554c377968c8aa5a3a4b2d0d85d..6ed838efb5c9f126ab06410972e48c8addfa6f98 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -200,7 +200,7 @@ DateTime session_expires_at(const DateTime& issued_at) {
+ }
+ 
+ bool session_valid(const DateTime& issued_at, const DateTime& now) {
+-    return !now.is_after(session_expires_at(issued_at));
++    return now.is_before(session_expires_at(issued_at));
+ }
+ 
+ // A moment at any offset becomes the same instant in UTC.

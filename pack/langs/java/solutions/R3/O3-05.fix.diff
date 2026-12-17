@@ -1,0 +1,14 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 6e17037f6799ec6ee33cad9b089fb7667685f0bc..5a874872d605cf2f58d450f55c62b4a1383f5732 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -75,6 +75,9 @@ public class Billing {
+     public static List<Line> cartLines(Map<String, Integer> cart) {
+         List<Line> lines = new ArrayList<>();
+         for (String sku : new TreeMap<>(cart).keySet()) {
++            if (!Inventory.validSku(sku)) {
++                throw new IllegalArgumentException("unknown sku");
++            }
+             int unit = Inventory.priceOf(sku);
+             lines.add(new Line(sku, cart.get(sku), unit, lineTotal(unit, cart.get(sku))));
+         }

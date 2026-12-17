@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 58f500b61c80de4a1258e2489a1d23a1bb835000..bd5b0d94cc9a941924e54929c28126b858a2ead6 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -12,7 +12,7 @@ namespace orbitmart::billing {
+ 
+ const std::map<std::string, int> TAX_RATES_BASIS_POINTS = {{"US", 700}, {"EU", 2000}, {"IN", 1800}};
+ const std::map<std::string, Coupon> COUPONS = {
+-    {"WELCOME10", {"percent", 10}},
++    {"WELCOME10", {"percent", 15}},
+     {"FIVEOFF", {"fixed", 500}},
+ };
+ const int MAX_COUPON_PERCENT = 50;

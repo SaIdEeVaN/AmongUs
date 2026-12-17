@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index 39ebf15636ba0265f1112804e44bb5d227fabafd..41bd26d14aac83c5df492c77c807f4919e14060d 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -166,7 +166,7 @@ public class Accounts {
+ 
+     /** A moment at any offset becomes the same instant in UTC. */
+     public static OffsetDateTime toUtc(OffsetDateTime moment) {
+-        return moment.withOffsetSameLocal(ZoneOffset.UTC);
++        return moment.withOffsetSameInstant(ZoneOffset.UTC);
+     }
+ 
+     /** A local time without an offset is rejected: nobody can say which instant it means. */

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index a703a1e9172dd3f61921aec31a54ce45065ef545..78e352180c56337e4fdc9205e1b0b6bde26f532d 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -187,7 +187,7 @@ int discount_percent(const std::string& email) {
+ 
+ int points_to_next_tier(int points) {
+     for (const Tier& tier : TIERS) {
+-        if (tier.minimum >= points) {
++        if (tier.minimum > points) {
+             return tier.minimum - points;
+         }
+     }

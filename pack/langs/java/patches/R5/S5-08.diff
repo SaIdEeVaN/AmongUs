@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index 90ff3d6702956f5a32ecaadad2b8e964896e739c..0e63c15cd08fec041e8641a09209c360cea90a80 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -136,7 +136,6 @@ public class Inventory {
+             throw new IllegalArgumentException("not reserved");
+         }
+         reserved.put(sku, reserved.get(sku) - quantity);
+-        onHand.put(sku, onHand.get(sku) - quantity);
+         invalidate(sku);
+     }
+ 

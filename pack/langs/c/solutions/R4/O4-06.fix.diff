@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 8eb4245019db33abc7a2f8cd03b1bb9b97ffdc18..4f240d6d8975f401d4d4d4a2c7d4706c42d741ea 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -18,7 +18,7 @@ int net_revenue(const Order* order) {
+     if (strcmp(order->status, "cancelled") == 0) {
+         return 0;
+     }
+-    return order->invoice.total;
++    return order->invoice.total - order->refunded;
+ }
+ 
+ int revenue_total(const Order* orders, int count) {

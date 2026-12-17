@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 55c09f7f2284c2e60b407a03a9913492ba27021b..ddc648772f06e3154d84c7487061b7484377b2da 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -191,7 +191,7 @@ std::vector<int> split_payment(int total, int parts) {
+     int extra = total % parts;
+     std::vector<int> shares;
+     for (int index = 0; index < parts; index++) {
+-        shares.push_back(index <= extra ? base + 1 : base);
++        shares.push_back(index < extra ? base + 1 : base);
+     }
+     return shares;
+ }

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index b331e30ce2ec691461d1df464ee2023128bc946b..0d1bb8bf856b5474c933a7582acee7a010fd3f91 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -113,7 +113,7 @@ public class Shipping {
+         for (int index = 0; index < parts.length; index++) {
+             parts[index] = parts[index].strip();
+         }
+-        if (parts.length != 3) {
++        if (parts.length != 3 || List.of(parts).contains("")) {
+             throw new IllegalArgumentException("address needs street, city and zip");
+         }
+         return new Address(parts[0], parts[1], parts[2]);

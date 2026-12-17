@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index ec11b8fb6797cad0f7dffa0208d4b371775007a2..b867cd3c7bd1ac920d7122e80cb41c77b4ef897a 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -83,7 +83,7 @@ int coupon_discount(int amount, const std::optional<std::string>& code) {
+     if (coupon.kind == "percent") {
+         return percent_of(amount, std::min(coupon.value, MAX_COUPON_PERCENT));
+     }
+-    return coupon.value;
++    return std::min(coupon.value, amount);
+ }
+ 
+ int loyalty_discount(const std::string& email, int amount) {

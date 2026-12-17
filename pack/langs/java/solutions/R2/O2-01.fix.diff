@@ -1,0 +1,12 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index 23881f9a579e466837f17ec0453788780b9df8ef..41bd26d14aac83c5df492c77c807f4919e14060d 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -98,6 +98,7 @@ public class Accounts {
+             return false;
+         }
+         if (user.passwordHash.equals(hashPassword(password))) {
++            user.failedLogins = 0;
+             return true;
+         }
+         user.failedLogins += 1;

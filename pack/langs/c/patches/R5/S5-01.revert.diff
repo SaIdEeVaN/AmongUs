@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 6b70051557d2f0a666cc9301e5b3d20f7a0bd67f..90421837aa6479efbb43995a12ee1f34883da8d8 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -8,7 +8,7 @@ const Band WEIGHT_BANDS[4] = {{500, 499}, {1000, 799}, {2000, 1199}, {5000, 1999
+ const int OVERWEIGHT_CENTS_PER_KG = 400;
+ const Region REGIONS[3] = {
+     {"US", 10, 3, 5, 5},
+-    {"EU", 15, 5, 4, 5},
++    {"EU", 15, 6, 4, 5},
+     {"IN", 12, 5, 6, 6},
+ };
+ const int FREE_SHIPPING_THRESHOLD = 7500;

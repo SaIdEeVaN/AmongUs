@@ -1,0 +1,14 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 3b7379ad9ee6f42bb6408fda85b53673c8dd58ac..34cb1064b998a283d1e8995919943f77b8d5dcb0 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -71,6 +71,9 @@ RankedList units_sold(const Order* orders, int count) {
+     RankedList sold;
+     memset(&sold, 0, sizeof sold);
+     for (int i = 0; i < count; i++) {
++        if (strcmp(orders[i].status, "cancelled") == 0) {
++            continue;
++        }
+         for (int j = 0; j < orders[i].cart.count; j++) {
+             add_to(&sold, orders[i].cart.lines[j].sku, orders[i].cart.lines[j].quantity);
+         }

@@ -1,0 +1,15 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index dbdf984fbbe97e4b29e34ecbdd5878772524f68e..9f200b45735e6d2ba6bd7d91b2abdec9aef32dfe 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -53,6 +53,10 @@ int cart_lines(Cart cart, Line* lines) {
+     qsort(cart.lines, (size_t)cart.count, sizeof cart.lines[0], by_sku);
+     for (int i = 0; i < cart.count; i++) {
+         const char* sku = cart.lines[i].sku;
++        if (!valid_sku(sku)) {
++            orbit_fail("unknown sku");
++            return -1;
++        }
+         int unit = price_of(sku);
+         Line line = {sku, cart.lines[i].quantity, unit, line_total(unit, cart.lines[i].quantity)};
+         lines[i] = line;

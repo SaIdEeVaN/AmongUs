@@ -1,0 +1,14 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index d764be7a087562d30622118177e4a6389efc5127..c4acc48a2cc2067637f9b515f46b1114911332a9 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -43,6 +43,9 @@ std::map<std::string, int> revenue_by_day(const std::vector<Order>& orders) {
+ std::map<std::string, int> units_sold(const std::vector<Order>& orders) {
+     std::map<std::string, int> sold;
+     for (const Order& order : orders) {
++        if (order.status == "cancelled") {
++            continue;
++        }
+         for (const auto& [sku, quantity] : order.cart) {
+             sold[sku] += quantity;
+         }

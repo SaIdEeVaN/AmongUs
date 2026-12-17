@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 1a9ad9ff832cd1f63b874e70eed22f603be4578e..5a874872d605cf2f58d450f55c62b4a1383f5732 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -163,7 +163,7 @@ public class Billing {
+         for (Line line : held) {
+             Inventory.commit(line.sku(), line.quantity());
+         }
+-        Accounts.addPoints(email, pointsForTotal(bill.subtotal()));
++        Accounts.addPoints(email, pointsForTotal(bill.total()));
+         return orderId;
+     }
+ 

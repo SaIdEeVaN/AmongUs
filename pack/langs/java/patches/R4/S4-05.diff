@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index 4265c900646ac62802d992dab42db359ecc0d72d..eec429731f66e01f17f031b53392988db700cec8 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -49,7 +49,7 @@ public class Shipping {
+     }
+ 
+     public static int regionCost(int base, String region) {
+-        BigDecimal scaled = BigDecimal.valueOf(base).multiply(REGION_MULTIPLIER.get(region));
++        BigDecimal scaled = BigDecimal.valueOf(BigDecimal.valueOf(base).multiply(REGION_MULTIPLIER.get(region)).intValue());
+         return scaled.setScale(0, RoundingMode.HALF_UP).intValueExact();
+     }
+ 

@@ -1,0 +1,12 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index a220bf31b3c30bf03167a42c6f8b36b6edaaaad5..fb3d99e62e698de548589d287b193d801acda9f7 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -124,7 +124,6 @@ void commit(const char* sku, int quantity) {
+         return;
+     }
+     stock_reserved[slot(sku)] -= quantity;
+-    stock_on_hand[slot(sku)] -= quantity;
+     invalidate(sku);
+ }
+ 

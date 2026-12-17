@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index f3b86b3a5b6059f862bb84da36f49eda6d554aa9..80c4d1e294ae9464d373d808d4574e5b3cc71eb7 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -22,6 +22,8 @@ def cart_weight(cart):
+ 
+ 
+ def base_cost(weight_g):
++    if weight_g <= 0:
++        return 0
+     for limit, cost in WEIGHT_BANDS:
+         if weight_g <= limit:
+             return cost

@@ -1,0 +1,14 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 58f500b61c80de4a1258e2489a1d23a1bb835000..ef97981a6a42de28850965d4d89b26ac2a7ca242 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -130,6 +130,9 @@ int place_order(const std::string& email, const Cart& cart, const std::string& r
+     int order_id = next_order_id;
+     next_order_id += 1;
+     orders[order_id] = Order{order_id, accounts::normalize_email(email), cart, region, bill, "paid", 0, placed_at};
++    for (const Line& line : held) {
++        inventory::commit(line.sku, line.quantity);
++    }
+     accounts::add_points(email, points_for_total(bill.total));
+     return order_id;
+ }

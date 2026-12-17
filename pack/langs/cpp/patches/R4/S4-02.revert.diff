@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 5ae49b7f635cb67e0ef8cdfefa63b71ac7fda542..9051a8db338a52120c996f5cc240d152822b627b 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -146,7 +146,7 @@ double refund_rate(const std::vector<Order>& orders) {
+             hit += 1;
+         }
+     }
+-    return percent_one_decimal(hit, static_cast<int>(orders.size()) - 1);
++    return percent_one_decimal(hit, static_cast<int>(orders.size()));
+ }
+ 
+ int inventory_valuation() {

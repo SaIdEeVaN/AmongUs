@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 070b7cd837882281465efc3378cd47cb5f3abca8..d01d6f395ecdbdf4bfecdcf147d34f0c95dc7713 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -155,7 +155,7 @@ public class Reports {
+     }
+ 
+     public static int inventoryValuation() {
+-        return Inventory.inventoryValue() / 100;
++        return Inventory.inventoryValue();
+     }
+ 
+     public static List<Ranked> customerRanking(List<Billing.Order> orders, int count) {

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 174870ec8e822b5f79ac8fc67270230099726f02..f65b60ad2b1b2ec80407b71965eab5f7cf2e4358 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -36,6 +36,8 @@ def cart_lines(cart):
+     """{sku: qty} -> [(sku, qty, unit, total)] sorted by sku."""
+     lines = []
+     for sku in sorted(cart):
++        if not inventory.valid_sku(sku):
++            raise ValueError("unknown sku")
+         unit = inventory.price_of(sku)
+         lines.append((sku, cart[sku], unit, line_total(unit, cart[sku])))
+     return lines

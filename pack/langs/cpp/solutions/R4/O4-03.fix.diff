@@ -1,0 +1,14 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 58f500b61c80de4a1258e2489a1d23a1bb835000..47e1a542518829ac6c5308772b552d85ebe2b080 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -153,6 +153,9 @@ int cancel_order(int order_id) {
+     if (order.status != "paid") {
+         throw std::invalid_argument("only paid orders can be cancelled");
+     }
++    for (const auto& [sku, quantity] : order.cart) {
++        inventory::add_stock(sku, quantity);
++    }
+     order.status = "cancelled";
+     order.refunded = order.invoice.total;
+     return order.refunded;

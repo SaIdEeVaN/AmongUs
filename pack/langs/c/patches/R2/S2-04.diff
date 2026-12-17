@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index cc39b54dfee17e48b60a762322d8f8563459f74e..32648dc2bcd5e727340ca642f8d1f487e9743f4d 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -111,7 +111,7 @@ int discounted_subtotal(const char* email, int lines_subtotal, const char* code)
+ int tax_for(int amount, const char* region) {
+     for (int i = 0; i < 3; i++) {
+         if (strcmp(TAX_RATES[i].region, region) == 0) {
+-            return round_half_up((long long)amount * TAX_RATES[i].basis_points, 10000);
++            return (int)((long long)amount * TAX_RATES[i].basis_points / 10000);
+         }
+     }
+     orbit_fail("unsupported region");

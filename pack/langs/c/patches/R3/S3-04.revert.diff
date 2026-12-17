@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index 902c724334661be2c9f357507423802ecd4b745f..ef70ac319195e98562630bbfd16f87527e6fb978 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -205,7 +205,7 @@ bool session_valid(DateTime issued_at, DateTime now) {
+ 
+ /* A moment at any offset becomes the same instant in UTC. */
+ DateTime to_utc(DateTime moment) {
+-    return with_offset_same_local(moment, 0);
++    return with_offset_same_instant(moment, 0);
+ }
+ 
+ DateTime to_utc_local(LocalDateTime moment) {

@@ -1,0 +1,210 @@
+"""App factory: wires the pack, sandbox, game and routes, and runs the one tick loop."""
+import asyncio
+import json
+import os
+import secrets as pysecrets
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import MutableHeaders
+
+from . import config, sandbox
+from .api import build_router, install_error_handlers, spa_response
+from .db import Database
+from .game import Game
+from .guard import Guard
+from .hub import Hub
+from .pack import Pack
+
+REPO = Path(__file__).resolve().parents[2]
+STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None), "judge2": ("judge", None)}
+
+
+def load_secrets(data_dir, demo):
+    """Event secrets live in data/secrets.json, which is git-ignored. Created on first start."""
+    path = Path(data_dir) / "secrets.json"
+    shared = config.env("STAFF_PASSWORD")  # a hosted demo sets one password for every staff account
+    make = (lambda: shared) if shared else ((lambda: "demo") if demo else (lambda: pysecrets.token_urlsafe(6)))
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        missing = [name for name in staff_names() if name not in data["staff"]]
+        if missing:  # a file written for five zones gains mod6..mod8 without touching the passwords already printed
+            data["staff"].update({name: make() for name in missing})
+            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return data
+    data = {"hmac_key": pysecrets.token_hex(16), "staff": {name: make() for name in staff_names()}}
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return data
+
+
+def staff_names():
+    """Every staff login: admin, MC, judges and one moderator per possible zone (the admin may choose up to MAX_ZONES)."""
+    return list(STAFF) + ["mod%d" % z for z in range(1, config.MAX_ZONES + 1)]
+
+
+def staff_accounts(secret_staff):
+    accounts = {name: (role, None, secret_staff[name]) for name, (role, _zone) in STAFF.items()}
+    for zone in range(1, config.MAX_ZONES + 1):
+        accounts["mod%d" % zone] = ("moderator", zone, secret_staff["mod%d" % zone])
+    return accounts
+
+
+def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True, lite=None):
+    data_dir = Path(data_dir or config.env("DATA", REPO / "data"))
+    data_dir.mkdir(parents=True, exist_ok=True)
+    demo = bool(config.env("DEMO") == "1") if demo is None else demo
+    pack = Pack(pack_dir or config.env("PACK", REPO / "pack"))
+    secrets = load_secrets(data_dir, demo)
+    db = Database(data_dir / "event.sqlite", now=now)
+    lite = bool(config.env("LITE") == "1") if lite is None else lite
+    if scorer is None and lite:
+        scorer = sandbox.make_lite_scorer(pack)  # runs no code; see its docstring for why uploads must stay off
+        runner, runner_name = sandbox.LocalRunner(), "lite"
+    elif scorer is None:
+        runner = sandbox.select_runner()
+        scorer = sandbox.make_scorer(pack, runner)
+        runner_name = runner.name
+    else:
+        runner, runner_name = sandbox.LocalRunner(), "custom"
+    # On a public host nothing a visitor sends is run by the server, unless its runner is isolated (Docker) or the organizer switches
+    # uploads on knowingly with AMONGUS_UPLOADS=1: the local runner is not a security boundary.
+    public = config.env("PUBLIC") == "1"
+    uploads = config.env("UPLOADS", "0" if public and (demo or runner_name in ("local", "custom")) else "1") == "1" and not lite
+    game = Game(db, pack, data_dir, scorer, now=now, hmac_key=secrets["hmac_key"], allow_uploads=uploads,
+                runner_name=runner_name, inline_scoring=inline_scoring, demo=demo)
+    game.vetter = lambda number, diff: sandbox.dynamic_vet(pack, number, diff, runner)
+    # Run code for a compiled language (Java) happens here, in the same runner as scoring, and only where uploads are allowed.
+    game.visible_runner = sandbox.make_visible_runner(pack, runner) if runner_name not in ("lite",) else None
+    game.ensure_staff(staff_accounts(secrets["staff"]))
+    hub = Hub()
+    dist = Path(config.env("UI", REPO / "portal" / "dist"))
+    standby = config.env("STANDBY_DIR")
+
+    @asynccontextmanager
+    async def lifespan(app):
+        tasks = []
+        if start_loops:
+            game.recover_queue()
+            tasks.append(asyncio.create_task(tick_loop()))
+            tasks.append(asyncio.create_task(backup_loop()))
+            if game.workspace_enabled:
+                tasks.append(asyncio.create_task(workspace_loop()))
+        yield
+        for task in tasks:
+            task.cancel()
+        game.pool.shutdown(wait=False, cancel_futures=True)
+        game.ws_shutdown()
+
+    nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
+
+    async def tick_loop():
+        last_beat = 0.0
+        last_nudge = 0.0
+        while True:
+            try:
+                await run_in_threadpool(game.tick)
+                # Every nudge makes every open screen refetch, so nudges are spaced at least NUDGE_GAP seconds apart:
+                # changes inside the gap ride on the next nudge. Without this a busy round nudged twice a second and
+                # 280 open screens were enough to saturate the server.
+                ready = time.monotonic() - last_nudge >= nudge_gap
+                dirty, version = game.drain_dirty() if ready else (False, game.version)
+                stamp = game.now()
+                if dirty:
+                    last_nudge = time.monotonic()
+                    await hub.broadcast({"t": "v", "v": version, "now": stamp})
+                elif stamp - last_beat >= 2.0:
+                    last_beat = stamp
+                    await hub.broadcast({"t": "beat", "v": version, "now": stamp})
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # the clock must keep running whatever one tick hits
+                print("tick error:", repr(error))
+            await asyncio.sleep(0.5)
+
+    async def workspace_loop():
+        """Browser teams: land released patches and upload at the hard stop. Its own loop, because git takes a moment and the
+        clock above must never wait for it."""
+        while True:
+            try:
+                await run_in_threadpool(game.ws_tick)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                print("workspace error:", repr(error))
+            await asyncio.sleep(1.0)
+
+    async def backup_loop():
+        while True:
+            await asyncio.sleep(config.BACKUP_SECONDS)
+            targets = [data_dir / "backups"] + ([standby] if standby else [])
+            await run_in_threadpool(game.backup_to, *targets)
+
+    public = config.env("PUBLIC") == "1"  # an internet-facing demo hides the API browser
+    app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan,
+                  docs_url=None if public else "/api/docs", openapi_url=None if public else "/api/openapi.json")
+    install_error_handlers(app)
+    guard = Guard(app)  # wraps the whole app below; see guard.py
+    app.state.guard = guard
+    app.include_router(build_router(game))
+    app.state.game = game
+    app.state.hub = hub
+    app.state.secrets = secrets
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket):
+        # Public clock and version only. Personal state stays behind authenticated HTTP.
+        await hub.connect(websocket)
+        try:
+            await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
+            while True:
+                message = await websocket.receive_text()
+                if message == "ping":
+                    await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            hub.remove(websocket)
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def portal(path: str, request: Request):
+        if path.startswith("api/"):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"error": "Not found."}, status_code=404)
+        return spa_response(dist, path, request.headers.get("accept-encoding", ""))
+
+    app.add_middleware(GuardMiddleware, guard=guard)
+    return app
+
+
+class GuardMiddleware:
+    """Starlette middleware shim around the shared Guard, so its counters stay reachable from app.state."""
+
+    def __init__(self, app, guard):
+        guard.app = app
+        self.guard = guard
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.guard(scope, receive, send)
+
+        async def send_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                if scope["path"].startswith("/api/"):
+                    headers.setdefault("Cache-Control", "no-store")  # keep explicit kit and asset caching
+            await send(message)
+
+        return await self.guard(scope, receive, send_headers)
+
+
+def app_from_env():
+    """uvicorn amongus.main:app_from_env --factory"""
+    return create_app()
+
+
+__all__ = ["create_app", "app_from_env", "os"]

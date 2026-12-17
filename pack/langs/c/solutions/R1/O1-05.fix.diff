@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index a0379661f3db9005ff8ab68896a9479377c5b7e3..e1344199d5be360ce6e9f7de608561685371498a 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -91,7 +91,7 @@ static int best_first(const void* a, const void* b) {
+ static int best_seller_first(const void* a, const void* b) {
+     const Ranked* x = a;
+     const Ranked* y = b;
+-    return x->amount != y->amount ? (y->amount < x->amount ? 1 : -1) : strcmp(x->key, y->key);
++    return x->amount != y->amount ? (y->amount > x->amount ? 1 : -1) : strcmp(x->key, y->key);
+ }
+ 
+ /* Best sellers first; ties broken by SKU. */

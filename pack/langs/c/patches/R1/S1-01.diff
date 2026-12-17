@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 33dd818708353a112a6270861166792aabd398d4..d112473bb515a7e2274c64f2443760dcec1f7f6d 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -7,7 +7,7 @@
+ #include "orbitmart/accounts.h"
+ #include "orbitmart/shipping.h"
+ 
+-const TaxRate TAX_RATES[3] = {{"US", 700}, {"EU", 2000}, {"IN", 1800}};
++const TaxRate TAX_RATES[3] = {{"US", 800}, {"EU", 2000}, {"IN", 1800}};
+ const Coupon COUPONS[2] = {
+     {"WELCOME10", "percent", 10},
+     {"FIVEOFF", "fixed", 500},

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index 728c94c61030cac51bc4252df37286d200590fdc..6a41a504915770931e6caec0429a746c7a3e4ecc 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -41,7 +41,7 @@ public class Reports {
+     public static Map<String, Integer> revenueByDay(List<Billing.Order> orders) {
+         Map<String, Integer> totals = new TreeMap<>();
+         for (Billing.Order order : orders) {
+-            String day = order.placedAt.toLocalDate().toString();
++            String day = order.placedAt.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate().toString();
+             totals.put(day, totals.getOrDefault(day, 0) + netRevenue(order));
+         }
+         return totals;

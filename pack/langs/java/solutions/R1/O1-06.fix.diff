@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index e34a5a5943c7f40bf68e50949ccdeeb8f7dc4307..5adb351ce2e44cc11dcf78d49a43d25b7c367129 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -39,7 +39,7 @@ public class Shipping {
+             return 0;
+         }
+         for (Band band : WEIGHT_BANDS) {
+-            if (weightG < band.maxGrams()) {
++            if (weightG <= band.maxGrams()) {
+                 return band.cents();
+             }
+         }

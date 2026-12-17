@@ -1,0 +1,36 @@
+/* Keep the scrolling area inside CodeMirror, including when the file is thousands of lines long. */
+.mission-editor {
+  height: clamp(26rem, 62vh, 40rem);
+  height: clamp(26rem, 62dvh, 40rem);
+}
+.mission-editor [role='tab']:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: -3px;
+}
+.mission-language { color-scheme: dark; }
+.mission-output { scroll-margin-block: 6rem 10rem; }
+.mission-compile {
+  display: grid;
+  gap: .25rem;
+  padding-inline-start: .875rem;
+  border-left: 3px solid currentColor;
+  color: var(--color-cyan);
+  font-family: var(--font-sans);
+}
+.mission-compile:is([data-stage='queued'], [data-stage='retry'], [data-stage='reconnect']) { color: var(--color-amber); }
+.mission-position {
+  margin-inline-start: auto;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  padding: .125rem .5rem;
+  font: 700 .75rem/1.5 var(--font-mono);
+}
+.mission-actions .btn[aria-busy='true'] { opacity: 1; color: var(--color-cyan); cursor: progress; }
+@media (max-width: 767px) {
+  .mission-actions .btn { padding-inline: .5rem; font-size: .8rem; }
+  .mission-actions { bottom: calc(4.3rem + env(safe-area-inset-bottom)); }
+  .mission-editor { height: clamp(21rem, 56dvh, 34rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mission-compile .animate-spin, .mission-actions .animate-spin { animation: none; }
+}

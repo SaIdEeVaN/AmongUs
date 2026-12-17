@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index fa9d8d66975b6ac51f8519d3c603d0193a3f9c3c..554e58103312394b0bee26e6e0cddc928e3fd2a5 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -90,7 +90,7 @@ def refund_rate(orders):
+ 
+ 
+ def inventory_valuation():
+-    return inventory.inventory_value() // 100
++    return inventory.inventory_value()
+ 
+ 
+ def customer_ranking(orders, count=3):

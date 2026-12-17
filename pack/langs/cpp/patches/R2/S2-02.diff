@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index a1c663ae19b2c822dcc5dff0a01fa8ac97a600ab..2c2a2553bda9e88d93f1f3d71975a9bc42f6321c 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -228,7 +228,7 @@ std::string mask_email(const std::string& email) {
+     size_t at = normalized.find('@');
+     std::string local = normalized.substr(0, at);
+     std::string domain = normalized.substr(at + 1);
+-    return local[0] + std::string(local.size() - 1, '*') + "@" + domain;
++    return local[0] + std::string(local.size(), '*') + "@" + domain;
+ }
+ 
+ std::string initials(const std::string& email) {

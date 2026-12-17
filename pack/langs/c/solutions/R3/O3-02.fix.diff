@@ -1,0 +1,15 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index ef70ac319195e98562630bbfd16f87527e6fb978..5c2d0c758e5509aa55c0842effb3320cf8ac89ee 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -107,6 +107,10 @@ const char* register_user(const char* email, const char* password, const char* n
+         orbit_fail("weak password");
+         return NULL;
+     }
++    if (find_user(email) >= 0) {
++        orbit_fail("email already registered");
++        return NULL;
++    }
+     if (user_count >= MAX_USERS) {
+         orbit_fail("too many users");
+         return NULL;

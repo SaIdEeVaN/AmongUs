@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index ddc648772f06e3154d84c7487061b7484377b2da..d58ba3e64dc524799679515ffe97e5f9f0715c2c 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -105,7 +105,7 @@ Invoice invoice(const std::string& email, const Cart& cart, const std::string& r
+     int sub = subtotal(lines);
+     int net = discounted_subtotal(email, sub, code);
+     int ship = shipping::quote(cart, region, net);
+-    int tax = tax_for(net, region);  // tax applies to goods only, not shipping
++    int tax = tax_for(net + ship, region);
+     return Invoice{lines, sub, net, ship, tax, net + ship + tax};
+ }
+ 

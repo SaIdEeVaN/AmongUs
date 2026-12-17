@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 5dfa5e091abb2d427d566b86185ae0e20a4786fa..af49f0a971c2de6ee602aa61dbaf725f7b50fc87 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -42,7 +42,7 @@ public class Billing {
+         }
+     }
+ 
+-    public static final Map<String, BigDecimal> TAX_RATES = Map.of("US", new BigDecimal("0.08"), "EU", new BigDecimal("0.20"), "IN", new BigDecimal("0.18"));
++    public static final Map<String, BigDecimal> TAX_RATES = Map.of("US", new BigDecimal("0.07"), "EU", new BigDecimal("0.20"), "IN", new BigDecimal("0.18"));
+     public static final Map<String, Coupon> COUPONS = Map.of(
+         "WELCOME10", new Coupon("percent", 10),
+         "FIVEOFF", new Coupon("fixed", 500)

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index a24084adf3ee835db6d6d0a225de4f023c54a240..80c4d1e294ae9464d373d808d4574e5b3cc71eb7 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -60,7 +60,7 @@ def add_business_days(start, days):
+     remaining = days
+     while remaining > 0:
+         current += timedelta(days=1)
+-        if current.weekday() <= 5:
++        if current.weekday() < 5:
+             remaining -= 1
+     return current
+ 

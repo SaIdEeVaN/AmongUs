@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.c b/orbitmart/shipping.c
+index 68df7de9b6455f2d520cb0cf124a6042f1b9c081..ed8d93ed034435031f741591ee75f5ebf7e4b548 100644
+--- a/orbitmart/shipping.c
++++ b/orbitmart/shipping.c
+@@ -66,7 +66,7 @@ int quote(Cart cart, const char* region, int discounted_subtotal) {
+     return region_cost(base_cost(weight), region);
+ }
+ 
+-bool valid_zip(const char* zip_code, const char* region)
++bool valid_zip(const char* zip_code, const char* region) {
+     const Region* rules = region_of(region);
+     if (rules == NULL || zip_code == NULL) {
+         return false;

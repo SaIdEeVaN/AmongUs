@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.py b/orbitmart/shipping.py
+index 80c4d1e294ae9464d373d808d4574e5b3cc71eb7..5d3a336cf40ef33e974237820d2b7becc8d5e3ea 100644
+--- a/orbitmart/shipping.py
++++ b/orbitmart/shipping.py
+@@ -18,7 +18,7 @@ ZIP_PATTERNS = {"US": r"^\d{5}$", "EU": r"^\d{4,5}$", "IN": r"^\d{6}$"}
+ 
+ def cart_weight(cart):
+     """cart is {sku: quantity}; returns grams."""
+-    return sum(inventory.weight_of(sku) * quantity for sku, quantity in cart.items())
++    return sum(inventory.weight_of(sku) for sku, quantity in cart.items())
+ 
+ 
+ def base_cost(weight_g):

@@ -1,0 +1,187 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: server tests (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Rules, the whole game through the HTTP API with a fake clock, the real ship client against a real
+      # server, and a full lite event through the finale. Docker tests skip here (see the sandbox job).
+      - run: python -m pytest
+
+  sandbox:
+    name: docker sandbox
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .
+      # Runs the hidden tests inside the real container: parity with the local runner and a hostile
+      # submission (network, fork bomb, writes, zip bomb) that must stay contained.
+      - run: python -m pytest server/tests/test_sandbox.py -rs
+
+  pack:
+    name: content pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      # Rebuild into a scratch folder (zips are not byte-stable, so the committed pack is not diffed).
+      # Building proves every bug and sabotage is a real mutation that its detector catches.
+      - run: python -m challenge.build --out "$RUNNER_TEMP/pack"
+      # Every patch applies to the clean release, flips its detector, reverts byte for byte, and applies
+      # to 10 randomly edited copies per round.
+      - run: python -m challenge.verify --pack "$RUNNER_TEMP/pack" --copies 10
+      # The committed pack is what the hosted demo serves: check it too.
+      - run: python -m challenge.verify --pack pack --quick
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # The Java port: every bug and sabotage is caught by the same detectors as in Python, herrings change nothing.
+      - run: python -m challenge.build_lang java --out "$RUNNER_TEMP/java"
+      # The C++ port, proven the same way with g++ (preinstalled on the runner).
+      - run: python -m challenge.build_lang cpp --out "$RUNNER_TEMP/cpp"
+      - run: python -m challenge.build_lang c --out "$RUNNER_TEMP/c"
+
+  portal:
+    name: portal build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - run: npm ci
+        working-directory: portal
+      - run: npx vite build --outDir "$RUNNER_TEMP/dist" --emptyOutDir
+        working-directory: portal
+      - name: Is the committed build current?
+        run: |
+          if ! diff -q "$RUNNER_TEMP/dist/index.html" portal/dist/index.html >/dev/null; then
+            echo "::warning title=portal/dist is stale::Sources changed without rebuilding. Run 'npm run build' in portal/ and commit portal/dist (offline laptops and the hosted demo serve it)."
+          fi
+
+  load:
+    name: 170-player load smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      # An 85-team event at 60x speed (a round every 30 s, so state changes constantly) ...
+      - name: Start the lite demo with 85 teams
+        run: |
+          python -m amongus demo --lite --teams 85 --scale 60 --port 8100 --data "$RUNNER_TEMP/data" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8100/api/health && break; sleep 1; done
+      # ... and two players per team plus seven display and staff clients. The budget is lenient: this is a smoke test on a shared 2-core runner.
+      - name: Browser-like load (170 portals, projector, staff consoles)
+        run: python -m sim.portal_load --url http://127.0.0.1:8100 --teams 85 --per-team 2 --require-live --seconds 30 --p95-budget 2500
+      - name: Server log
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/server.log"
+
+  ui:
+    name: browser smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+      - run: npm ci
+        working-directory: portal
+      - run: node --test e2e/queue.test.mjs
+        working-directory: portal
+      - run: npx playwright install --with-deps chromium
+        working-directory: portal
+      # The server serves the committed portal/dist; build it fresh so the test always runs on the current sources.
+      - run: npm run build
+        working-directory: portal
+      # Real time (no --scale): the demo sits in round 1 for the whole test, so every screen is checked in one stable state.
+      - name: Start the lite demo
+        run: |
+          python -m amongus demo --lite --teams 40 --port 8100 --data "$RUNNER_TEMP/data" > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8100/api/health && break; sleep 1; done
+      - name: Register, sign in, visit every screen, tour the sample screens, check a phone width
+        run: node e2e/smoke.mjs
+        working-directory: portal
+        env:
+          BASE_URL: http://127.0.0.1:8100
+      - name: Server log
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/server.log"
+      # A REAL event this time: no bots, no demo flag, the real pytest sandbox scoring what a team submits from its browser.
+      - name: Start a real rehearsal event
+        run: |
+          AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data "$RUNNER_TEMP/rehearsal" > "$RUNNER_TEMP/rehearsal.log" 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:8210/api/health && break; sleep 1; done
+      - name: The in-browser test runner agrees with the scorer in all five rounds
+        run: node e2e/runner.mjs
+        working-directory: portal
+      - name: Mission console (edit in the browser, sabotage lands, submit, the sandbox scores it, a phone width)
+        run: node e2e/mission.mjs
+        working-directory: portal
+        env:
+          BASE_URL: http://127.0.0.1:8210
+          ROSTER: ${{ runner.temp }}/rehearsal/rehearsal.json
+      - name: Rehearsal log
+        if: failure()
+        run: tail -60 "$RUNNER_TEMP/rehearsal.log"

@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 2066d502c4365309a76a2b15161365b25991dc0b..9ce61e80654077ba93b3b8ccc0216aee5a15b508 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -98,7 +98,7 @@ static int best_seller_first(const void* a, const void* b) {
+ RankedList top_products(const Order* orders, int count, int how_many) {
+     RankedList best = units_sold(orders, count);
+     qsort(best.items, (size_t)best.count, sizeof best.items[0], best_seller_first);
+-    best.count = how_many - 1 < best.count ? (how_many - 1 > 0 ? how_many - 1 : 0) : best.count;
++    best.count = how_many < best.count ? (how_many > 0 ? how_many : 0) : best.count;
+     return best;
+ }
+ 

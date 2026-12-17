@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index a61964fb265d3031c112a94b14cbdf63c2a61273..ca5393dfbc0be23aebfbc75308d21a95dbe1fe08 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -34,7 +34,7 @@ int revenue_total(const std::vector<Order>& orders) {
+ std::map<std::string, int> revenue_by_day(const std::vector<Order>& orders) {
+     std::map<std::string, int> totals;
+     for (const Order& order : orders) {
+-        std::string day = order.placed_at->to_local_date().to_string();
++        std::string day = order.placed_at->with_offset_same_instant(0).to_local_date().to_string();
+         totals[day] += net_revenue(order);
+     }
+     return totals;

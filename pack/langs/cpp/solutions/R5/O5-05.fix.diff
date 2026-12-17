@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index 86344de78594b75707b5c49fa1699daf02a38b4a..1ba0b70a86b0495521bfeedf67efdc2865951887 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -163,6 +163,8 @@ void bulk_adjust(const std::map<std::string, int>& deltas) {
+         if (stock_on_hand.at(sku) + delta < stock_reserved.at(sku)) {
+             throw std::invalid_argument("would drop below reserved stock");
+         }
++    }
++    for (const auto& [sku, delta] : deltas) {
+         stock_on_hand[sku] += delta;
+         invalidate(sku);
+     }

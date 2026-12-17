@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index af49f0a971c2de6ee602aa61dbaf725f7b50fc87..cd433f37db640679d0a6def0d0ca69216e1386a6 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -236,7 +236,7 @@ public class Billing {
+         if (daysTotal <= 0 || daysUsed < 0 || daysUsed > daysTotal) {
+             throw new IllegalArgumentException("bad period");
+         }
+-        int remaining = daysTotal - daysUsed;
++        int remaining = daysUsed - daysTotal;
+         return roundHalfUp(BigDecimal.valueOf(amount).multiply(BigDecimal.valueOf(remaining)).divide(BigDecimal.valueOf(daysTotal), MathContext.DECIMAL128));
+     }
+ }

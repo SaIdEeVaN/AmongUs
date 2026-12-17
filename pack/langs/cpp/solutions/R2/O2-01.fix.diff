@@ -1,0 +1,12 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index a1c663ae19b2c822dcc5dff0a01fa8ac97a600ab..542031db19ca2a0eb9ddcbc1d873515cf622a159 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -137,6 +137,7 @@ bool login(const std::string& email, const std::string& password) {
+         return false;
+     }
+     if (user->password_hash == hash_password(password)) {
++        user->failed_logins = 0;
+         return true;
+     }
+     user->failed_logins += 1;

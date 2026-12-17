@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Inventory.java b/orbitmart/Inventory.java
+index cdc06d513e17fb30a8a2e3d9848c0b6f447e44de..ec095600a75aaebe64bcc6b9c8037a485218709c 100644
+--- a/orbitmart/Inventory.java
++++ b/orbitmart/Inventory.java
+@@ -143,7 +143,7 @@ public class Inventory {
+     public static List<String> lowStock() {
+         List<String> low = new ArrayList<>();
+         for (String sku : CATALOG.keySet()) {
+-            if (available(sku) <= TARGET_STOCK) {
++            if (available(sku) <= LOW_STOCK_THRESHOLD) {
+                 low.add(sku);
+             }
+         }

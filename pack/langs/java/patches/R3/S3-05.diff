@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index 6e17037f6799ec6ee33cad9b089fb7667685f0bc..7eec77d7ef6f4f68c4598a1ce042ce4312a061dd 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -49,7 +49,7 @@ public class Billing {
+     );
+     public static final int MAX_COUPON_PERCENT = 50;
+     public static final Map<String, RoundingMode> ROUNDING_MODES = Map.of("half_up", RoundingMode.HALF_UP, "half_even", RoundingMode.HALF_EVEN);
+-    public static final String ROUNDING = "half_up";
++    public static final String ROUNDING = "half_even";
+     public static final int CENTS_PER_POINT = 100; // one loyalty point per whole dollar of the final total
+ 
+     private static final Map<Integer, Order> orders = new TreeMap<>();

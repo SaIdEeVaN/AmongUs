@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index 52b2f030a308424e0e5f3db223f5249304535473..11b463b723c657def1f66c5b3f8b259c29479cc2 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -81,7 +81,7 @@ def _invalidate(sku):
+ def add_stock(sku, quantity):
+     if not valid_sku(sku):
+         raise ValueError("unknown sku")
+-    if quantity <= 0:
++    if not isinstance(quantity, int) or quantity <= 0:
+         raise ValueError("quantity must be a positive integer")
+     _on_hand[sku] += quantity
+     _invalidate(sku)

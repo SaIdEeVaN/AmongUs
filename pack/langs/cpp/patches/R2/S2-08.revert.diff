@@ -1,0 +1,13 @@
+diff --git a/orbitmart/shipping.cpp b/orbitmart/shipping.cpp
+index aef03176ec8fa9c431f168bde6dae82fc9856e16..899df7f5f2e189ca9bb442e7b032fa9cda91b4b2 100644
+--- a/orbitmart/shipping.cpp
++++ b/orbitmart/shipping.cpp
+@@ -87,7 +87,7 @@ Date add_business_days(const Date& start, int days) {
+ // placed_at is in UTC. Weekday orders before the cutoff hour ship that day.
+ Date ship_date(const DateTime& placed_at) {
+     Date day = placed_at.to_local_date();
+-    if ((placed_at.hour + 5) % 24 < SAME_DAY_CUTOFF_HOUR && day.weekday() <= 5) {
++    if (placed_at.hour < SAME_DAY_CUTOFF_HOUR && day.weekday() <= 5) {
+         return day;
+     }
+     return add_business_days(day, 1);

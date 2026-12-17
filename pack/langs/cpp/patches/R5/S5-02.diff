@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9e93a6c034a9631e9ad5b761cfcfa25fa140d4cd..edebf9b8d9b27b701b05871c283b6a35214d1ff6 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -64,7 +64,7 @@ std::vector<Ranked> top_products(const std::vector<Order>& orders, int count) {
+         best.push_back(Ranked{sku, units});
+     }
+     std::sort(best.begin(), best.end(), best_first);
+-    best.resize(std::min<size_t>(std::max(count, 0), best.size()));
++    best.resize(std::min<size_t>(std::max(count - 1, 0), best.size()));
+     return best;
+ }
+ 

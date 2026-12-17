@@ -1,0 +1,13 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 9fc4b9308868567d71f9ac951fa500f3c2730243..e7765d1585219b94d2bfe617a27b822303b136e1 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -27,7 +27,7 @@ def normalize_email(email):
+ 
+ 
+ def valid_email(email):
+-    return bool(EMAIL_PATTERN.match(email or "")
++    return bool(EMAIL_PATTERN.match(email or ""))
+ 
+ 
+ def valid_password(password):

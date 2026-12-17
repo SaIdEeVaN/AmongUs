@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Reports.java b/orbitmart/Reports.java
+index e8da479fe0af7b4138b982bd2162c8f27ee565fc..a2473547ab61508358524e2a920a588acff441c6 100644
+--- a/orbitmart/Reports.java
++++ b/orbitmart/Reports.java
+@@ -173,7 +173,7 @@ public class Reports {
+ 
+     /** Change from previous to current as a percent, one decimal; null when previous is 0. */
+     public static Double growthPercent(int previous, int current) {
+-        return BigDecimal.valueOf(previous).subtract(BigDecimal.valueOf(current)).multiply(BigDecimal.valueOf(100))
++        return BigDecimal.valueOf(current).subtract(BigDecimal.valueOf(previous)).multiply(BigDecimal.valueOf(100))
+                 .divide(BigDecimal.valueOf(previous), MathContext.DECIMAL128).setScale(1, RoundingMode.HALF_UP).doubleValue();
+     }
+ 

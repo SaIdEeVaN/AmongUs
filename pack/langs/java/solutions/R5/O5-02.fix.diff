@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index cd87f8e7a91678ff97f60c28f994d0d701964938..4265c900646ac62802d992dab42db359ecc0d72d 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -79,7 +79,7 @@ public class Shipping {
+         int remaining = days;
+         while (remaining > 0) {
+             current = current.plusDays(1);
+-            if (current.getDayOfWeek().getValue() <= 6) {
++            if (current.getDayOfWeek().getValue() <= 5) {
+                 remaining -= 1;
+             }
+         }

@@ -1,0 +1,14 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index a220bf31b3c30bf03167a42c6f8b36b6edaaaad5..70423f3705b4d02ef3a0d985cbe8cde7e55ea81a 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -163,6 +163,9 @@ void bulk_adjust(Cart deltas) {
+             orbit_fail("would drop below reserved stock");
+             return;
+         }
++    }
++    for (int i = 0; i < deltas.count; i++) {
++        const char* sku = deltas.lines[i].sku;
+         stock_on_hand[slot(sku)] += deltas.lines[i].quantity;
+         invalidate(sku);
+     }

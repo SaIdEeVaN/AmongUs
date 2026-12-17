@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index e0c6291113de6f7481c33ce6853e38bc6f860daa..d08e6b99d6f63cc5f47bbb190638e220f6fb7aff 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -103,6 +103,8 @@ def customer_ranking(orders, count=3):
+ 
+ def growth_percent(previous, current):
+     """Change from previous to current as a percent, one decimal; None when previous is 0."""
++    if previous == 0:
++        return None
+     return float(
+         ((Decimal(current) - Decimal(previous)) * 100 / Decimal(previous)).quantize(
+             Decimal("0.1"), rounding=ROUND_HALF_UP

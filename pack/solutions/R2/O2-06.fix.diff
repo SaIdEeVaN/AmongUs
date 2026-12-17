@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index 32d60dd6a0c8c903161e93fd19c5023c956a098c..4f7af5e9bc47f19a4f7e49b12dbfcb5cf33cab00 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -29,6 +29,8 @@ def revenue_by_day(orders):
+ def units_sold(orders):
+     sold = {}
+     for order in orders:
++        if order["status"] == "cancelled":
++            continue
+         for sku, quantity in order["cart"].items():
+             sold[sku] = sold.get(sku, 0) + quantity
+     return sold

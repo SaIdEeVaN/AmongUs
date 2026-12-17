@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index d764be7a087562d30622118177e4a6389efc5127..cc91418dfafab749bcf721d8b4f40d57c09a7a0f 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -75,7 +75,7 @@ int average_order_value(const std::vector<Order>& orders) {
+     if (live.empty()) {
+         return 0;
+     }
+-    return billing::round_half_up(revenue_total(live), static_cast<long long>(orders.size()));
++    return billing::round_half_up(revenue_total(live), static_cast<long long>(live.size()));
+ }
+ 
+ DateRange month_range(int year, int month) {

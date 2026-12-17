@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 45d7296bfd11ef78499b4db2b29ebe7ea7816daf..e2d5a1edf5d929c8dc251905a6fc05dd0c0e25bf 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -158,7 +158,7 @@ def split_payment(total, parts):
+     """Split cents into `parts` shares; the first shares absorb the remainder."""
+     if parts < 1:
+         raise ValueError("need at least one part")
+-    base, extra = divmod(total, parts)
++    base, extra = divmod(parts, total)
+     return [base + 1 if index < extra else base for index in range(parts)]
+ 
+ 

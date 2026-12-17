@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index e34a5a5943c7f40bf68e50949ccdeeb8f7dc4307..d6f81adc18c821cd4180850f4a2ab7e89784b08e 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -68,7 +68,7 @@ public class Shipping {
+         return regionCost(baseCost(weight), region);
+     }
+ 
+-    public static boolean validZip(String zipCode, String region)
++    public static boolean validZip(String zipCode, String region) {
+         String pattern = ZIP_PATTERNS.get(region);
+         return pattern != null && zipCode != null && Pattern.matches(pattern, zipCode);
+     }

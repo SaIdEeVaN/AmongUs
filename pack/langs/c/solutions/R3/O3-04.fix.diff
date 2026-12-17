@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index 8fbdf12e5f4e95b0bca9f9fc04e8324b675be9df..fe0499515fa4b2a980577b2456235ca8d03cd1ff 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -113,7 +113,7 @@ bool reserve(const char* sku, int quantity) {
+ 
+ void release(const char* sku, int quantity) {
+     int left = stock_reserved[slot(sku)] - quantity;
+-    stock_reserved[slot(sku)] = left;
++    stock_reserved[slot(sku)] = left > 0 ? left : 0;
+     invalidate(sku);
+ }
+ 

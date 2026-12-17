@@ -1,0 +1,13 @@
+diff --git a/orbitmart/Shipping.java b/orbitmart/Shipping.java
+index 2c50617301b337e9994c49d5a3692607a843ae5d..c37303eda8893034046159e19c27a679b5daa805 100644
+--- a/orbitmart/Shipping.java
++++ b/orbitmart/Shipping.java
+@@ -107,7 +107,7 @@ public class Shipping {
+         if (!region.equals("US")) {
+             return "globex";
+         }
+-        return weightG <= 2000 ? "speedy" : "freight";
++        return weightG < 2000 ? "speedy" : "freight";
+     }
+ 
+     /** "12 Main St, Springfield, 62704" becomes an Address. Throws when a part is missing. */

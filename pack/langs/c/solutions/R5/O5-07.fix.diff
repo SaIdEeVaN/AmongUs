@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 9ce61e80654077ba93b3b8ccc0216aee5a15b508..ae715b07937bcf462601231dce878241cb739153 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -127,7 +127,7 @@ OrderList orders_in_month(const Order* orders, int count, int year, int month) {
+     OrderList found;
+     memset(&found, 0, sizeof found);
+     for (int i = 0; i < count; i++) {
+-        Date placed = orders[i].placed_at.date;
++        Date placed = with_offset_same_instant(orders[i].placed_at, 0).date;
+         if (!date_before(placed, range.start) && date_before(placed, range.end)) {
+             found.items[found.count++] = orders[i];
+         }

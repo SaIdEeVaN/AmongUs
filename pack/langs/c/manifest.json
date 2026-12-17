@@ -1,0 +1,2196 @@
+{
+  "allowlist": {
+    "R1:H-01": "88bcc164fc73b5dc4e24164492bac552297f70278462fce67aa1d83444e15cc7",
+    "R1:H-02": "eda5bd870c9d6e737bd2c23f1d79e2a9d362118f4fe4aeead3e7f4857bbbf2d4",
+    "R1:H-03": "2f780f9565274185d378a6213063c679d465cad88f8db44de86e684869ead257",
+    "R1:H-04": "fd9f88281ee3d58b0f50a21605c98db6845314856a7f6e0e355d310464fc5f8c",
+    "R1:S1-01": "23922489403633f4f6ae0763b21d6beafac7de2f1272c327c1b952f5480dbb60",
+    "R1:S1-02": "e4b2931e0a73b200770002d7fbf8e01947b18f931e0d830494d6c97c449b9c99",
+    "R1:S1-03": "68ed252769deb74ebfc0415bc4aadb26d2b54f4ccb491ff6a3c8c0cdfc4eaee9",
+    "R1:S1-04": "a8cc55bca7da9a73bcce497e0384f04796ba0c747bcb76b4aedd80d5144c358d",
+    "R1:S1-05": "959d76805ef645330f965d92792d84f6b5ae7ed39838268cf6cf3268b149fef1",
+    "R1:S1-06": "327fd360576bbb54a424b4d471b6b646cd090709886b9b81e292455780aeac60",
+    "R1:S1-07": "2e2e8fcbdd614541ae1acf9cdce539e551e7f92bb8718571985dd936fb62c529",
+    "R1:S1-08": "0532ec5bc94bbe5294fc1ae450440959389292a40773cd4e482ac775bb173d1e",
+    "R2:H-01": "54feb7a7ec00c0a27bb0e7d731a04eeee099dab2f9803cc22e396acdd4c235ed",
+    "R2:H-02": "2304db59b58305602e526aaedeae9829da48e173f47ef64c19b2168712f9b465",
+    "R2:H-03": "37960c5e9e886efc0be081b08f1cde1484a1d9b6b3f25712360cacb9b1caf899",
+    "R2:H-04": "ed8e63876c499fce3f631880b70200077eb7a75d262d9d9c1705d53104d0e4cd",
+    "R2:S2-01": "d3752caa994610ee0e3fb4e54e16b1f3ab2a2665da7c31d7ba93a273b8335fcb",
+    "R2:S2-02": "bd974aa7b4ef7704e51244beb3c38923a3ac7d8a39ab5a98ea2a3be122b71f91",
+    "R2:S2-03": "d2702363f4aecee360ad759767cbd4de9eac929b66cda9e76ffa0828cd578a40",
+    "R2:S2-04": "937e107bd18d4473c92338520f9f5d9746a41aa8e0ead84729c8d08908a54cb0",
+    "R2:S2-05": "85c1db7e8e26e2e1ea0a7a7873992c0452d6091542cfbadcfada2b78e28e2d0e",
+    "R2:S2-06": "4cc444db2765c0af2dd73e0ebd18d76b402e6cbcf64959945ce2056b7e211b4f",
+    "R2:S2-07": "0c8bba0c7b46b8ec189f2b25975f1d908ee19fffdf52dc64039ddc99631317a9",
+    "R2:S2-08": "0803b34a22a1c9c7c589bf39bdb00b9e48dab7018ed57e9e856d3cc47083933a",
+    "R3:H-01": "5c0195ca0930e80d687b5b20b99542b902f9e23b699c16a6ba0ed61573aac982",
+    "R3:H-02": "55cebb95bd50aceaef7945756c12691cb381626b79ff7ebf0dc639729981a20b",
+    "R3:H-03": "29590b703e1ba2ef3c7b70f5d1dea3c8642e8d2f34458b232e74562bc32e9964",
+    "R3:H-04": "28677f0253c11290946a2b0d6cdc0cee24319f005714073249070e6659f8ca86",
+    "R3:S3-01": "595fa15953e12b3622b41cabb64de63a550f66b929552595d8ba9e77f0be1dbb",
+    "R3:S3-02": "b9c6c95280fbe89f6302ea3283738a1765fc78f859b843213980228cb7efebc9",
+    "R3:S3-03": "32f573dcd5e9657bdd9b42731a94186765afd1520939cfa2e446a826bff95fc4",
+    "R3:S3-04": "ec87d39e498dfaed81f2cc1870ce61a19d47c86cd43aff459a3185f8293e6f70",
+    "R3:S3-05": "4336571fb4e2f20d5bc56f4a8e6d82623168810fa9f52bc95ffc7372f83701aa",
+    "R3:S3-06": "08025bcb1a661b72c89e35aef75e21d35dffbf69bcf2ccf32c7ad25413b18239",
+    "R3:S3-07": "def09e4914bc8be7e880d99c970afb0c670d6513df3211dd27b2da94a33cba67",
+    "R3:S3-08": "c2f9d7b1bfb7b81a9fbac7326b9f7f5d8b7d35cb861a1915de1ffae4a44917c4",
+    "R4:H-01": "20c853b7e1160114d6059a7bf033090105d41357d01c76547d899832ab7a6a62",
+    "R4:H-02": "5f0d638f271e5085b0d028e9fa954ec89f746a79f5d88ecf64a6eb6a61b36d4b",
+    "R4:H-03": "c37ec8dd8dc60572320e06bb638ff0f80d0dc7028fe5d6c1d4cc9f5d2f528638",
+    "R4:H-04": "13db1ff594ccb797e4a05d8bada5a45f3df8963e6884383b300958522cd2b504",
+    "R4:S4-01": "c8dfac9c5fd8699febac08a4e194aeb33c623b9762ebc6800889dcf34eb062b6",
+    "R4:S4-02": "b9558c93f0bae55f29289d4ff5705401f8a2dbf7ab3b36af005e2ad58eb032a7",
+    "R4:S4-03": "76fdb5080cec076db642b7472c7808ff95f0d8ca7263026f264524306af0adc9",
+    "R4:S4-04": "e0fe2abbf986dacb38a9762ce311e9793cbfd54dd967981c573304ae2726cb36",
+    "R4:S4-05": "5433ff77fab30d3b6fa08c93d3586503d3591809160c25796f816380bdb89149",
+    "R4:S4-06": "4ac4271dbfec01f789d5e4b5cf025222f3c5766ada96fc4d92f90bf173647ba8",
+    "R4:S4-07": "c3000ca12cda2427469d3fb3e3469bad0283e3e77b40040ba09edab5b311c091",
+    "R4:S4-08": "dfe1ffdc80d84bd7e437cad9d6060f86c869d559fe27658a6a1ca6134a69afc6",
+    "R5:H-01": "dfc612d0dc2121ed07815a35f89569a6d1d39479c7a0b745278e1a9a4307b504",
+    "R5:H-02": "75d7f86b7d44b93c95a0624c4e426cedf4c6f8874dbef8e90623cd17bc880942",
+    "R5:H-03": "6b46d574d692ec8d0378374eba2fce1a240720005892bffeb7037e26e65b7cf1",
+    "R5:H-04": "2a974d8d0453846e5c136d31f700052cf5f3d2947cacdf36a6aeed755efe8a4d",
+    "R5:S5-01": "cbdc13064073da5ceffb3e0d4579876f89daf5383e6169175808e73a106e95cc",
+    "R5:S5-02": "6263e4db985ae656ca05013be16d5a95a8b6b60b581c916785a0854ba3e1e4da",
+    "R5:S5-03": "fc6629cd579e885705f921f54a4db7b71cff9b5a81a94271af68aad9d76ae3c5",
+    "R5:S5-04": "db909b52abdfef461b7fff2188afe7f322fc43ba46a316033af5f0c1ba31786d",
+    "R5:S5-05": "187533df8a76cf69c78c5c29b00951a204aaf09ad8a0a5b6f240e551157b60a3",
+    "R5:S5-06": "5bde7ad367237b9430a6d87bd59546e76bce266cf4d60433825be28bd704482a",
+    "R5:S5-07": "a76e31c73c5dac7ac9953507505f7e827ab9dc8f31a0df7e97ae4390bb6bae3e",
+    "R5:S5-08": "d12afe82edb5d102ed372fdeab5ab464aae87d71171544be5e9e16a8fa8a6e53"
+  },
+  "editable_files": [
+    "orbitmart/accounts.h",
+    "orbitmart/accounts.c",
+    "orbitmart/inventory.h",
+    "orbitmart/inventory.c",
+    "orbitmart/shipping.h",
+    "orbitmart/shipping.c",
+    "orbitmart/billing.h",
+    "orbitmart/billing.c",
+    "orbitmart/reports.h",
+    "orbitmart/reports.c"
+  ],
+  "kit": [
+    "testkit/calendar.h",
+    "testkit/support.h",
+    "testkit/check.h",
+    "testkit/runner.c",
+    "testkit/judge.py"
+  ],
+  "language": "c",
+  "module_map": {
+    "tests/test_accounts_basic.py": "accounts",
+    "tests/test_availability_cache.py": "inventory",
+    "tests/test_billing_basic.py": "billing",
+    "tests/test_cache_after_restock.py": "inventory",
+    "tests/test_eu_shipping_rounding.py": "shipping",
+    "tests/test_eu_transit.py": "shipping",
+    "tests/test_free_shipping_after_discount.py": "billing",
+    "tests/test_free_shipping_boundary.py": "shipping",
+    "tests/test_inventory_basic.py": "inventory",
+    "tests/test_low_stock_report.py": "inventory",
+    "tests/test_month_range_december.py": "reports",
+    "tests/test_password_seven_chars.py": "accounts",
+    "tests/test_prorate_basic.py": "billing",
+    "tests/test_reports_basic.py": "reports",
+    "tests/test_reserve_rejects_zero_quantity.py": "inventory",
+    "tests/test_revenue_by_day_midnight.py": "reports",
+    "tests/test_session_expiry_boundary.py": "accounts",
+    "tests/test_shipping_basic.py": "shipping",
+    "tests/test_smoke.py": null,
+    "tests/test_split_payment_basic.py": "billing",
+    "tests/test_tax_half_cent.py": "billing",
+    "tests/test_tier_after_points.py": "accounts",
+    "tests/test_tier_boundary_500.py": "accounts",
+    "tests/test_to_utc_offset.py": "accounts",
+    "tests/test_welcome_coupon.py": "billing"
+  },
+  "modules": {
+    "accounts": "orbitmart/accounts.c",
+    "billing": "orbitmart/billing.c",
+    "inventory": "orbitmart/inventory.c",
+    "reports": "orbitmart/reports.c",
+    "shipping": "orbitmart/shipping.c"
+  },
+  "pack": "orbit-mart-sample",
+  "rounds": {
+    "1": {
+      "bytes": 34467,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "H-01",
+          "lines": 5,
+          "module": "billing",
+          "patch": "patches/R1/H-01.diff",
+          "revert": "patches/R1/H-01.revert.diff",
+          "sha256": "88bcc164fc73b5dc4e24164492bac552297f70278462fce67aa1d83444e15cc7",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R1/H-02.diff",
+          "revert": "patches/R1/H-02.revert.diff",
+          "sha256": "eda5bd870c9d6e737bd2c23f1d79e2a9d362118f4fe4aeead3e7f4857bbbf2d4",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R1/H-03.diff",
+          "revert": "patches/R1/H-03.revert.diff",
+          "sha256": "2f780f9565274185d378a6213063c679d465cad88f8db44de86e684869ead257",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R1/H-04.diff",
+          "revert": "patches/R1/H-04.revert.diff",
+          "sha256": "fd9f88281ee3d58b0f50a21605c98db6845314856a7f6e0e355d310464fc5f8c",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
+      "hidden_suite": [
+        "hidden/test_accounts_edge.py::test_points_to_next_tier",
+        "hidden/test_accounts_edge.py::test_silver_starts_at_five_hundred_points",
+        "hidden/test_billing_edge.py::test_format_money_pads_the_cents",
+        "hidden/test_billing_edge.py::test_prorate_charges_the_remaining_days",
+        "hidden/test_billing_edge.py::test_us_tax_rate_is_seven_percent",
+        "hidden/test_imports.py::test_module_imports[accounts]",
+        "hidden/test_imports.py::test_module_imports[shipping]",
+        "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_reserve",
+        "hidden/test_inventory_edge.py::test_low_stock_ignores_comfortable_stock",
+        "hidden/test_inventory_edge.py::test_reserve_rejects_zero_quantity",
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers",
+        "hidden/test_reports_edge.py::test_revenue_by_day_uses_the_utc_day",
+        "hidden/test_reports_edge.py::test_top_products_best_seller_first",
+        "hidden/test_shipping_edge.py::test_base_cost_band_edges",
+        "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
+      ],
+      "lint_baseline": 3,
+      "organic": [
+        {
+          "category": "syntax",
+          "detect": [
+            "hidden/test_imports.py::test_module_imports[accounts]"
+          ],
+          "fix": "solutions/R1/O1-01.fix.diff",
+          "id": "O1-01",
+          "module": "accounts",
+          "severity": 1,
+          "title": "valid_email is missing a closing parenthesis",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+            "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+            "tests/test_accounts_basic.py::test_register_and_login",
+            "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+            "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+            "tests/test_billing_basic.py::test_format_money",
+            "tests/test_billing_basic.py::test_invoice_us_basic",
+            "tests/test_billing_basic.py::test_line_total",
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+            "tests/test_prorate_basic.py::test_prorate_charges_for_the_unused_days",
+            "tests/test_reports_basic.py::test_revenue_total",
+            "tests/test_reports_basic.py::test_to_csv_header_first",
+            "tests/test_reports_basic.py::test_top_products_best_seller_first",
+            "tests/test_revenue_by_day_midnight.py::test_late_evening_orders_count_on_the_next_utc_day",
+            "tests/test_smoke.py::test_all_modules_import",
+            "tests/test_tier_boundary_500.py::test_silver_starts_at_500_points"
+          ]
+        },
+        {
+          "category": "syntax",
+          "detect": [
+            "hidden/test_imports.py::test_module_imports[shipping]"
+          ],
+          "fix": "solutions/R1/O1-02.fix.diff",
+          "id": "O1-02",
+          "module": "shipping",
+          "severity": 1,
+          "title": "valid_zip is missing its opening brace",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_format_money",
+            "tests/test_billing_basic.py::test_invoice_us_basic",
+            "tests/test_billing_basic.py::test_line_total",
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+            "tests/test_eu_shipping_rounding.py::test_eu_rate_rounds_half_cents_up",
+            "tests/test_prorate_basic.py::test_prorate_charges_for_the_unused_days",
+            "tests/test_reports_basic.py::test_revenue_total",
+            "tests/test_reports_basic.py::test_to_csv_header_first",
+            "tests/test_reports_basic.py::test_top_products_best_seller_first",
+            "tests/test_revenue_by_day_midnight.py::test_late_evening_orders_count_on_the_next_utc_day",
+            "tests/test_shipping_basic.py::test_base_cost_mid_band",
+            "tests/test_shipping_basic.py::test_cart_weight",
+            "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+            "tests/test_shipping_basic.py::test_quote_us_small_cart",
+            "tests/test_shipping_basic.py::test_valid_zip_us",
+            "tests/test_smoke.py::test_all_modules_import"
+          ]
+        },
+        {
+          "category": "simple",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_low_stock_ignores_comfortable_stock"
+          ],
+          "fix": "solutions/R1/O1-03.fix.diff",
+          "id": "O1-03",
+          "module": "inventory",
+          "severity": 1,
+          "title": "low_stock compares with the wrong constant",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_low_stock_report.py::test_a_nearly_sold_out_item_is_flagged",
+            "tests/test_low_stock_report.py::test_nothing_is_low_on_a_fresh_shelf"
+          ]
+        },
+        {
+          "category": "simple",
+          "detect": [
+            "hidden/test_billing_edge.py::test_format_money_pads_the_cents"
+          ],
+          "fix": "solutions/R1/O1-04.fix.diff",
+          "id": "O1-04",
+          "module": "billing",
+          "severity": 1,
+          "title": "format_money drops the zero padding on cents",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_format_money"
+          ]
+        },
+        {
+          "category": "simple",
+          "detect": [
+            "hidden/test_reports_edge.py::test_top_products_best_seller_first"
+          ],
+          "fix": "solutions/R1/O1-05.fix.diff",
+          "id": "O1-05",
+          "module": "reports",
+          "severity": 1,
+          "title": "top_products lists the worst sellers first",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_reports_basic.py::test_top_products_best_seller_first"
+          ]
+        },
+        {
+          "category": "simple",
+          "detect": [
+            "hidden/test_shipping_edge.py::test_base_cost_band_edges"
+          ],
+          "fix": "solutions/R1/O1-06.fix.diff",
+          "id": "O1-06",
+          "module": "shipping",
+          "severity": 2,
+          "title": "weight bands use < instead of <=",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_invoice_us_basic"
+          ]
+        }
+      ],
+      "regression": [
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers"
+      ],
+      "release": "R1",
+      "round": 1,
+      "sabotage": [
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_us_tax_rate_is_seven_percent"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S1-01",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R1/S1-01.diff",
+          "pattern": "constant",
+          "revert": "patches/R1/S1-01.revert.diff",
+          "sha256": "23922489403633f4f6ae0763b21d6beafac7de2f1272c327c1b952f5480dbb60",
+          "tier": "minor",
+          "title": "US tax rate raised from 7% to 8%",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_invoice_us_basic",
+            "tests/test_reports_basic.py::test_revenue_total"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_points_to_next_tier"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S1-02",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R1/S1-02.diff",
+          "pattern": "off_by_one",
+          "revert": "patches/R1/S1-02.revert.diff",
+          "sha256": "e4b2931e0a73b200770002d7fbf8e01947b18f931e0d830494d6c97c449b9c99",
+          "tier": "minor",
+          "title": "points_to_next_tier is off by one at a tier edge",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_silver_starts_at_five_hundred_points"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S1-03",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R1/S1-03.diff",
+          "pattern": "flipped",
+          "revert": "patches/R1/S1-03.revert.diff",
+          "sha256": "68ed252769deb74ebfc0415bc4aadb26d2b54f4ccb491ff6a3c8c0cdfc4eaee9",
+          "tier": "minor",
+          "title": "tier_for_points needs strictly more than the threshold",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_tier_boundary_500.py::test_silver_starts_at_500_points"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S1-04",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R1/S1-04.diff",
+          "pattern": "rounding",
+          "revert": "patches/R1/S1-04.revert.diff",
+          "sha256": "a8cc55bca7da9a73bcce497e0384f04796ba0c747bcb76b4aedd80d5144c358d",
+          "tier": "minor",
+          "title": "regional shipping rates are truncated instead of rounded",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_eu_shipping_rounding.py::test_eu_rate_rounds_half_cents_up"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_prorate_charges_the_remaining_days"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S1-05",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R1/S1-05.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R1/S1-05.revert.diff",
+          "sha256": "959d76805ef645330f965d92792d84f6b5ae7ed39838268cf6cf3268b149fef1",
+          "tier": "minor",
+          "title": "prorate subtracts the days the wrong way round",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_prorate_basic.py::test_prorate_charges_for_the_unused_days"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_reserve_rejects_zero_quantity"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S1-06",
+          "lines": 4,
+          "module": "inventory",
+          "patch": "patches/R1/S1-06.diff",
+          "pattern": "validation",
+          "revert": "patches/R1/S1-06.revert.diff",
+          "sha256": "327fd360576bbb54a424b4d471b6b646cd090709886b9b81e292455780aeac60",
+          "tier": "minor",
+          "title": "reserve accepts a zero quantity",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_reserve"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S1-07",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R1/S1-07.diff",
+          "pattern": "stale_cache",
+          "revert": "patches/R1/S1-07.revert.diff",
+          "sha256": "2e2e8fcbdd614541ae1acf9cdce539e551e7f92bb8718571985dd936fb62c529",
+          "tier": "minor",
+          "title": "reserve forgets to refresh the availability cache",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_availability_cache.py::test_cached_availability_follows_reservations"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_revenue_by_day_uses_the_utc_day"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S1-08",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R1/S1-08.diff",
+          "pattern": "timezone",
+          "revert": "patches/R1/S1-08.revert.diff",
+          "sha256": "0532ec5bc94bbe5294fc1ae450440959389292a40773cd4e482ac775bb173d1e",
+          "tier": "minor",
+          "title": "revenue_by_day groups by the local date instead of UTC",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_revenue_by_day_midnight.py::test_late_evening_orders_count_on_the_next_utc_day"
+          ]
+        }
+      ],
+      "title": "System Boot",
+      "visible_dir": "visible/R1",
+      "visible_ids": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_availability_cache.py::test_cached_availability_follows_reservations",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_eu_shipping_rounding.py::test_eu_rate_rounds_half_cents_up",
+        "tests/test_inventory_basic.py::test_add_stock",
+        "tests/test_inventory_basic.py::test_catalog_price_and_weight",
+        "tests/test_inventory_basic.py::test_reserve_reduces_available",
+        "tests/test_inventory_basic.py::test_reserve_refuses_more_than_available",
+        "tests/test_inventory_basic.py::test_valid_sku_format",
+        "tests/test_low_stock_report.py::test_a_nearly_sold_out_item_is_flagged",
+        "tests/test_low_stock_report.py::test_nothing_is_low_on_a_fresh_shelf",
+        "tests/test_prorate_basic.py::test_prorate_charges_for_the_unused_days",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_revenue_by_day_midnight.py::test_late_evening_orders_count_on_the_next_utc_day",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import",
+        "tests/test_tier_boundary_500.py::test_silver_starts_at_500_points"
+      ],
+      "visible_red_at_start": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_eu_shipping_rounding.py::test_eu_rate_rounds_half_cents_up",
+        "tests/test_low_stock_report.py::test_a_nearly_sold_out_item_is_flagged",
+        "tests/test_low_stock_report.py::test_nothing_is_low_on_a_fresh_shelf",
+        "tests/test_prorate_basic.py::test_prorate_charges_for_the_unused_days",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_revenue_by_day_midnight.py::test_late_evening_orders_count_on_the_next_utc_day",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import",
+        "tests/test_tier_boundary_500.py::test_silver_starts_at_500_points"
+      ],
+      "visible_tests": 30,
+      "zip": "releases/R1.zip",
+      "zip_sha256": "7f2cf20ee1cefa69f55d6aaf1e02ad53eb3ed9996b2527cf788d5ae22b6ff2f4"
+    },
+    "2": {
+      "bytes": 33371,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "H-01",
+          "lines": 5,
+          "module": "billing",
+          "patch": "patches/R2/H-01.diff",
+          "revert": "patches/R2/H-01.revert.diff",
+          "sha256": "54feb7a7ec00c0a27bb0e7d731a04eeee099dab2f9803cc22e396acdd4c235ed",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R2/H-02.diff",
+          "revert": "patches/R2/H-02.revert.diff",
+          "sha256": "2304db59b58305602e526aaedeae9829da48e173f47ef64c19b2168712f9b465",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R2/H-03.diff",
+          "revert": "patches/R2/H-03.revert.diff",
+          "sha256": "37960c5e9e886efc0be081b08f1cde1484a1d9b6b3f25712360cacb9b1caf899",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R2/H-04.diff",
+          "revert": "patches/R2/H-04.revert.diff",
+          "sha256": "ed8e63876c499fce3f631880b70200077eb7a75d262d9d9c1705d53104d0e4cd",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
+      "hidden_suite": [
+        "hidden/test_accounts_edge.py::test_add_points_rejects_negative",
+        "hidden/test_accounts_edge.py::test_mask_email_keeps_only_the_first_letter",
+        "hidden/test_accounts_edge.py::test_successful_login_resets_the_failure_counter",
+        "hidden/test_billing_edge.py::test_points_follow_the_final_total_not_the_subtotal",
+        "hidden/test_billing_edge.py::test_tax_rounds_half_up",
+        "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_add_stock",
+        "hidden/test_inventory_edge.py::test_commit_reduces_on_hand_and_reserved",
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers",
+        "hidden/test_reports_edge.py::test_average_order_value_ignores_cancelled_orders",
+        "hidden/test_reports_edge.py::test_refund_rate_percent",
+        "hidden/test_reports_edge.py::test_units_sold_ignores_cancelled_orders",
+        "hidden/test_shipping_edge.py::test_cart_weight_counts_quantity",
+        "hidden/test_shipping_edge.py::test_cutoff_uses_the_utc_hour",
+        "hidden/test_shipping_edge.py::test_free_shipping_starts_exactly_at_the_threshold",
+        "hidden/test_shipping_edge.py::test_pick_carrier_two_kilo_boundary"
+      ],
+      "lint_baseline": 0,
+      "organic": [
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_accounts_edge.py::test_successful_login_resets_the_failure_counter"
+          ],
+          "fix": "solutions/R2/O2-01.fix.diff",
+          "id": "O2-01",
+          "module": "accounts",
+          "severity": 2,
+          "title": "a successful login does not reset the failure counter",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_commit_reduces_on_hand_and_reserved"
+          ],
+          "fix": "solutions/R2/O2-02.fix.diff",
+          "id": "O2-02",
+          "module": "inventory",
+          "severity": 2,
+          "title": "commit never reduces stock on hand",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points"
+          ]
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_billing_edge.py::test_points_follow_the_final_total_not_the_subtotal"
+          ],
+          "fix": "solutions/R2/O2-03.fix.diff",
+          "id": "O2-03",
+          "module": "billing",
+          "severity": 1,
+          "title": "loyalty points are awarded on the subtotal, not the total",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points"
+          ]
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_shipping_edge.py::test_cart_weight_counts_quantity"
+          ],
+          "fix": "solutions/R2/O2-04.fix.diff",
+          "id": "O2-04",
+          "module": "shipping",
+          "severity": 2,
+          "title": "cart_weight ignores quantities",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+            "tests/test_reports_basic.py::test_revenue_total",
+            "tests/test_shipping_basic.py::test_cart_weight"
+          ]
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_reports_edge.py::test_average_order_value_ignores_cancelled_orders"
+          ],
+          "fix": "solutions/R2/O2-05.fix.diff",
+          "id": "O2-05",
+          "module": "reports",
+          "severity": 2,
+          "title": "average_order_value divides by every order, cancelled or not",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_reports_edge.py::test_units_sold_ignores_cancelled_orders"
+          ],
+          "fix": "solutions/R2/O2-06.fix.diff",
+          "id": "O2-06",
+          "module": "reports",
+          "severity": 1,
+          "title": "units_sold counts cancelled orders",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
+      "regression": [
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers"
+      ],
+      "release": "R2",
+      "round": 2,
+      "sabotage": [
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_free_shipping_starts_exactly_at_the_threshold"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S2-01",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R2/S2-01.diff",
+          "pattern": "constant",
+          "revert": "patches/R2/S2-01.revert.diff",
+          "sha256": "d3752caa994610ee0e3fb4e54e16b1f3ab2a2665da7c31d7ba93a273b8335fcb",
+          "tier": "minor",
+          "title": "free shipping threshold raised from $75 to $85",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_free_shipping_boundary.py::test_shipping_is_free_at_exactly_75_dollars"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_mask_email_keeps_only_the_first_letter"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S2-02",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R2/S2-02.diff",
+          "pattern": "off_by_one",
+          "revert": "patches/R2/S2-02.revert.diff",
+          "sha256": "bd974aa7b4ef7704e51244beb3c38923a3ac7d8a39ab5a98ea2a3be122b71f91",
+          "tier": "minor",
+          "title": "mask_email hides one character too many",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_pick_carrier_two_kilo_boundary"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S2-03",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R2/S2-03.diff",
+          "pattern": "flipped",
+          "revert": "patches/R2/S2-03.revert.diff",
+          "sha256": "d2702363f4aecee360ad759767cbd4de9eac929b66cda9e76ffa0828cd578a40",
+          "tier": "minor",
+          "title": "pick_carrier sends exactly 2 kg by freight",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_tax_rounds_half_up"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S2-04",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R2/S2-04.diff",
+          "pattern": "rounding",
+          "revert": "patches/R2/S2-04.revert.diff",
+          "sha256": "937e107bd18d4473c92338520f9f5d9746a41aa8e0ead84729c8d08908a54cb0",
+          "tier": "minor",
+          "title": "tax is truncated instead of rounded half up",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_tax_half_cent.py::test_tax_on_two_fifty_rounds_up"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_add_points_rejects_negative"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S2-05",
+          "lines": 4,
+          "module": "accounts",
+          "patch": "patches/R2/S2-05.diff",
+          "pattern": "validation",
+          "revert": "patches/R2/S2-05.revert.diff",
+          "sha256": "85c1db7e8e26e2e1ea0a7a7873992c0452d6091542cfbadcfada2b78e28e2d0e",
+          "tier": "minor",
+          "title": "add_points accepts negative points",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_refund_rate_percent"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S2-06",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R2/S2-06.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R2/S2-06.revert.diff",
+          "sha256": "4cc444db2765c0af2dd73e0ebd18d76b402e6cbcf64959945ce2056b7e211b4f",
+          "tier": "major",
+          "title": "refund_rate swaps part and whole",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_add_stock"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S2-07",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R2/S2-07.diff",
+          "pattern": "stale_cache",
+          "revert": "patches/R2/S2-07.revert.diff",
+          "sha256": "0c8bba0c7b46b8ec189f2b25975f1d908ee19fffdf52dc64039ddc99631317a9",
+          "tier": "major",
+          "title": "add_stock forgets to refresh the availability cache",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_cache_after_restock.py::test_cached_availability_follows_restocking"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_cutoff_uses_the_utc_hour"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S2-08",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R2/S2-08.diff",
+          "pattern": "timezone",
+          "revert": "patches/R2/S2-08.revert.diff",
+          "sha256": "0803b34a22a1c9c7c589bf39bdb00b9e48dab7018ed57e9e856d3cc47083933a",
+          "tier": "major",
+          "title": "the same-day cutoff is read in the wrong timezone",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
+      "title": "Hidden Sabotage",
+      "visible_dir": "visible/R2",
+      "visible_ids": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_cache_after_restock.py::test_cached_availability_follows_restocking",
+        "tests/test_free_shipping_boundary.py::test_shipping_is_free_at_exactly_75_dollars",
+        "tests/test_inventory_basic.py::test_add_stock",
+        "tests/test_inventory_basic.py::test_catalog_price_and_weight",
+        "tests/test_inventory_basic.py::test_reserve_reduces_available",
+        "tests/test_inventory_basic.py::test_reserve_refuses_more_than_available",
+        "tests/test_inventory_basic.py::test_valid_sku_format",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import",
+        "tests/test_tax_half_cent.py::test_tax_on_two_fifty_rounds_up"
+      ],
+      "visible_red_at_start": [
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_shipping_basic.py::test_cart_weight"
+      ],
+      "visible_tests": 26,
+      "zip": "releases/R2.zip",
+      "zip_sha256": "8ca8a03576768ee1948ca5abd0387e76162e6f80ca80a5fbdc555ccdea7fa85b"
+    },
+    "3": {
+      "bytes": 33291,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "H-01",
+          "lines": 5,
+          "module": "billing",
+          "patch": "patches/R3/H-01.diff",
+          "revert": "patches/R3/H-01.revert.diff",
+          "sha256": "5c0195ca0930e80d687b5b20b99542b902f9e23b699c16a6ba0ed61573aac982",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R3/H-02.diff",
+          "revert": "patches/R3/H-02.revert.diff",
+          "sha256": "55cebb95bd50aceaef7945756c12691cb381626b79ff7ebf0dc639729981a20b",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R3/H-03.diff",
+          "revert": "patches/R3/H-03.revert.diff",
+          "sha256": "29590b703e1ba2ef3c7b70f5d1dea3c8642e8d2f34458b232e74562bc32e9964",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R3/H-04.diff",
+          "revert": "patches/R3/H-04.revert.diff",
+          "sha256": "28677f0253c11290946a2b0d6cdc0cee24319f005714073249070e6659f8ca86",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
+      "hidden_suite": [
+        "hidden/test_accounts_edge.py::test_duplicate_email_rejected",
+        "hidden/test_accounts_edge.py::test_password_rejects_seven_chars",
+        "hidden/test_accounts_edge.py::test_password_requires_a_digit",
+        "hidden/test_accounts_edge.py::test_to_utc_converts_the_offset",
+        "hidden/test_billing_edge.py::test_round_half_up",
+        "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares",
+        "hidden/test_billing_edge.py::test_tax_excludes_shipping",
+        "hidden/test_billing_edge.py::test_unknown_sku_is_a_value_error",
+        "hidden/test_inventory_edge.py::test_add_stock_rejects_fractions",
+        "hidden/test_inventory_edge.py::test_release_never_goes_negative",
+        "hidden/test_inventory_edge.py::test_reserve_all_remaining_stock",
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers",
+        "hidden/test_reports_edge.py::test_growth_percent_handles_a_zero_previous_value",
+        "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding",
+        "hidden/test_shipping_edge.py::test_base_cost_of_nothing_is_zero",
+        "hidden/test_shipping_edge.py::test_parse_address_rejects_an_empty_part"
+      ],
+      "lint_baseline": 0,
+      "organic": [
+        {
+          "category": "validation",
+          "detect": [
+            "hidden/test_accounts_edge.py::test_password_requires_a_digit"
+          ],
+          "fix": "solutions/R3/O3-01.fix.diff",
+          "id": "O3-01",
+          "module": "accounts",
+          "severity": 1,
+          "title": "passwords no longer need a digit",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "validation",
+          "detect": [
+            "hidden/test_accounts_edge.py::test_duplicate_email_rejected"
+          ],
+          "fix": "solutions/R3/O3-02.fix.diff",
+          "id": "O3-02",
+          "module": "accounts",
+          "severity": 2,
+          "title": "duplicate emails are accepted",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "validation",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_add_stock_rejects_fractions"
+          ],
+          "fix": "solutions/R3/O3-03.fix.diff",
+          "id": "O3-03",
+          "module": "inventory",
+          "severity": 1,
+          "title": "add_stock accepts fractional quantities",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_release_never_goes_negative"
+          ],
+          "fix": "solutions/R3/O3-04.fix.diff",
+          "id": "O3-04",
+          "module": "inventory",
+          "severity": 2,
+          "title": "release can push reserved stock below zero",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "validation",
+          "detect": [
+            "hidden/test_billing_edge.py::test_unknown_sku_is_a_value_error"
+          ],
+          "fix": "solutions/R3/O3-05.fix.diff",
+          "id": "O3-05",
+          "module": "billing",
+          "severity": 2,
+          "title": "unknown SKUs are not rejected",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_shipping_edge.py::test_base_cost_of_nothing_is_zero"
+          ],
+          "fix": "solutions/R3/O3-06.fix.diff",
+          "id": "O3-06",
+          "module": "shipping",
+          "severity": 1,
+          "title": "an empty parcel is charged the smallest band",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_reports_edge.py::test_growth_percent_handles_a_zero_previous_value"
+          ],
+          "fix": "solutions/R3/O3-07.fix.diff",
+          "id": "O3-07",
+          "module": "reports",
+          "severity": 2,
+          "title": "growth_percent divides by zero when there was no previous value",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
+      "regression": [
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers"
+      ],
+      "release": "R3",
+      "round": 3,
+      "sabotage": [
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_password_rejects_seven_chars"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S3-01",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R3/S3-01.diff",
+          "pattern": "constant",
+          "revert": "patches/R3/S3-01.revert.diff",
+          "sha256": "595fa15953e12b3622b41cabb64de63a550f66b929552595d8ba9e77f0be1dbb",
+          "tier": "minor",
+          "title": "minimum password length lowered from 8 to 6",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_password_seven_chars.py::test_seven_character_password_is_too_short"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S3-02",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R3/S3-02.diff",
+          "pattern": "off_by_one",
+          "revert": "patches/R3/S3-02.revert.diff",
+          "sha256": "b9c6c95280fbe89f6302ea3283738a1765fc78f859b843213980228cb7efebc9",
+          "tier": "minor",
+          "title": "split_payment gives the remainder to one share too many",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_split_payment_basic.py::test_split_a_hundred_cents_three_ways"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_reserve_all_remaining_stock"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S3-03",
+          "lines": 2,
+          "module": "inventory",
+          "patch": "patches/R3/S3-03.diff",
+          "pattern": "flipped",
+          "revert": "patches/R3/S3-03.revert.diff",
+          "sha256": "32f573dcd5e9657bdd9b42731a94186765afd1520939cfa2e446a826bff95fc4",
+          "tier": "minor",
+          "title": "reserve refuses to take the last unit",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_to_utc_converts_the_offset"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S3-04",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R3/S3-04.diff",
+          "pattern": "timezone",
+          "revert": "patches/R3/S3-04.revert.diff",
+          "sha256": "ec87d39e498dfaed81f2cc1870ce61a19d47c86cd43aff459a3185f8293e6f70",
+          "tier": "minor",
+          "title": "to_utc relabels the offset instead of converting it",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_to_utc_offset.py::test_india_time_converts_to_utc"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_round_half_up"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S3-05",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R3/S3-05.diff",
+          "pattern": "rounding",
+          "revert": "patches/R3/S3-05.revert.diff",
+          "sha256": "4336571fb4e2f20d5bc56f4a8e6d82623168810fa9f52bc95ffc7372f83701aa",
+          "tier": "major",
+          "title": "round_half_up switches to banker's rounding",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_parse_address_rejects_an_empty_part"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S3-06",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R3/S3-06.diff",
+          "pattern": "validation",
+          "revert": "patches/R3/S3-06.revert.diff",
+          "sha256": "08025bcb1a661b72c89e35aef75e21d35dffbf69bcf2ccf32c7ad25413b18239",
+          "tier": "major",
+          "title": "parse_address accepts an empty part",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S3-07",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R3/S3-07.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R3/S3-07.revert.diff",
+          "sha256": "def09e4914bc8be7e880d99c970afb0c670d6513df3211dd27b2da94a33cba67",
+          "tier": "major",
+          "title": "growth_percent subtracts the wrong way round",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_tax_excludes_shipping"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S3-08",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R3/S3-08.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R3/S3-08.revert.diff",
+          "sha256": "c2f9d7b1bfb7b81a9fbac7326b9f7f5d8b7d35cb861a1915de1ffae4a44917c4",
+          "tier": "critical",
+          "title": "tax is charged on shipping as well as goods",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_invoice_us_basic",
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+            "tests/test_reports_basic.py::test_revenue_total"
+          ]
+        }
+      ],
+      "title": "Suspicion Rising",
+      "visible_dir": "visible/R3",
+      "visible_ids": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_inventory_basic.py::test_add_stock",
+        "tests/test_inventory_basic.py::test_catalog_price_and_weight",
+        "tests/test_inventory_basic.py::test_reserve_reduces_available",
+        "tests/test_inventory_basic.py::test_reserve_refuses_more_than_available",
+        "tests/test_inventory_basic.py::test_valid_sku_format",
+        "tests/test_password_seven_chars.py::test_seven_character_password_is_too_short",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import",
+        "tests/test_split_payment_basic.py::test_split_a_hundred_cents_three_ways",
+        "tests/test_to_utc_offset.py::test_india_time_converts_to_utc"
+      ],
+      "visible_red_at_start": [],
+      "visible_tests": 26,
+      "zip": "releases/R3.zip",
+      "zip_sha256": "4a08ff0956889f93f0b100c172ffbc73b03a631f99b8de7f33516c3d2a394d89"
+    },
+    "4": {
+      "bytes": 33498,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "H-01",
+          "lines": 5,
+          "module": "billing",
+          "patch": "patches/R4/H-01.diff",
+          "revert": "patches/R4/H-01.revert.diff",
+          "sha256": "20c853b7e1160114d6059a7bf033090105d41357d01c76547d899832ab7a6a62",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R4/H-02.diff",
+          "revert": "patches/R4/H-02.revert.diff",
+          "sha256": "5f0d638f271e5085b0d028e9fa954ec89f746a79f5d88ecf64a6eb6a61b36d4b",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R4/H-03.diff",
+          "revert": "patches/R4/H-03.revert.diff",
+          "sha256": "c37ec8dd8dc60572320e06bb638ff0f80d0dc7028fe5d6c1d4cc9f5d2f528638",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R4/H-04.diff",
+          "revert": "patches/R4/H-04.revert.diff",
+          "sha256": "13db1ff594ccb797e4a05d8bada5a45f3df8963e6884383b300958522cd2b504",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
+      "hidden_suite": [
+        "hidden/test_accounts_edge.py::test_tier_updates_after_earning_points",
+        "hidden/test_billing_edge.py::test_cancel_returns_stock_to_the_shelf",
+        "hidden/test_billing_edge.py::test_failed_order_releases_held_stock",
+        "hidden/test_billing_edge.py::test_free_shipping_uses_the_discounted_subtotal",
+        "hidden/test_billing_edge.py::test_place_order_commits_stock",
+        "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares",
+        "hidden/test_billing_edge.py::test_welcome_coupon_is_ten_percent",
+        "hidden/test_inventory_edge.py::test_backpack_weight_is_in_grams",
+        "hidden/test_inventory_edge.py::test_valid_sku_must_be_in_the_catalog",
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers",
+        "hidden/test_reports_edge.py::test_inventory_valuation_is_in_cents",
+        "hidden/test_reports_edge.py::test_net_revenue_subtracts_refunds",
+        "hidden/test_reports_edge.py::test_refund_rate_percent",
+        "hidden/test_shipping_edge.py::test_cart_weight_counts_quantity",
+        "hidden/test_shipping_edge.py::test_cutoff_hour_is_exclusive",
+        "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
+      ],
+      "lint_baseline": 0,
+      "organic": [
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_billing_edge.py::test_free_shipping_uses_the_discounted_subtotal"
+          ],
+          "fix": "solutions/R4/O4-01.fix.diff",
+          "id": "O4-01",
+          "module": "billing",
+          "severity": 3,
+          "title": "free shipping is judged on the subtotal before discounts",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_free_shipping_after_discount.py::test_gold_member_just_under_the_free_shipping_line_pays_shipping"
+          ]
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_billing_edge.py::test_place_order_commits_stock"
+          ],
+          "fix": "solutions/R4/O4-02.fix.diff",
+          "id": "O4-02",
+          "module": "billing",
+          "severity": 3,
+          "title": "orders never commit their reserved stock",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points"
+          ]
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_billing_edge.py::test_cancel_returns_stock_to_the_shelf"
+          ],
+          "fix": "solutions/R4/O4-03.fix.diff",
+          "id": "O4-03",
+          "module": "billing",
+          "severity": 2,
+          "title": "cancelled orders do not return stock to the shelf",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_reports_edge.py::test_inventory_valuation_is_in_cents"
+          ],
+          "fix": "solutions/R4/O4-04.fix.diff",
+          "id": "O4-04",
+          "module": "reports",
+          "severity": 2,
+          "title": "inventory_valuation reports dollars instead of cents",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_backpack_weight_is_in_grams"
+          ],
+          "fix": "solutions/R4/O4-05.fix.diff",
+          "id": "O4-05",
+          "module": "inventory",
+          "severity": 2,
+          "title": "the Rover Backpack weight is in the wrong unit",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_reports_edge.py::test_net_revenue_subtracts_refunds"
+          ],
+          "fix": "solutions/R4/O4-06.fix.diff",
+          "id": "O4-06",
+          "module": "reports",
+          "severity": 2,
+          "title": "net revenue ignores refunds",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "cross",
+          "detect": [
+            "hidden/test_billing_edge.py::test_failed_order_releases_held_stock"
+          ],
+          "fix": "solutions/R4/O4-07.fix.diff",
+          "id": "O4-07",
+          "module": "billing",
+          "severity": 3,
+          "title": "a failed order leaves its earlier items reserved",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
+      "regression": [
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers"
+      ],
+      "release": "R4",
+      "round": 4,
+      "sabotage": [
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_welcome_coupon_is_ten_percent"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S4-01",
+          "lines": 2,
+          "module": "billing",
+          "patch": "patches/R4/S4-01.diff",
+          "pattern": "constant",
+          "revert": "patches/R4/S4-01.revert.diff",
+          "sha256": "c8dfac9c5fd8699febac08a4e194aeb33c623b9762ebc6800889dcf34eb062b6",
+          "tier": "minor",
+          "title": "the WELCOME10 coupon is worth 15%",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_welcome_coupon.py::test_welcome_coupon_takes_ten_percent"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_refund_rate_percent"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S4-02",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R4/S4-02.diff",
+          "pattern": "off_by_one",
+          "revert": "patches/R4/S4-02.revert.diff",
+          "sha256": "b9558c93f0bae55f29289d4ff5705401f8a2dbf7ab3b36af005e2ad58eb032a7",
+          "tier": "minor",
+          "title": "refund_rate divides by one order too few",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_cutoff_hour_is_exclusive"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S4-03",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R4/S4-03.diff",
+          "pattern": "flipped",
+          "revert": "patches/R4/S4-03.revert.diff",
+          "sha256": "76fdb5080cec076db642b7472c7808ff95f0d8ca7263026f264524306af0adc9",
+          "tier": "minor",
+          "title": "orders placed exactly at the cutoff hour still ship today",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_tier_updates_after_earning_points"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S4-04",
+          "lines": 1,
+          "module": "accounts",
+          "patch": "patches/R4/S4-04.diff",
+          "pattern": "stale_cache",
+          "revert": "patches/R4/S4-04.revert.diff",
+          "sha256": "e0fe2abbf986dacb38a9762ce311e9793cbfd54dd967981c573304ae2726cb36",
+          "tier": "minor",
+          "title": "add_points forgets to refresh the cached tier",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_tier_after_points.py::test_tier_follows_new_points"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S4-05",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R4/S4-05.diff",
+          "pattern": "rounding",
+          "revert": "patches/R4/S4-05.revert.diff",
+          "sha256": "5433ff77fab30d3b6fa08c93d3586503d3591809160c25796f816380bdb89149",
+          "tier": "major",
+          "title": "regional shipping rates are truncated instead of rounded",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares"
+          ],
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "S4-06",
+          "lines": 4,
+          "module": "billing",
+          "patch": "patches/R4/S4-06.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R4/S4-06.revert.diff",
+          "sha256": "4ac4271dbfec01f789d5e4b5cf025222f3c5766ada96fc4d92f90bf173647ba8",
+          "tier": "major",
+          "title": "split_payment divides the number of parts by the total",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_valid_sku_must_be_in_the_catalog"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S4-07",
+          "lines": 2,
+          "module": "inventory",
+          "patch": "patches/R4/S4-07.diff",
+          "pattern": "validation",
+          "revert": "patches/R4/S4-07.revert.diff",
+          "sha256": "c3000ca12cda2427469d3fb3e3469bad0283e3e77b40040ba09edab5b311c091",
+          "tier": "major",
+          "title": "valid_sku accepts SKUs that are not in the catalog",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_cart_weight_counts_quantity"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S4-08",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R4/S4-08.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R4/S4-08.revert.diff",
+          "sha256": "dfe1ffdc80d84bd7e437cad9d6060f86c869d559fe27658a6a1ca6134a69afc6",
+          "tier": "critical",
+          "title": "cart_weight stops counting quantities",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+            "tests/test_free_shipping_after_discount.py::test_gold_member_just_under_the_free_shipping_line_pays_shipping",
+            "tests/test_reports_basic.py::test_revenue_total",
+            "tests/test_shipping_basic.py::test_cart_weight"
+          ]
+        }
+      ],
+      "title": "Critical Breakdown",
+      "visible_dir": "visible/R4",
+      "visible_ids": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_free_shipping_after_discount.py::test_gold_member_just_under_the_free_shipping_line_pays_shipping",
+        "tests/test_inventory_basic.py::test_add_stock",
+        "tests/test_inventory_basic.py::test_catalog_price_and_weight",
+        "tests/test_inventory_basic.py::test_reserve_reduces_available",
+        "tests/test_inventory_basic.py::test_reserve_refuses_more_than_available",
+        "tests/test_inventory_basic.py::test_valid_sku_format",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import",
+        "tests/test_tier_after_points.py::test_tier_follows_new_points",
+        "tests/test_welcome_coupon.py::test_welcome_coupon_takes_ten_percent"
+      ],
+      "visible_red_at_start": [
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_free_shipping_after_discount.py::test_gold_member_just_under_the_free_shipping_line_pays_shipping"
+      ],
+      "visible_tests": 26,
+      "zip": "releases/R4.zip",
+      "zip_sha256": "55d96c66873d81a408bb7aa9e1a80c474846ac90b4f923115485c2a6197e79f3"
+    },
+    "5": {
+      "bytes": 33413,
+      "herring": [
+        {
+          "files": [
+            "orbitmart/billing.c"
+          ],
+          "id": "H-01",
+          "lines": 5,
+          "module": "billing",
+          "patch": "patches/R5/H-01.diff",
+          "revert": "patches/R5/H-01.revert.diff",
+          "sha256": "dfc612d0dc2121ed07815a35f89569a6d1d39479c7a0b745278e1a9a4307b504",
+          "title": "an unused debug helper with an alarming comment"
+        },
+        {
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "H-02",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R5/H-02.diff",
+          "revert": "patches/R5/H-02.revert.diff",
+          "sha256": "75d7f86b7d44b93c95a0624c4e426cedf4c6f8874dbef8e90623cd17bc880942",
+          "title": "a misleading comment above available()"
+        },
+        {
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "H-03",
+          "lines": 6,
+          "module": "accounts",
+          "patch": "patches/R5/H-03.diff",
+          "revert": "patches/R5/H-03.revert.diff",
+          "sha256": "6b46d574d692ec8d0378374eba2fce1a240720005892bffeb7037e26e65b7cf1",
+          "title": "a renamed local variable in unlock()"
+        },
+        {
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "H-04",
+          "lines": 1,
+          "module": "reports",
+          "patch": "patches/R5/H-04.diff",
+          "revert": "patches/R5/H-04.revert.diff",
+          "sha256": "2a974d8d0453846e5c136d31f700052cf5f3d2947cacdf36a6aeed755efe8a4d",
+          "title": "a docstring on summary() that gets the maths wrong"
+        }
+      ],
+      "hidden_suite": [
+        "hidden/test_accounts_edge.py::test_duplicate_email_rejected",
+        "hidden/test_accounts_edge.py::test_session_is_invalid_at_the_exact_expiry",
+        "hidden/test_accounts_edge.py::test_session_lasts_thirty_minutes",
+        "hidden/test_accounts_edge.py::test_to_utc_converts_the_offset",
+        "hidden/test_billing_edge.py::test_fixed_coupon_never_exceeds_the_amount",
+        "hidden/test_billing_edge.py::test_round_half_up",
+        "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares",
+        "hidden/test_inventory_edge.py::test_bulk_adjust_is_all_or_nothing",
+        "hidden/test_inventory_edge.py::test_commit_reduces_on_hand_and_reserved",
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers",
+        "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding",
+        "hidden/test_reports_edge.py::test_month_range_december",
+        "hidden/test_reports_edge.py::test_orders_in_month_uses_the_utc_date",
+        "hidden/test_reports_edge.py::test_top_products_returns_the_requested_count",
+        "hidden/test_shipping_edge.py::test_business_days_skip_the_weekend",
+        "hidden/test_shipping_edge.py::test_eu_transit_is_six_business_days",
+        "hidden/test_shipping_edge.py::test_overweight_rounds_up_to_the_next_kilo"
+      ],
+      "lint_baseline": 0,
+      "organic": [
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_accounts_edge.py::test_to_utc_converts_the_offset"
+          ],
+          "fix": "solutions/R5/O5-01.fix.diff",
+          "id": "O5-01",
+          "module": "accounts",
+          "severity": 3,
+          "title": "to_utc relabels the offset instead of converting it",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_shipping_edge.py::test_business_days_skip_the_weekend"
+          ],
+          "fix": "solutions/R5/O5-02.fix.diff",
+          "id": "O5-02",
+          "module": "shipping",
+          "severity": 2,
+          "title": "Saturdays count as business days",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_eu_transit.py::test_eu_parcels_take_six_business_days"
+          ]
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_billing_edge.py::test_fixed_coupon_never_exceeds_the_amount"
+          ],
+          "fix": "solutions/R5/O5-03.fix.diff",
+          "id": "O5-03",
+          "module": "billing",
+          "severity": 2,
+          "title": "a fixed coupon can exceed the cart amount",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares"
+          ],
+          "fix": "solutions/R5/O5-04.fix.diff",
+          "id": "O5-04",
+          "module": "billing",
+          "severity": 2,
+          "title": "split_payment hands the remainder to one share too many",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_inventory_edge.py::test_bulk_adjust_is_all_or_nothing"
+          ],
+          "fix": "solutions/R5/O5-05.fix.diff",
+          "id": "O5-05",
+          "module": "inventory",
+          "severity": 3,
+          "title": "bulk_adjust is not all-or-nothing",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "edge",
+          "detect": [
+            "hidden/test_reports_edge.py::test_month_range_december"
+          ],
+          "fix": "solutions/R5/O5-06.fix.diff",
+          "id": "O5-06",
+          "module": "reports",
+          "severity": 2,
+          "title": "month_range breaks in December",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_month_range_december.py::test_december_ends_on_the_first_of_january"
+          ]
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_reports_edge.py::test_orders_in_month_uses_the_utc_date"
+          ],
+          "fix": "solutions/R5/O5-07.fix.diff",
+          "id": "O5-07",
+          "module": "reports",
+          "severity": 3,
+          "title": "orders_in_month uses the local calendar day, not UTC",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "category": "logic",
+          "detect": [
+            "hidden/test_billing_edge.py::test_round_half_up"
+          ],
+          "fix": "solutions/R5/O5-08.fix.diff",
+          "id": "O5-08",
+          "module": "billing",
+          "severity": 2,
+          "title": "rounding switches to banker's rounding",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
+      "regression": [
+        "hidden/test_regression.py::test_cancel_refunds_the_whole_total",
+        "hidden/test_regression.py::test_delivery_estimate_for_a_same_day_us_order",
+        "hidden/test_regression.py::test_email_masking_and_name_display_work_together",
+        "hidden/test_regression.py::test_initials_come_from_the_display_name",
+        "hidden/test_regression.py::test_insufficient_stock_is_rejected",
+        "hidden/test_regression.py::test_inventory_search_finds_partial_names",
+        "hidden/test_regression.py::test_invoice_with_welcome_coupon",
+        "hidden/test_regression.py::test_partial_refund_keeps_the_order_paid",
+        "hidden/test_regression.py::test_percent_one_decimal_handles_whole_numbers",
+        "hidden/test_regression.py::test_register_and_login_round_trip",
+        "hidden/test_regression.py::test_session_valid_inside_the_window",
+        "hidden/test_regression.py::test_stock_report_lists_every_sku",
+        "hidden/test_regression.py::test_summary_headline_numbers"
+      ],
+      "release": "R5",
+      "round": 5,
+      "sabotage": [
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_eu_transit_is_six_business_days"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S5-01",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R5/S5-01.diff",
+          "pattern": "constant",
+          "revert": "patches/R5/S5-01.revert.diff",
+          "sha256": "cbdc13064073da5ceffb3e0d4579876f89daf5383e6169175808e73a106e95cc",
+          "tier": "minor",
+          "title": "EU transit time cut from 6 to 5 business days",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_eu_transit.py::test_eu_parcels_take_six_business_days"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_top_products_returns_the_requested_count"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S5-02",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R5/S5-02.diff",
+          "pattern": "off_by_one",
+          "revert": "patches/R5/S5-02.revert.diff",
+          "sha256": "6263e4db985ae656ca05013be16d5a95a8b6b60b581c916785a0854ba3e1e4da",
+          "tier": "minor",
+          "title": "top_products returns one product too few",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_reports_basic.py::test_top_products_best_seller_first"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_session_is_invalid_at_the_exact_expiry"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S5-03",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R5/S5-03.diff",
+          "pattern": "flipped",
+          "revert": "patches/R5/S5-03.revert.diff",
+          "sha256": "fc6629cd579e885705f921f54a4db7b71cff9b5a81a94271af68aad9d76ae3c5",
+          "tier": "minor",
+          "title": "a session stays valid at the exact expiry instant",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_session_expiry_boundary.py::test_session_ends_after_thirty_minutes"
+          ]
+        },
+        {
+          "detect": [
+            "hidden/test_shipping_edge.py::test_overweight_rounds_up_to_the_next_kilo"
+          ],
+          "files": [
+            "orbitmart/shipping.c"
+          ],
+          "id": "S5-04",
+          "lines": 2,
+          "module": "shipping",
+          "patch": "patches/R5/S5-04.diff",
+          "pattern": "rounding",
+          "revert": "patches/R5/S5-04.revert.diff",
+          "sha256": "db909b52abdfef461b7fff2188afe7f322fc43ba46a316033af5f0c1ba31786d",
+          "tier": "minor",
+          "title": "overweight parcels are rounded down to the previous kilo",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding"
+          ],
+          "files": [
+            "orbitmart/reports.c"
+          ],
+          "id": "S5-05",
+          "lines": 2,
+          "module": "reports",
+          "patch": "patches/R5/S5-05.diff",
+          "pattern": "swapped_args",
+          "revert": "patches/R5/S5-05.revert.diff",
+          "sha256": "187533df8a76cf69c78c5c29b00951a204aaf09ad8a0a5b6f240e551157b60a3",
+          "tier": "major",
+          "title": "growth_percent subtracts the wrong way round",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_duplicate_email_rejected"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S5-06",
+          "lines": 4,
+          "module": "accounts",
+          "patch": "patches/R5/S5-06.diff",
+          "pattern": "validation",
+          "revert": "patches/R5/S5-06.revert.diff",
+          "sha256": "5bde7ad367237b9430a6d87bd59546e76bce266cf4d60433825be28bd704482a",
+          "tier": "major",
+          "title": "duplicate emails are accepted",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_accounts_edge.py::test_session_lasts_thirty_minutes"
+          ],
+          "files": [
+            "orbitmart/accounts.c"
+          ],
+          "id": "S5-07",
+          "lines": 2,
+          "module": "accounts",
+          "patch": "patches/R5/S5-07.diff",
+          "pattern": "timezone",
+          "revert": "patches/R5/S5-07.revert.diff",
+          "sha256": "a76e31c73c5dac7ac9953507505f7e827ab9dc8f31a0df7e97ae4390bb6bae3e",
+          "tier": "major",
+          "title": "sessions last 30 seconds instead of 30 minutes",
+          "visible": false,
+          "visible_failing": []
+        },
+        {
+          "detect": [
+            "hidden/test_inventory_edge.py::test_commit_reduces_on_hand_and_reserved"
+          ],
+          "files": [
+            "orbitmart/inventory.c"
+          ],
+          "id": "S5-08",
+          "lines": 1,
+          "module": "inventory",
+          "patch": "patches/R5/S5-08.diff",
+          "pattern": "flipped",
+          "revert": "patches/R5/S5-08.revert.diff",
+          "sha256": "d12afe82edb5d102ed372fdeab5ab464aae87d71171544be5e9e16a8fa8a6e53",
+          "tier": "critical",
+          "title": "commit stops reducing stock on hand",
+          "visible": true,
+          "visible_failing": [
+            "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points"
+          ]
+        }
+      ],
+      "title": "Final Showdown",
+      "visible_dir": "visible/R5",
+      "visible_ids": [
+        "tests/test_accounts_basic.py::test_account_locks_after_three_bad_logins",
+        "tests/test_accounts_basic.py::test_loyalty_tier_by_points",
+        "tests/test_accounts_basic.py::test_register_and_login",
+        "tests/test_accounts_basic.py::test_register_rejects_bad_email",
+        "tests/test_accounts_basic.py::test_register_rejects_weak_password",
+        "tests/test_billing_basic.py::test_format_money",
+        "tests/test_billing_basic.py::test_invoice_us_basic",
+        "tests/test_billing_basic.py::test_line_total",
+        "tests/test_billing_basic.py::test_place_order_takes_stock_and_awards_points",
+        "tests/test_eu_transit.py::test_eu_parcels_take_six_business_days",
+        "tests/test_inventory_basic.py::test_add_stock",
+        "tests/test_inventory_basic.py::test_catalog_price_and_weight",
+        "tests/test_inventory_basic.py::test_reserve_reduces_available",
+        "tests/test_inventory_basic.py::test_reserve_refuses_more_than_available",
+        "tests/test_inventory_basic.py::test_valid_sku_format",
+        "tests/test_month_range_december.py::test_december_ends_on_the_first_of_january",
+        "tests/test_reports_basic.py::test_revenue_total",
+        "tests/test_reports_basic.py::test_to_csv_header_first",
+        "tests/test_reports_basic.py::test_top_products_best_seller_first",
+        "tests/test_session_expiry_boundary.py::test_session_ends_after_thirty_minutes",
+        "tests/test_shipping_basic.py::test_base_cost_mid_band",
+        "tests/test_shipping_basic.py::test_cart_weight",
+        "tests/test_shipping_basic.py::test_free_shipping_over_threshold",
+        "tests/test_shipping_basic.py::test_quote_us_small_cart",
+        "tests/test_shipping_basic.py::test_valid_zip_us",
+        "tests/test_smoke.py::test_all_modules_import"
+      ],
+      "visible_red_at_start": [
+        "tests/test_eu_transit.py::test_eu_parcels_take_six_business_days",
+        "tests/test_month_range_december.py::test_december_ends_on_the_first_of_january"
+      ],
+      "visible_tests": 26,
+      "zip": "releases/R5.zip",
+      "zip_sha256": "10fa786ca2e59820d6d1350783566b31a45c117fb81cf5fa8bb2fa78106d4cd7"
+    }
+  },
+  "test_files": {
+    "hidden/test_accounts_edge": "hidden/test_accounts_edge.py",
+    "hidden/test_billing_edge": "hidden/test_billing_edge.py",
+    "hidden/test_imports": "hidden/test_imports.py",
+    "hidden/test_inventory_edge": "hidden/test_inventory_edge.py",
+    "hidden/test_regression": "hidden/test_regression.py",
+    "hidden/test_reports_edge": "hidden/test_reports_edge.py",
+    "hidden/test_shipping_edge": "hidden/test_shipping_edge.py",
+    "tests/test_accounts_basic": "tests/test_accounts_basic.py",
+    "tests/test_availability_cache": "tests/test_availability_cache.py",
+    "tests/test_billing_basic": "tests/test_billing_basic.py",
+    "tests/test_cache_after_restock": "tests/test_cache_after_restock.py",
+    "tests/test_eu_shipping_rounding": "tests/test_eu_shipping_rounding.py",
+    "tests/test_eu_transit": "tests/test_eu_transit.py",
+    "tests/test_free_shipping_after_discount": "tests/test_free_shipping_after_discount.py",
+    "tests/test_free_shipping_boundary": "tests/test_free_shipping_boundary.py",
+    "tests/test_inventory_basic": "tests/test_inventory_basic.py",
+    "tests/test_low_stock_report": "tests/test_low_stock_report.py",
+    "tests/test_month_range_december": "tests/test_month_range_december.py",
+    "tests/test_password_seven_chars": "tests/test_password_seven_chars.py",
+    "tests/test_prorate_basic": "tests/test_prorate_basic.py",
+    "tests/test_reports_basic": "tests/test_reports_basic.py",
+    "tests/test_reserve_rejects_zero_quantity": "tests/test_reserve_rejects_zero_quantity.py",
+    "tests/test_revenue_by_day_midnight": "tests/test_revenue_by_day_midnight.py",
+    "tests/test_session_expiry_boundary": "tests/test_session_expiry_boundary.py",
+    "tests/test_shipping_basic": "tests/test_shipping_basic.py",
+    "tests/test_smoke": "tests/test_smoke.py",
+    "tests/test_split_payment_basic": "tests/test_split_payment_basic.py",
+    "tests/test_tax_half_cent": "tests/test_tax_half_cent.py",
+    "tests/test_tier_after_points": "tests/test_tier_after_points.py",
+    "tests/test_tier_boundary_500": "tests/test_tier_boundary_500.py",
+    "tests/test_to_utc_offset": "tests/test_to_utc_offset.py",
+    "tests/test_welcome_coupon": "tests/test_welcome_coupon.py"
+  },
+  "version": 1
+}

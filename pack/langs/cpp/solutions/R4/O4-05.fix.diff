@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.cpp b/orbitmart/inventory.cpp
+index c74bb976bc0ca9db95aadd08ae95d2c77354af30..1ba0b70a86b0495521bfeedf67efdc2865951887 100644
+--- a/orbitmart/inventory.cpp
++++ b/orbitmart/inventory.cpp
+@@ -14,7 +14,7 @@ const std::map<std::string, Item> CATALOG = {
+     {"ORB-001", {"Orbit Mug", 1200, 350}},
+     {"ORB-002", {"Comet T-Shirt", 2500, 220}},
+     {"ORB-003", {"Nebula Notebook", 800, 300}},
+-    {"ORB-004", {"Rover Backpack", 6400, 110}},
++    {"ORB-004", {"Rover Backpack", 6400, 1100}},
+     {"ORB-005", {"Lunar Lamp", 3900, 900}},
+     {"ORB-006", {"Satellite Socks", 900, 100}},
+ };

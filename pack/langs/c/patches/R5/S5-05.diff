@@ -1,0 +1,13 @@
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 9ce61e80654077ba93b3b8ccc0216aee5a15b508..1db0613ac7489ca5525e233f5b3253aef10f2d33 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -206,7 +206,7 @@ bool growth_percent(int previous, int current, double* percent) {
+     if (previous == 0) {
+         return false;
+     }
+-    *percent = half_up(((long long)current - previous) * 1000, previous) / 10.0;
++    *percent = half_up(((long long)previous - current) * 1000, previous) / 10.0;
+     return true;
+ }
+ 

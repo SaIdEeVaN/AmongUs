@@ -1,0 +1,15 @@
+diff --git a/orbitmart/inventory.c b/orbitmart/inventory.c
+index d19175943a0417731549a2299483f1066b575994..88847eab4fa3448a1a71bcb57a6cc7cbe08083a1 100644
+--- a/orbitmart/inventory.c
++++ b/orbitmart/inventory.c
+@@ -99,6 +99,10 @@ bool reserve(const char* sku, int quantity) {
+         orbit_fail("unknown sku");
+         return false;
+     }
++    if (quantity <= 0) {
++        orbit_fail("quantity must be positive");
++        return false;
++    }
+     if (available(sku) < quantity) {
+         return false;
+     }

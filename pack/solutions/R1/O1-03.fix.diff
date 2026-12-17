@@ -1,0 +1,13 @@
+diff --git a/orbitmart/inventory.py b/orbitmart/inventory.py
+index 8182fa2ccee377340da922826385ca46861ec147..06a6e11ef0ee314e338101581204f71e80372dfa 100644
+--- a/orbitmart/inventory.py
++++ b/orbitmart/inventory.py
+@@ -116,7 +116,7 @@ def commit(sku, quantity):
+ 
+ 
+ def low_stock():
+-    return sorted(sku for sku in CATALOG if available(sku) <= LOW_STOCK_TRESHOLD)
++    return sorted(sku for sku in CATALOG if available(sku) <= LOW_STOCK_THRESHOLD)
+ 
+ 
+ def restock_suggestion(sku):

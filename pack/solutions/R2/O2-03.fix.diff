@@ -1,0 +1,13 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index d3ae90d66ad5322dcf14ecd0e558550de8717025..f65b60ad2b1b2ec80407b71965eab5f7cf2e4358 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -122,7 +122,7 @@ def place_order(email, cart, region, code=None, placed_at=None):
+     }
+     for sku, quantity in held:
+         inventory.commit(sku, quantity)
+-    accounts.add_points(email, points_for_total(bill["subtotal"]))
++    accounts.add_points(email, points_for_total(bill["total"]))
+     return order_id
+ 
+ 
