@@ -177,6 +177,9 @@ python ship.py test       # the visible tests: a hint, not the score
 | `sim/` | `bots.py` (real HTTP, real git, real sandbox) and `lite.py` (in-process, no code runs) |
 | `deploy/` | `Dockerfile` (hosted demo), `sandbox.Dockerfile` (scoring sandbox image) |
 | `docs/` | `RUNBOOK.md` (event day), `DECISIONS.md` (how the playbook gaps were closed, what is assumed) |
+| `src/`, `public/`, `index.html`, `package.json`, `vite.config.ts` | **Prototype, not the product.** A teammate's React + Vite frontend on mock data (branch `shyam`); see [The TypeScript prototype](#the-typescript-prototype-branch-shyam) |
+| `server/src/`, `server/prisma/` | The prototype's Express + Prisma API (PostgreSQL). Nothing calls it |
+| `event-draft.pdf`, `design-reference.png` | The prototype's inputs: an early draft of the rules (superseded) and a design reference |
 
 ```
  team laptops x70            moderators (one per zone), admin, MC, judges, projector
@@ -194,6 +197,24 @@ python ship.py test       # the visible tests: a hint, not the score
         pids), hidden tests       hidden detector per patch)
                ... SQLite backup every 60 s to a standby copy
 ```
+
+## The TypeScript prototype (branch `shyam`)
+
+A teammate built a second, separate version of the event site in TypeScript. It is kept here with its history (the `shyam` branch stays),
+but it is a prototype, not the product: the Python server and `portal/` are what an event runs.
+
+* **What it is.** A React 19 + Vite + Tailwind frontend at the repository root (`src/`, `public/`, `index.html`, `package.json`): 13 screens
+  on mock data kept in the browser, with no calls to the game server. And an Express + Prisma + Socket.io API for PostgreSQL in
+  `server/src` and `server/prisma`, which nothing calls yet.
+* **Build it.** `npm ci && npm run build` at the root. The API needs `cd server && npm ci && npx prisma generate && npm run build`, and
+  PostgreSQL to run (see `server/.env.example`).
+* **Why it is parked.** Its fonts and code editor come from public CDNs and the event is offline; its vote rule is the early draft's
+  majority (ours is a third); its login accepts demo codes written into the client; its API needs hardening (a public default signing
+  secret, no event code on registration, a profile endpoint that returns the whole team record); and its images carry no "unofficial"
+  footer. Nothing serves, builds or deploys it: CI skips it and the Docker images leave it out (`.dockerignore`).
+* `event-draft.pdf` is an early draft of the rules and `design-reference.png` a design reference. `docs/DECISIONS.md` (38) and
+  `server/amongus/config.py` replace the draft.
+* To use a piece of it, port that piece into `portal/` or `server/amongus/` and test it there.
 
 ## Hosting the interface on Vercel (optional)
 

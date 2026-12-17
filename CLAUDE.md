@@ -146,7 +146,11 @@ challenge/        builds the pack: orbitmart/ (the clean app), catalogue/ (organ
 pack/             the generated SAMPLE pack: releases, patches, visible and hidden tests, solutions, manifest.json; langs/java/ the Java pack
 sim/              bots.py (real pipeline), lite.py (in-process bots), portal_load.py (browser-like load tool)
 deploy/           Dockerfile (hosted lite showcase), sandbox.Dockerfile (the scoring sandbox image)
-docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is #37)
+docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is #38)
+src/ public/      PARKED prototype (branch shyam): a teammate's React + Vite frontend on mock data, with index.html, package.json,
+                  vite.config.ts and tsconfig*.json at the root. Not wired, not in CI, not in the images: do not fix or wire it unless asked
+server/src/       PARKED prototype API (Express + Prisma + PostgreSQL, with server/prisma/ and server/package.json). Nothing calls it
+event-draft.pdf   an early draft of the rules (majority vote). The spec is docs/DECISIONS.md and server/amongus/config.py
 ```
 
 ## Architecture you must not break
@@ -210,6 +214,9 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 - Phones: a grid child with long content widens the whole page. Use `grid-cols-[minmax(0,1fr)]` and look at 390 px wide; the e2e scripts assert no sideways scroll.
 - Server error strings reach participants verbatim (`GameError` becomes `error.message`). Write them as plain sentences.
 - A free Render host sleeps and loses its disk, so it can only be a showcase, never an event server.
+- **`.gitignore` is order- and depth-sensitive.** `data/` hides any directory named `data` (the prototype's `src/data/` is re-included with
+  `!/src/data/`), `.env.*` hides `.env.example` unless the `!` line comes after it, and a bare `dist/` would hide `portal/dist`, which is
+  committed, so build output is anchored (`/dist/`, `/server/dist/`). After touching it, `git ls-files -ci --exclude-standard` must print nothing.
 
 ## UI
 
@@ -233,7 +240,9 @@ talks to, and they must name the **same** server: `portal/vercel.json` rewrites 
 and data from another, so updates arrive late (a portal polls every 15 s while its socket is open, every 4 s without one). They, not the
 README's general hosting text, say where the hosted portal's data comes from; check both when the game server moves. `VITE_PREVIEW` is `0` there. The Render
 service builds `deploy/Dockerfile`: the lite showcase, uploads off, real time, a fresh event after each finale. Vercel and Render deploy
-from `main`. Those accounts also hold unrelated projects: touch only this repository's own.
+from `main`. Railway builds the same `deploy/Dockerfile` by an explicit service setting, so do not add a `railway.json` (it would override
+the dashboard). Render and Railway redeploy on every push to `main` without waiting for CI, so a push briefly restarts the showcases: push
+outside a live round. Those accounts also hold unrelated projects: touch only this repository's own.
 
 ## What is proven, and what is not
 
@@ -271,9 +280,20 @@ The portal now coalesces live reads and stops polling health while a team is sig
 on a phone, the vote receipt and leaderboard, compiler status in Mission, and compiler metrics and masked PINs in Admin.
 Run `node --test portal/e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
 
+The `shyam` branch, a teammate's TypeScript prototype, is merged with its history and kept. It is parked: not served, built, tested
+or deployed, and left out of the Docker images (decision 38). On the merged tree the Python suite gave 312 passed and 9 skipped, and
+the 170-player load check (85 teams, two portals each, six staff consoles, one projector) connected 177 of 177 at once with zero errors,
+reconnects or failed logins; the worst endpoint p95 was 185 ms against the 2.5 s budget. The merge adds no code that runs, so any
+difference from the 60 ms above comes from the machine and the moment, not the change. A review found no real secrets or personal
+data in the prototype, only a contact address on its landing page (`src/pages/LandingPage.tsx`, still to be confirmed as a placeholder)
+and a draft of the rules that disagrees with ours.
+
 Questions for the next session
 
 - Can the venue machine handle simultaneous scoring and visible builds within the submission deadline?
 - Where is the browser build tail highest when we sweep compiler slots from two to eight on the event machine?
 - How many players can share the event Wi-Fi and one gateway through reconnection and a round boundary?
 - Can one coordinator rehearse standby recovery without leaving players on a stale round or workspace?
+- Should any screen or rule from the TypeScript prototype move into `portal/`, or should the prototype leave `main` (it stays on the
+  `shyam` branch either way)?
+- Do the organizers own the contact address on the prototype's landing page (`src/pages/LandingPage.tsx`), or should it be removed?
