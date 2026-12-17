@@ -148,7 +148,7 @@ jobs:
           cache-dependency-path: portal/package-lock.json
       - run: npm ci
         working-directory: portal
-      - run: node --test e2e/queue.test.mjs
+      - run: node --test e2e/queue.test.mjs e2e/drafts.test.mjs
         working-directory: portal
       - run: npx playwright install --with-deps chromium
         working-directory: portal

@@ -48,7 +48,7 @@ export function SaveBadge({ save }) {
     saved: ['mint', save.at ? `Saved ${ago(save.at / 1000)}` : 'Saved'],
     saving: ['cyan', 'Saving…'],
     dirty: ['amber', 'Unsaved changes'],
-    error: ['coral', 'Offline: will retry'],
+    error: ['coral', save.retry ? 'Will retry' : 'Save failed'],
     conflict: ['coral', 'Needs your decision'],
     locked: ['coral', 'Locked'],
   }

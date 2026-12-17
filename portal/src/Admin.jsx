@@ -69,13 +69,76 @@ function Console({ who, out }) {
         <div className="flex flex-wrap items-center gap-4"><a className="btn btn-ghost" href="/projector" target="_blank" rel="noreferrer"><Icon name="play" size={16} />Open projector</a><button className="min-h-11 text-xs text-muted underline" onClick={out}>Sign out</button></div>
       </header>
       {(isAdmin ? overview.error : stage.error) && <div role="status" className="text-sm text-amber">Connection interrupted. Showing the last update while we reconnect.</div>}
-      {isAdmin && data.compiler && <CompilerMonitor stats={data.compiler} runner={data.runner} />}
+      {isAdmin && data.scoring && <ScoringMonitor data={data} rt={rt} />}
       {(isAdmin || who.role === 'mc') && <Control data={data} ev={ev} act={act} isAdmin={isAdmin} />}
+      {isAdmin && data.compiler && <CompilerMonitor stats={data.compiler} runner={data.runner} />}
       {isAdmin && data.registration && <Registration data={data} act={act} />}
       {isAdmin && <Setup data={data} act={act} reload={overview.reload} />}
       {(isAdmin || who.role === 'judge') && <Judges data={judge.data} act={act} teams={overview.data?.teams} />}
       {toastView}
     </main>
+  )
+}
+
+function ScoringMonitor({ data, rt }) {
+  const { round, teams, received, scored, missing, errors, late } = data.scoring
+  const waiting = data.queue.queued || 0
+  const running = data.queue.running || 0
+  const busy = waiting + running > 0
+  const collecting = data.event.status === 'running' && rt < data.event.hard_stop
+  const review = errors > 0 || late > 0
+  const title = <span className="flex items-center gap-2"><Icon name="trophy" />Round scoring</span>
+
+  if (!data.uploads || !round) return (
+    <section aria-label="Round scoring" className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel/75 px-4 py-3 text-sm text-muted">
+      <Icon name="trophy" className="text-cyan" />
+      <strong className="text-ink">Round scoring</strong>
+      {data.uploads ? 'Waiting for the first round.' : 'Uploads are off for this event.'}
+    </section>
+  )
+
+  let state = 'Queue clear'
+  let tone = 'mint'
+  if (busy) {
+    state = 'Scoring in progress'
+    tone = 'amber'
+  } else if (review || (!collecting && missing)) {
+    state = 'Check uploads'
+    tone = 'amber'
+  } else if (collecting) {
+    state = 'Collecting uploads'
+    tone = 'cyan'
+  }
+
+  return (
+    <Card aria-label="Round scoring" title={title} aside={<div className="flex flex-wrap items-center gap-2"><Chip>Round {round}</Chip><Chip tone={tone}>{state}</Chip></div>}>
+      <div className="grid items-center gap-4 md:grid-cols-[minmax(13rem,1fr)_2fr]">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>Latest uploads scored</span><Mono className="text-lg text-cyan">{scored} / {teams}</Mono>
+          </div>
+          {teams > 0 && <progress className="scoring-progress mt-2" aria-label="Teams whose latest upload was scored" value={scored} max={teams} />}
+        </div>
+        <dl className="m-0 grid grid-cols-2 gap-y-3 sm:grid-cols-4">
+          {[
+            ['Teams uploaded', received, 'text-ink'],
+            ['Without upload', missing, !collecting && missing ? 'text-amber' : 'text-ink'],
+            ['Latest upload late', late, late ? 'text-amber' : 'text-ink'],
+            ['Latest upload failed', errors, errors ? 'text-coral' : 'text-ink'],
+          ].map(([label, value, color]) => (
+            <div key={label} className="border-l border-line pl-3 sm:pl-4"><dt className="text-xs text-muted">{label}</dt><dd className={`m-0 font-mono text-xl ${color}`}>{value}</dd></div>
+          ))}
+        </dl>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line pt-3 text-sm">
+        <span className="text-muted">Scoring workload across all rounds <Mono className="text-ink">{running} running · {waiting} queued</Mono></span>
+        {late > 0 && <a href="#late-uploads" className="inline-flex min-h-11 items-center gap-2 font-semibold text-cyan underline underline-offset-4">Review late uploads <Icon name="arrow" size={16} /></a>}
+      </div>
+      {busy
+        ? <p className="m-0 text-xs text-amber">Let the scoring queue drain before advancing or announcing results.</p>
+        : !collecting && missing > 0 && <p className="m-0 text-xs text-amber">Check with teams that have no upload before advancing.</p>}
+      {errors > 0 && <p className="m-0 text-xs text-coral">Check the audit log for scoring errors before announcing results.</p>}
+    </Card>
   )
 }
 
@@ -88,7 +151,7 @@ function CompilerMonitor({ stats, runner }) {
     </section>
   )
   const { workers, running, queued, teams, completed, cache_hits: reused } = stats
-  const state = queued ? 'Queue active' : running ? 'Building' : 'Idle'
+  const state = stats.waiting_for_scoring ? 'Waiting for scoring' : queued ? 'Queue active' : running ? 'Building' : 'Idle'
   return (
     <Card aria-label="Compiler queue" title={<span className="flex items-center gap-2"><Icon name="terminal" />Compiler queue</span>}
       aside={<div className="flex flex-wrap items-center gap-2">
@@ -113,6 +176,7 @@ function CompilerMonitor({ stats, runner }) {
           ))}
         </dl>
       </div>
+      {stats.waiting_for_scoring && <p className="m-0 text-xs text-amber">New builds wait until submission scoring clears.</p>}
       <p className="m-0 text-xs text-muted">Identical code shares a build. Completed builds and reused results count from server start.</p>
     </Card>
   )
@@ -256,7 +320,6 @@ function Setup({ data, act, reload }) {
       <Card title="Server" className="lg:col-span-6">
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div className="text-muted">Scoring workers</div><Mono>{data.setup.workers}</Mono>
-          <div className="text-muted">Scoring queue</div><Mono>{Object.entries(data.queue).map(([k, v]) => `${k} ${v}`).join(', ') || 'empty'}</Mono>
           <div className="text-muted">Sandbox runner</div><Mono className={data.runner === 'docker' ? 'text-mint' : 'text-amber'}>{data.runner}{data.runner !== 'docker' ? ' (not isolated)' : ''}</Mono>
           <div className="text-muted">Uploads</div><Mono>{data.uploads ? 'on' : 'off'}</Mono>
           <div className="text-muted">Last backup</div><Mono>{data.backup?.last ? new Date(data.backup.last * 1000).toLocaleTimeString() : 'none yet'}{data.backup?.error ? ' ERROR ' + data.backup.error : ''}</Mono>
@@ -312,7 +375,7 @@ function Judges({ data, act, teams }) {
         <Field label="Logged reason (required)"><input className={inputClass} value={ov.reason} onChange={(e) => setOv({ ...ov, reason: e.target.value })} /></Field>
         <Btn tone="ghost" onClick={() => act('/api/admin/override', 'Override applied and the round re-scored', { round: Number(ov.round), team: ov.team || null, test: ov.test, pass: ov.pass, reason: ov.reason })}>Apply and re-score</Btn>
       </Card>
-      <Card title="Disputes and late uploads" className="lg:col-span-2">
+      <Card id="late-uploads" title="Disputes and late uploads" className="lg:col-span-2">
         {(data?.late || []).map((l) => <div key={l.id} className="flex flex-wrap items-center gap-3 text-sm"><span className="flex-1">Late upload #{l.id} from <Mono className="text-cyan">{l.team_id}</Mono> (round {l.round_no})</span><Btn tone="ghost" onClick={() => act(`/api/admin/submission/${l.id}/accept`, 'Accepted and queued for scoring')}>Accept</Btn></div>)}
         {(data?.disputes || []).length === 0 && <p className="m-0 text-sm text-muted">No disputes logged.</p>}
         {(data?.disputes || []).map((d) => (

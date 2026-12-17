@@ -120,7 +120,7 @@ function RoundWorkspace({ state, rt, toast }) {
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
   const enabled = !!state.workspace?.enabled
-  const ws = useWorkspace({ enabled, running, round: ev.round, rev: state.workspace?.rev, rt, hardStop: ev.hard_stop, toast })
+  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, rt, hardStop: ev.hard_stop, toast })
   const phase = useRunnerPhase()
   useWarmRunner(enabled && running && ws.open && !ws.onServer)  // Python boots in the browser; Java runs on the server
   const [activePath, setActivePath] = useState(null)
@@ -265,12 +265,21 @@ function RoundWorkspace({ state, rt, toast }) {
                       </span>
                       <SaveBadge save={ws.save} />
                     </div>
+                    {(ws.recovered || (Object.keys(ws.drafts).length > 0 && ['error', 'locked'].includes(ws.save.state))) && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber/30 bg-amber/10 px-4 py-2 text-sm text-amber">
+                        <span>{Object.keys(ws.drafts).length
+                          ? ws.backedUp ? 'Unsaved edits are backed up in this tab.' : 'Unsaved edits are still in the editor. Keep this tab open.'
+                          : 'Edits recovered and saved.'}</span>
+                        {!locked && !ws.conflict && ws.save.state === 'error' &&
+                          <button type="button" className="min-h-9 underline" onClick={async () => { if (await ws.reload()) await ws.flush() }}>Retry save</button>}
+                      </div>
+                    )}
                     {ws.conflict && (
                       <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-coral/40 bg-coral/[.1] px-4 py-2.5 text-sm font-bold text-[#ffd0d0]">
                         <Icon name="alert" size={16} className="text-coral" />
-                        <span className="min-w-0 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were typing (a patch landed). Which copy do you want?</span>
+                        <span className="min-w-0 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were editing. Which copy do you want?</span>
                         <button type="button" className="btn btn-outline !min-h-9 !text-[.7rem]" onClick={() => ws.resolveConflict('server')}>Use the server's copy</button>
-                        <button type="button" className="btn btn-ghost !min-h-9 !text-[.7rem]" onClick={() => ws.resolveConflict('mine')}>Keep mine</button>
+                        <button type="button" className="btn btn-ghost !min-h-9 !text-[.7rem]" disabled={locked} onClick={() => ws.resolveConflict('mine')}>Keep mine</button>
                       </div>
                     )}
                     <div className="code-surface relative min-h-0 flex-1">

@@ -1,3 +1,4 @@
+import { confirmDraftDiscard } from './mission/drafts.js'
 import { useEffect, useRef, useState } from 'react'
 import { Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
@@ -102,7 +103,10 @@ function GameShell({ route }) {
   useEffect(() => { if (mine) audio.play('alarm') }, [mine])
   async function leave() {
     if (preview) setPreview(null)
-    else await signOut('team')
+    else {
+      if (!confirmDraftDiscard()) return
+      await signOut('team')
+    }
     navigate('/')
   }
   if (!state) return <><Scene variant="deck" blur /><TopBar mode="game" /><main className="grid min-h-[60vh] place-items-center p-8 text-center text-muted"><div>{error ? error.message : 'Connecting…'}{error && <div className="mt-4 flex justify-center gap-2"><button type="button" className="btn btn-ghost" onClick={reload}>Try again</button><button type="button" className="btn btn-outline" onClick={leave}>Sign out</button></div>}</div></main></>

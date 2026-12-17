@@ -302,6 +302,25 @@ class ViewsMixin:
         }
 
     # ------------------------------------------------------------------------------------ admin console
+    def _round_scoring(self, number):
+        """Count one latest upload per zoned team, including ghosts who still score."""
+        rows = self.db.query(
+            "SELECT latest.status, COUNT(*) AS n FROM teams AS team "
+            "LEFT JOIN submissions AS latest ON latest.id = ("
+            "  SELECT id FROM submissions WHERE team_id = team.id AND round_no = ? "
+            "  ORDER BY received_at DESC, id DESC LIMIT 1"
+            ") WHERE team.zone IS NOT NULL GROUP BY latest.status",
+            (number,),
+        )
+        counts = {row["status"]: row["n"] for row in rows}
+        teams = sum(counts.values())
+        missing = counts.get(None, 0)
+        return {
+            "round": number, "teams": teams, "received": teams - missing, "missing": missing,
+            "scored": counts.get("scored", 0), "queued": counts.get("queued", 0),
+            "running": counts.get("running", 0), "errors": counts.get("error", 0), "late": counts.get("late", 0),
+        }
+
     def admin_overview(self):
         ev = self.event()
         teams = self.db.query("SELECT * FROM teams ORDER BY id")
@@ -314,7 +333,8 @@ class ViewsMixin:
         number = ev["round_no"]
         return {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
-            "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "backup": self.backup_status, "runner": self.runner_name,
+            "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "scoring": self._round_scoring(number),
+            "backup": self.backup_status, "runner": self.runner_name,
             "compiler": {"enabled": self.workspace_enabled and self.code_runs_enabled, **self.ws_queue_stats()},
             "uploads": self.allow_uploads, "round_info": {"organic": len(self.pack.organic(number)) if number and self.pack.round(number) else 0},
             "ready": {"doctor_ok": sum(1 for r in rows if r["doctor"] and r["doctor"].get("ok")), "teams": len(rows)},

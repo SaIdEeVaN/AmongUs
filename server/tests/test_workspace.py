@@ -476,3 +476,32 @@ def test_a_team_fixes_the_bugs_in_its_workspace_and_the_real_sandbox_scores_the_
     organic = game.db.scalar("SELECT COALESCE(SUM(points), 0) FROM scores WHERE team_id = ? AND category = 'organic'", (team,), default=0)
     assert organic > 0  # the same points a laptop team earns for the same fixes
     game.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def test_a_recovered_browser_save_checks_workspace_identity_and_original_file_timestamp(world):
+    world.start()
+    team = world.team("T01")
+    view = world.client.post("/api/workspace/open", json={"language": "python"}, headers=team).json()
+    file = view["files"][0]
+    draft = {"round": view["round"], "language": "python", "path": file["path"], "content": file["content"] + "\n# draft\n",
+             "opened_at": view["opened_at"], "base_version": file["version"], "base_updated_at": file["updated_at"]}
+    route = "/api/workspace/file"
+    replaced = world.client.put(route, headers=team, json={**draft, "opened_at": view["opened_at"] - 1})
+    assert replaced.status_code == 409 and not replaced.json().get("current")
+
+    # A rollback can reuse the same version number for a different edit.
+    world.game.db.execute("UPDATE workspace_files SET updated_at = updated_at + 1 WHERE team_id = ? AND path = ?", ("T01", file["path"]))
+    stale = world.client.put(route, headers=team, json=draft)
+    assert stale.status_code == 409
+    assert stale.json()["current"]["version"] == file["version"]
+    assert stale.json()["current"]["content"] == file["content"]
+    assert stale.json()["current"]["updated_at"] == file["updated_at"] + 1
+
+    world.clock.t += 2
+    current = world.client.put(route, headers=team, json={**draft, "base_updated_at": file["updated_at"] + 1})
+    assert current.status_code == 200
+    # If the same draft was already sent, expose the stored timestamp to future edits.
+    duplicate = {**draft, "base_updated_at": current.json()["saved_at"], "base_version": current.json()["version"]}
+    world.clock.t += 2
+    response = world.client.put(route, headers=team, json=duplicate)
+    assert response.json()["unchanged"] and response.json()["updated_at"] == current.json()["saved_at"]

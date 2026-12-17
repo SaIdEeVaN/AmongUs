@@ -220,8 +220,8 @@ At a real event none of this applies: the game server hands out the same interfa
    `python -m amongus seed --csv teams.csv`, or paste teams in `/admin`. Then **Assign zones and roles**. Contact details are
    admin-only (`registrations.csv`). Print the team cards and paper ballots from `/admin`. Optionally set the *scheduled start* there:
    the lobby counts down to it (a hint; the MC still starts the clock).
-4. `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop; copy `data/` to the standby with
-   `AMONGUS_STANDBY_DIR` set for the 60-second backup.
+4. Run `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop. Set `AMONGUS_STANDBY_DIR` for
+   portable backups and rehearse the recovery steps in the [runbook](docs/RUNBOOK.md).
 5. Follow `docs/RUNBOOK.md`.
 
 Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`, `docker`, `local`),

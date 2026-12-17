@@ -79,7 +79,8 @@ Then in `/admin`:
 | 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` |
 | 03:10 to 03:30 | Slack, photos, feedback form | all | |
 
-The next round button is disabled while the scoring queue is busy; wait for it to clear.
+Check **Round scoring** in `/admin` before advancing. It shows each team's latest upload for the current round and the total work
+still queued or running across all rounds. Let scoring finish before announcing results.
 
 ### Scheduled start
 
@@ -122,10 +123,28 @@ projector. After round 5 start the reveal wall. Use *Announcement* for anything 
 | Time overrun | Hard stops, auto-submit, 3h 30m booking | Trim the clue reveal to 2 minutes in rounds 4 and 5 (use *Pause clock* only for a technical fault) |
 | Game artwork and audio | The interface uses original crew icons; no game assets are included | Retitle posters with a subtitle |
 
-**Failover in detail.** The server writes a consistent copy of the database every 60 seconds to `data/backups/` and,
-if `AMONGUS_STANDBY_DIR` is set, to the standby. To fail over: stop the server, copy
-`event-latest.sqlite` to `event.sqlite` in the standby's data folder (alongside `secrets.json`), start the server on the
-standby, and move the static IP. Team tokens survive (they are in the database). `ship watch` retries on its own.
+**Failover in detail.** The server publishes `event-latest.sqlite` about every 60 seconds to `data/backups/` and to
+`AMONGUS_STANDBY_DIR` when configured. The backup contains the clock, saved workspaces and any archives still needed
+for scoring or a late-upload ruling. Keep it private.
+
+1. Stop the primary or confirm it is offline. Keep its data for review.
+2. On the standby, use the same content pack and the separately protected `secrets.json` from the primary. Choose a
+   new data directory whose parent already exists.
+3. Prepare and start the copy.
+
+   ```bash
+   python -m amongus recover --backup /mnt/standby/event-latest.sqlite \
+     --secrets /secure/amongus/secrets.json --pack /secure/private-pack --data /event/recovered
+   AMONGUS_RUNNER=docker python -m amongus serve --data /event/recovered --pack /secure/private-pack
+   ```
+
+4. Restore the venue's normal URL and ask teams and staff to sign in. The recovered round is paused at the time of
+   the backup, or at its original pause point. Check workspaces and pending scores in the admin console before
+   resuming the clock. Confirm with teams whether they made edits after the last backup.
+
+Keep original scored archives on separate storage if judges need the raw submissions. The recovery command restores
+pending and late uploads and all recorded scores. `--keep-sessions` can retain unexpired sessions for an isolated
+rehearsal. Use the default sign-in requirement for a real failover because the last backup may predate a revocation.
 
 ## 6b. Teams that code in the browser
 
@@ -137,7 +156,7 @@ Roster (a *browser* chip).
 | --- | --- |
 | Which language? | Python, Java, C++ or C, picked on *Start coding*. A team can switch until its first save in a round; the default is the language it used last. Both are scored against the same tests |
 | What does the team see? | Five files, a Python or Java editor, the visible tests with the reason each one fails, **Run code**, **Submit fix** |
-| Where does Run code run? | Python: in the team's own browser (real pytest on Pyodide), cached after the first load, no internet needed. Java, C++ and C: on the game server, in the Docker sandbox, visible tests only, one run per team at a time with a 4 s gap. A busy server says so and the team presses again |
+| Where does Run code run? | Python: in the team's own browser (real pytest on Pyodide), cached after the first load, no internet needed. Java, C++ and C: on the game server, in the Docker sandbox, visible tests only, one saved revision per team at a time. The portal follows queue progress automatically. Scored submissions take priority over waiting builds |
 | Where is the score decided? | Exactly as for a laptop: the hidden tests, in the scorer's sandbox. **Use `AMONGUS_RUNNER=docker`.** The visible-test results are a hint |
 | How does sabotage reach them? | The server applies the released patch to the team's files with `git apply --3way`, the same rule as `ship watch`. The page shows the diff and marks the patched line. A conflict is listed to the moderator like a laptop's (*apply it by hand*) |
 | Upload at 22:00? | The server uploads every browser workspace 3 seconds after the hard stop. Nobody has to press Submit. Edits are locked at 22:00 (a 3-second grace for an autosave already on its way) |
@@ -160,8 +179,9 @@ sealed, round 1 running) and writes who is who to `data/rehearsal.json`. Use it 
 `python -m pytest -s server/tests/test_sandbox.py -k compile_burst_for_170_players` on a separate copy before the event.
 Allow up to 15 minutes. A skip means the compiler image is unavailable. Check the "Compile rehearsal" lines.
 The first wave uses 170 logins on three shared releases. The second submits 85 distinct Java, C++ and C builds.
-The test verifies every visible result and measures state reads with two Docker slots. It uses synthetic accounts in
-one process. Rehearse Wi-Fi and final submission scoring separately.
+A final phase sends a scored submission during two active visible builds and checks that the next compile waits until
+scoring finishes. The test uses synthetic accounts in one process. Rehearse the venue network and a complete simultaneous
+round submission on the event hardware.
 
 Players press **Run code** once and follow the queue status in Mission. Teammates testing the same saved revision share
 a ticket. Editing marks that result out of date. The admin console shows active slots and compiler demand.
