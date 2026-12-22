@@ -347,6 +347,14 @@ def build_router(game):
     def admin_overview(s=Depends(admin_only)):
         return JSONResponse(views.get("admin", game.admin_overview))
 
+    @router.get("/admin/preflight")
+    def admin_preflight(s=Depends(admin_only)):
+        return game.preflight()
+
+    @router.post("/admin/preflight/selftest")
+    def admin_selftest(s=Depends(admin_only)):
+        return game.scorer_selftest()
+
     @router.post("/admin/round/{action}")
     def admin_round(action: str, body: dict = Body(default={}), s=Depends(admin_only)):
         actor = s["subject"]

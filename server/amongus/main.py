@@ -82,6 +82,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     hub = Hub()
     dist = Path(config.env("UI", REPO / "portal" / "dist"))
     standby = config.env("STANDBY_DIR")
+    game.standby_dir = standby
 
     @asynccontextmanager
     async def lifespan(app):

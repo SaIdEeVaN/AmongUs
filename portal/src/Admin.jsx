@@ -3,6 +3,7 @@ import { api, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Icon, Mono, inputClass, useToast } from './ui.jsx'
 import { StaffGate } from './Staff.jsx'
 import { Crew } from './crew.jsx'
+import Preflight from './Preflight.jsx'
 import './admin.css'
 
 /** Fetch private files with the staff header so credentials stay out of links and browser history. */
@@ -69,6 +70,7 @@ function Console({ who, out }) {
         <div className="flex flex-wrap items-center gap-4"><a className="btn btn-ghost" href="/projector" target="_blank" rel="noreferrer"><Icon name="play" size={16} />Open projector</a><button className="min-h-11 text-xs text-muted underline" onClick={out}>Sign out</button></div>
       </header>
       {(isAdmin ? overview.error : stage.error) && <div role="status" className="text-sm text-amber">Connection interrupted. Showing the last update while we reconnect.</div>}
+      {isAdmin && <Preflight />}
       {isAdmin && data.scoring && <ScoringMonitor data={data} rt={rt} />}
       {(isAdmin || who.role === 'mc') && <Control data={data} ev={ev} act={act} isAdmin={isAdmin} />}
       {isAdmin && data.compiler && <CompilerMonitor stats={data.compiler} runner={data.runner} />}
