@@ -117,6 +117,9 @@ class LobbyMixin:
         name = _clean(body.get("name"), 40)
         if len(name) < 2:
             raise GameError("Give your team a name (2 to 40 characters).")
+        for field in ("members", "emails"):
+            if not isinstance(body.get(field) or [], list):
+                raise GameError("Send %s as a list." % field)
         members = [_clean(m, 40) for m in (body.get("members") or [])][:2]
         if len(members) != 2 or not all(members):
             raise GameError("Both team members need a name.")

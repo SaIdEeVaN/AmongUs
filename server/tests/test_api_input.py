@@ -1,0 +1,103 @@
+"""Hostile or broken requests: nothing is stored that a screen cannot show, and nothing answers with a server error."""
+import concurrent.futures
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from amongus.guard import MAX_BODY_BYTES, client_address
+
+
+def raw(world, who, path, text):
+    return world.client.post(path, headers={**who, "content-type": "application/json"}, content=text)
+
+
+@pytest.mark.parametrize("path,body", [
+    ("/api/ship/doctor", '{"ok":true,"python":"\\ud800"}'),
+    ("/api/ship/doctor", '{"ok":true,"x":NaN}'),
+    ("/api/ship/event", '{"kind":"k","data":{"\\udc00":1}}'),
+    ("/api/ship/event", '{"kind":"k","data":[1e999]}'),
+    ("/api/dispute", '{"text":"\\ud800"}'),
+    ("/api/ship/test-report", '{"modules":{"accounts":{"passed":1000000000000000000000000000000}}}'),
+])
+def test_values_that_cannot_be_saved_are_refused(world, path, body):
+    world.start()
+    assert raw(world, world.team("T01"), path, body).status_code == 400
+    admin = world.staff("admin")
+    assert world.get(admin, "/api/admin/overview").status_code == 200
+    assert world.get(world.team("T02"), "/api/lobby").status_code == 200
+
+
+def test_a_registration_cannot_break_the_lobby(bare):
+    bare.game.set_registration(True)
+    body = '{"name":"Poison","members":["\\ud800","b"],"emails":["a@b.co"],"tier":"beginner","consent":true}'
+    assert raw(bare, {}, "/api/register", body).status_code == 400
+    assert not bare.game.db.one("SELECT 1 FROM teams WHERE name = 'Poison'")
+
+
+def test_a_huge_body_is_refused_before_it_is_read_as_json(world):
+    assert raw(world, {}, "/api/login", '{"code":"%s"}' % ("A" * MAX_BODY_BYTES)).status_code == 413
+    world.start()
+    assert world.client.post("/api/ship/submit", headers=world.team("T01"), content=b"x" * (MAX_BODY_BYTES + 1)).status_code == 413
+    assert world.post(world.team("T01"), "/api/ship/event", {"kind": "k", "data": "x" * 20000}).status_code == 413
+    assert world.post(world.team("T01"), "/api/ship/doctor", {"ok": True, "log": "x" * 20000}).status_code == 413
+
+
+@pytest.mark.parametrize("who,path,body", [
+    ("mod1", "/api/mod/dispute", {"team": [1], "text": "x"}),
+    ("judge1", "/api/admin/adjust", {"team": [], "points": 1, "reason": "r"}),
+    ("admin", "/api/admin/teams", {"teams": None}),
+    ("admin", "/api/admin/teams", {"teams": "abc"}),
+    ("admin", "/api/admin/teams", {"teams": [{}]}),
+    ("admin", "/api/admin/teams", {"teams": [{"id": "../../x", "name": "n"}]}),
+    ("admin", "/api/admin/teams", {"teams": [{"id": "T01", "name": True}]}),
+    ("admin", "/api/admin/teams", {"teams": [{"id": "T01", "name": "n", "members": 5}]}),
+    ("admin", "/api/admin/teams", {"teams": [{"id": "T01", "name": "n", "contact": []}]}),
+    ("admin", "/api/admin/snapshot", {"name": True}),
+    ("admin", "/api/admin/snapshot", {"name": "x" * 300}),
+    ("admin", "/api/admin/restore", {"name": [1]}),
+])
+def test_wrong_types_are_a_client_error(world, who, path, body):
+    assert world.post(world.staff(who), path, body).status_code in (400, 404)
+
+
+def test_a_numeric_reason_is_stored_as_text(world):
+    assert world.post(world.staff("judge1"), "/api/admin/adjust", {"team": "T01", "points": 1, "reason": 7}).status_code == 200
+
+
+def test_oversized_numbers_and_names_in_a_url(world):
+    admin = world.staff("admin")
+    huge = "9" * 25
+    for path in ("/api/mod/clue/%s/approve", "/api/mod/whisper/%s/publish", "/api/mod/wildcard/%s/approve",
+                 "/api/staff/dispute/%s/rule", "/api/admin/submission/%s/accept"):
+        assert world.post(admin, path % huge).status_code == 422, path
+    assert world.get(admin, "/api/mod/overview?zone=" + huge).status_code == 422
+    assert world.get(admin, "/api/admin/audit?limit=-1").status_code == 422
+    assert world.get(world.team("T01"), "/api/ship/submission/" + huge).status_code == 422
+    for path in ("/%00", "/" + "a" * 5000):
+        assert world.client.get(path).status_code == 200  # the interface's own page
+
+
+def test_guesses_sent_together_do_not_all_get_in(world):
+    client = TestClient(world.app)
+    for path, body in (("/api/staff/login", {"username": "admin", "password": "no"}), ("/api/login", {"code": "T03", "pin": "0"})):
+        with concurrent.futures.ThreadPoolExecutor(40) as pool:
+            codes = list(pool.map(lambda _: client.post(path, json=body).status_code, range(40)))
+        assert codes.count(401) == 8 and codes.count(429) == 32, (path, codes)
+
+
+def test_good_sign_ins_are_not_counted(world):
+    for _ in range(12):
+        assert world.client.post("/api/login", json={"code": "T01", "pin": "1001"}).status_code == 200
+
+
+def test_every_forwarded_line_counts():
+    scope = {"client": ("10.0.0.1", 1), "headers": [(b"x-forwarded-for", b"127.0.0.1"), (b"x-forwarded-for", b"9.9.9.9")]}
+    assert client_address(scope, 1) == "9.9.9.9"
+
+
+@pytest.mark.parametrize("field", ["members", "emails"])
+def test_a_registration_list_must_be_a_list(bare, field):
+    bare.game.set_registration(True)
+    body = {"name": "N", "members": ["a", "b"], "emails": ["a@b.co"], "tier": "beginner", "consent": True, field: True}
+    assert bare.post({}, "/api/register", body).status_code == 400

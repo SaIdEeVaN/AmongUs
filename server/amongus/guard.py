@@ -21,6 +21,7 @@ AMONGUS_GUARD=0 switches the whole guard off.
 """
 import hashlib
 import json
+import math
 import time
 
 from . import config
@@ -41,11 +42,11 @@ def client_address(scope, hops=None):
     """The address to hold to a budget: the socket's peer, or with `hops` trusted proxies the entry they wrote."""
     hops = proxy_hops() if hops is None else hops
     if hops:
-        for name, value in scope.get("headers") or ():
-            if name == b"x-forwarded-for":
-                parts = [p.strip() for p in value.decode("latin-1").split(",") if p.strip()]
-                if parts:
-                    return parts[-hops] if len(parts) >= hops else parts[0]
+        # A proxy may add its own header line instead of extending the client's, so all the lines count, in order.
+        lines = [value.decode("latin-1") for name, value in scope.get("headers") or () if name == b"x-forwarded-for"]
+        parts = [p.strip() for p in ",".join(lines).split(",") if p.strip()]
+        if parts:
+            return parts[-hops] if len(parts) >= hops else parts[0]
     client = scope.get("client")
     return client[0] if client else "unknown"
 
@@ -170,3 +171,78 @@ class Guard:
                         self.good[session] = self.clock()
             await send(message)
         return await self.app(scope, receive, watch)
+
+
+MAX_BODY_BYTES = 4 * 1024 * 1024  # twice the largest upload: nothing a screen or a laptop sends comes near it
+BINARY_PATHS = {"/api/ship/submit", "/api/ship/reactor-check"}  # a zip, not JSON
+
+
+def _unstorable(value):
+    """What Python's JSON reader accepts but the database or a reply cannot hold: half an emoji (a lone surrogate), NaN,
+    Infinity and integers beyond 64 bits. Stored once, any of them breaks every screen that shows it."""
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+        elif isinstance(item, float):
+            if not math.isfinite(item):
+                return True
+        elif isinstance(item, int):
+            if not -2 ** 63 <= item < 2 ** 63:
+                return True
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return False
+
+
+class RequestBodies:
+    """Read an /api request's body before the route does: cap its size and refuse values that cannot be stored.
+    Applies to every address, loopback included, and also with the guard switched off."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/api/") or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        chunks, size = [], 0
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                return  # the sender hung up
+            chunks.append(message.get("body", b""))
+            size += len(chunks[-1])
+            if size > MAX_BODY_BYTES:
+                return await _reply(send, 413, "That request is too large.")
+            if not message.get("more_body"):
+                break
+        body = b"".join(chunks)
+        if body and scope["path"] not in BINARY_PATHS:
+            try:
+                bad = _unstorable(json.loads(body))
+            except (ValueError, RecursionError):
+                bad = False  # not JSON: the route says so itself
+            if bad:
+                return await _reply(send, 400, "That request holds text or a number that cannot be saved.")
+        replayed = False
+
+        async def replay():
+            nonlocal replayed
+            if replayed:
+                return await receive()
+            replayed = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        return await self.app(scope, replay, send)
+
+
+async def _reply(send, status, message):
+    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"application/json")]})
+    await send({"type": "http.response.body", "body": json.dumps({"error": message}).encode()})

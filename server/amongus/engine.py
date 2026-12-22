@@ -10,6 +10,7 @@ import hmac
 import json
 import math
 import random
+import re
 import secrets
 import threading
 import time
@@ -28,6 +29,7 @@ from .rules import scoring, voting
 CREW = ("crewmate", "detective")
 MODULES = ("accounts", "inventory", "shipping", "billing", "reports")
 TIERS = ("beginner", "intermediate", "advanced")
+TEAM_ID = re.compile(r"[A-Z0-9_-]{1,12}")
 
 
 class GameError(Exception):
@@ -53,7 +55,7 @@ def number_in(value, label, whole=False):
         found = float(value)
     except (TypeError, ValueError, OverflowError):
         found = math.nan
-    if not math.isfinite(found) or (whole and found != int(found)):
+    if not math.isfinite(found) or (whole and (found != int(found) or abs(found) >= 2 ** 53)):
         raise GameError("%s must be a %snumber." % (label, "whole " if whole else ""))
     return int(found) if whole else found
 
@@ -149,24 +151,33 @@ class GameCore:
                 self.db.execute("INSERT INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
                                 (username, role, zone, _hash(password, salt), salt))
 
-    def _throttle(self, key):
-        stamp = self.now()
-        recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
-        if len(recent) >= 8:
-            raise GameError("Too many attempts. Wait a minute.", 429)
-        self._failures[key] = recent
+    def _attempt(self, key):
+        """Count a sign-in before it is checked, so that guesses sent all at once cannot all get in under the limit.
+        A sign-in that works is taken off the count again."""
+        with self._guard:
+            stamp = self.now()
+            recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
+            self._failures[key] = recent
+            if len(recent) >= 8:
+                raise GameError("Too many attempts. Wait a minute.", 429)
+            recent.append(stamp)
+        return stamp
 
-    def _failed(self, key):
-        self._failures.setdefault(key, []).append(self.now())
+    def _succeeded(self, key, stamp):
+        with self._guard:
+            recent = self._failures.get(key, [])
+            if stamp in recent:
+                recent.remove(stamp)
 
     def login_team(self, code, pin):
         code = str(code or "").strip().upper()
-        self._throttle("team:" + code)
+        key = "team:" + code[:32]
+        attempt = self._attempt(key)
         with self.db.lock:  # issue the session before a concurrent PIN change can revoke it
             team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
             if not team or str(team["pin"]) != str(pin or "").strip():
-                self._failed("team:" + code)
                 raise GameError("Wrong team code or PIN.", 401)
+            self._succeeded(key, attempt)
             return self._open_team_session(team)
 
     def _open_team_session(self, team):
@@ -178,11 +189,12 @@ class GameCore:
 
     def login_staff(self, username, password):
         username = str(username or "").strip().lower()
-        self._throttle("staff:" + username)
+        key = "staff:" + username[:32]
+        attempt = self._attempt(key)
         row = self.db.one("SELECT * FROM staff WHERE username = ?", (username,))
         if not row or not hmac.compare_digest(row["pw_hash"], _hash(password or "", row["salt"])):
-            self._failed("staff:" + username)
             raise GameError("Wrong username or password.", 401)
+        self._succeeded(key, attempt)
         token = secrets.token_urlsafe(24)
         self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'staff', ?, ?, ?, ?)",
                         (_session_key(token), username, row["role"], row["zone"], self.now()))
@@ -205,7 +217,7 @@ class GameCore:
 
     # ------------------------------------------------------------------------------------ teams
     def team(self, team_id):
-        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,))
+        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,)) if isinstance(team_id, str) else None
         if not row:
             raise GameError("Unknown team.", 404)
         return row
@@ -220,12 +232,17 @@ class GameCore:
         and role never do. After roles are sealed and before round 1 a new team is placed at once as Crew in the
         smallest zone, so a walk-in never forces a reshuffle of a role list that is already printed."""
         team_id = str(team_id).strip().upper()
+        if not TEAM_ID.fullmatch(team_id):  # the code names a folder of uploads
+            raise GameError("A team code is 1 to 12 letters, digits, - or _.")
         if tier not in TIERS:
             raise GameError("Tier must be beginner, intermediate or advanced.")
         if self.event()["round_no"] > 0 and not allow_started and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (team_id,)):
             raise GameError("The event has started; teams can no longer be added.")  # a correction (a lost or leaked PIN) is always allowed
-        if not str(name or "").strip():
+        if not isinstance(name, str) or not name.strip():
             raise GameError("A team needs a name.")
+        if not isinstance(members, (list, tuple)) or not all(isinstance(m, str) for m in members) \
+                or not all(isinstance(v, str) for v in (contact, seat)):
+            raise GameError("Members, contact and seat must be text.")
         with self.db.tx():
             existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
             if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
@@ -747,8 +764,14 @@ class GameCore:
             self.backup_status = {"last": self.backup_status.get("last"), "error": str(error)}
         return self.backup_status
 
+    @staticmethod
+    def _snapshot_name(name):
+        if not isinstance(name, str) or len(name) > 60:
+            raise GameError("A snapshot name is up to 60 characters of text.")
+        return "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in "-_"))
+
     def snapshot(self, name):
-        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "event"
+        safe = self._snapshot_name(name) or "event"
         self._prune_sessions()
         self.db.backup(self.data_dir / "snapshots" / (safe + ".sqlite"))
         self.db.audit("admin", "snapshot", safe)
@@ -757,7 +780,7 @@ class GameCore:
     def restore_snapshot(self, name, keep_sessions=False):
         """Put the database back to a saved snapshot (e.g. after the dry round) without restarting."""
         import sqlite3
-        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_")
+        safe = self._snapshot_name(name)
         path = self.data_dir / "snapshots" / (safe + ".sqlite")
         if not path.exists():
             raise GameError("No snapshot called %r." % name, 404)

@@ -15,7 +15,7 @@ from . import config, sandbox
 from .api import build_router, install_error_handlers, spa_response
 from .db import Database
 from .game import Game
-from .guard import Guard
+from .guard import Guard, RequestBodies
 from .hub import Hub
 from .pack import Pack
 
@@ -184,7 +184,7 @@ class GuardMiddleware:
     """Starlette middleware shim around the shared Guard, so its counters stay reachable from app.state."""
 
     def __init__(self, app, guard):
-        guard.app = app
+        guard.app = RequestBodies(app)
         self.guard = guard
 
     async def __call__(self, scope, receive, send):
