@@ -60,7 +60,7 @@ export const LobbyPage: React.FC = () => {
         {/* Header Bar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="font-heading text-[11px] font-bold uppercase tracking-[0.24em] text-[#00E5FF]">
+            <span className="font-heading mb-1 inline-block rounded-full bg-[#0B0F1A]/85 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.24em] text-[#00E5FF]">
               Screen 04 · Zone Allocation & Dropship Bay
             </span>
             <h1 className="font-display game-title-stroke text-3xl uppercase tracking-wider text-[#E2E8F0] sm:text-4xl">
@@ -87,7 +87,7 @@ export const LobbyPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left: Zone A-E Selector + Squad Card */}
           <div className="space-y-4 lg:col-span-3">
             <HudPanel tone="default" className="p-4">
@@ -107,7 +107,7 @@ export const LobbyPage: React.FC = () => {
                         playSfx('click');
                         setSelectedZone(z);
                       }}
-                      className={`font-heading flex items-center justify-between rounded-xl border-2 px-3.5 py-2.5 text-xs font-bold uppercase tracking-wider transition ${
+                      className={`font-heading flex items-center justify-center rounded-xl border-2 px-1.5 py-2.5 lg:justify-between lg:px-3.5 text-xs font-bold uppercase tracking-wider transition ${
                         isActive
                           ? 'border-[#070A12] bg-[#FF3B3B] text-white shadow-[0_3px_0_#7F1D1D]'
                           : 'border-[#070A12] bg-[#0B0F1A]/85 text-[#94A3B8] ring-1 ring-inset ring-[#243047] hover:text-[#E2E8F0]'
@@ -266,7 +266,7 @@ export const LobbyPage: React.FC = () => {
                 </li>
                 <li className="flex items-start gap-2">
                   <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#FF3B3B]" />
-                  <span>5 rounds · 22m coding · 3m clue · 5m strict majority vote.</span>
+                  <span>5 rounds · 22m coding · 3m clue · 5m vote (one third of valid votes ejects the leader).</span>
                 </li>
               </ul>
             </HudPanel>

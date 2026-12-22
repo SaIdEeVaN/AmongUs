@@ -82,7 +82,7 @@ export const LeaderboardPage: React.FC = () => {
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="font-heading text-[11px] font-bold uppercase tracking-[0.24em] text-[#FACC15]">
+            <span className="font-heading mb-1 inline-block rounded-full bg-[#0B0F1A]/85 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.24em] text-[#FACC15]">
               Screen 12 · Championship Standings & ₹10,000 Prize Allocation
             </span>
             <h1 className="font-display game-title-stroke text-4xl uppercase tracking-wider text-[#E2E8F0] sm:text-5xl">
@@ -101,7 +101,9 @@ export const LeaderboardPage: React.FC = () => {
               <Trophy className="h-3.5 w-3.5" />
               Victory Fanfare
             </TacticalButton>
-            <StatusBadge label={`Round ${currentRound} / 5`} tone="cyan" />
+            <span className="rounded-lg bg-[#0B0F1A]/85">
+              <StatusBadge label={`Round ${currentRound} / 5`} tone="cyan" />
+            </span>
           </div>
         </div>
 

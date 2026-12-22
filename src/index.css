@@ -1,4 +1,10 @@
 @import "tailwindcss";
+@import "@fontsource/bangers/400.css";
+@import "@fontsource-variable/fredoka";
+@import "@fontsource-variable/nunito";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
 @import "./styles/tokens.css";
 
 @theme {
@@ -8,9 +14,9 @@
   --color-surface: #151C2B;
   --color-slate-text: #E2E8F0;
 
-  --font-display: 'Bangers', 'Fredoka', sans-serif;
-  --font-heading: 'Fredoka', 'Nunito', sans-serif;
-  --font-sans: 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bangers', 'Fredoka Variable', sans-serif;
+  --font-heading: 'Fredoka Variable', 'Nunito Variable', sans-serif;
+  --font-sans: 'Nunito Variable', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 

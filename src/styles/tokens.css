@@ -29,9 +29,9 @@
   --color-danger: #FF3B3B;
 
   /* Among Us-Inspired Game Typography */
-  --font-display: 'Bangers', 'Fredoka', sans-serif;
-  --font-heading: 'Fredoka', 'Nunito', sans-serif;
-  --font-body: 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bangers', 'Fredoka Variable', sans-serif;
+  --font-heading: 'Fredoka Variable', 'Nunito Variable', sans-serif;
+  --font-body: 'Nunito Variable', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Spacing & Radii */

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import Editor from '@monaco-editor/react';
 import {
   Play,
   Send,
@@ -17,11 +16,13 @@ import {
   Activity,
 } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
+import { CodeEditor } from '@/components/editor/CodeEditor';
 import { Navbar } from '@/components/layout/Navbar';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { GameTaskBar } from '@/components/ui/GameTaskBar';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
@@ -180,7 +181,7 @@ export const GameplayPage: React.FC = () => {
         </HudPanel>
 
         {/* Main 3-Column IDE Workspace */}
-        <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Left Panel */}
           <div className="space-y-4 lg:col-span-3">
             <HudPanel tone="cyan" className="p-4">
@@ -281,7 +282,7 @@ export const GameplayPage: React.FC = () => {
             </HudPanel>
           </div>
 
-          {/* Center Panel: Practical Distraction-Free Monaco Editor */}
+          {/* Center Panel: Practical Distraction-Free Editor */}
           <div className="flex flex-col gap-4 lg:col-span-6">
             <HudPanel tone="default" className="flex flex-1 flex-col overflow-hidden">
               <div className="flex items-center justify-between border-b border-[#243047] bg-[#0E1424] px-4 py-2.5">
@@ -296,26 +297,12 @@ export const GameplayPage: React.FC = () => {
               </div>
 
               <div className="h-[390px] w-full bg-[#1e1e1e] sm:h-[440px]">
-                <Editor
-                  height="100%"
-                  language="python"
-                  theme="vs-dark"
+                <CodeEditor
+                  key={`${currentRound}-${activeFile}`}
+                  label={`Code editor, ${activeFile}`}
                   value={activeFileContent}
-                  onChange={(value) => {
-                    if (typeof value === 'string' && !isSpectator) {
-                      updateCodeFile(currentRound, activeFile, value);
-                    }
-                  }}
-                  options={{
-                    readOnly: isSpectator,
-                    fontFamily: 'JetBrains Mono, Consolas, monospace',
-                    minimap: { enabled: false },
-                    fontSize: 13.5,
-                    lineNumbers: 'on',
-                    scrollBeyondLastLine: false,
-                    automaticLayout: true,
-                    padding: { top: 14 },
-                  }}
+                  readOnly={isSpectator}
+                  onChange={(value) => updateCodeFile(currentRound, activeFile, value)}
                 />
               </div>
 
@@ -440,10 +427,10 @@ export const GameplayPage: React.FC = () => {
 
             <HudPanel tone="red" className="p-4">
               <div className="font-heading mb-2 text-xs font-bold uppercase tracking-wider text-[#FF6B6B]">
-                Phase Controls (Demo Flow)
+                {DEMO_MODE ? 'Phase Controls (Demo Flow)' : 'Phase Controls'}
               </div>
               <p className="mb-3 text-xs text-[#94A3B8]">
-                Trigger the 3m Clue Reveal or 5m Emergency Meeting phase.
+                Open the 3m Clue Reveal or 5m Emergency Meeting screen.
               </p>
               <div className="space-y-2">
                 <TacticalButton

@@ -45,6 +45,9 @@ export function setProdToken(token: string | null): void {
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!RUNTIME_CONFIG.apiBaseUrl) {
+    throw new Error('Organizer sign-in is closed: this build has no API address (VITE_API_BASE_URL).');
+  }
   const token = getProdToken();
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json');
@@ -52,12 +55,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const res = await fetch(`${RUNTIME_CONFIG.apiBaseUrl}${path}`, {
-    ...init,
-    headers,
-  });
-
-  const payload = (await res.json()) as ApiEnvelope<T> & Record<string, unknown>;
+  let res: Response;
+  let payload: ApiEnvelope<T> & Record<string, unknown>;
+  try {
+    res = await fetch(`${RUNTIME_CONFIG.apiBaseUrl}${path}`, { ...init, headers });
+    payload = await res.json();
+  } catch {
+    throw new Error('The API did not answer. Check that it is running, then try again.');
+  }
   if (!res.ok || payload.success === false) {
     throw new Error(payload.error?.message || `API request failed (${res.status})`);
   }

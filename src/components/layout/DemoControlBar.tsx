@@ -133,6 +133,7 @@ export const DemoControlBar: React.FC = () => {
                     key={route.id}
                     type="button"
                     onClick={() => {
+                      if (route.id === 'admin') setDemoPersona('admin');
                       navigate(route.path);
                     }}
                     className={`flex cursor-pointer items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs transition ${

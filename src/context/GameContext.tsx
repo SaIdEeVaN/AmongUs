@@ -19,9 +19,13 @@ import {
   INITIAL_SCORING,
   INITIAL_ZONES,
   ROUND_CHALLENGES,
+  makeAccessCode,
 } from '@/data/mockGameData';
+import { DEMO_MODE, RUNTIME_CONFIG } from '@/config/runtimeMode';
+import { SKIP, describeTally, tallyVotes, votesNeeded } from '@/rules/voting';
+import { apiClient } from '@/services/apiClient';
 
-const STORAGE_KEY = 'among_us_platform_demo_v1';
+const STORAGE_KEY = RUNTIME_CONFIG.stateStorageKey;
 
 interface RegisterPayload {
   teamName: string;
@@ -64,16 +68,19 @@ function buildInitialCodeFiles(): Record<number, Record<string, string>> {
   return map;
 }
 
+const SAMPLE_TALLY = { A04: 5, A02: 3, A05: 2, [SKIP]: 2 };
+const SAMPLE_BALLOTS = Object.entries(SAMPLE_TALLY).flatMap(([id, n]) => Array<string>(n).fill(id));
+
 const DEFAULT_ELIMINATION: EliminationResult = {
   round: 2,
   zone: 'A',
   eliminatedTeamId: 'A04',
   eliminatedTeamName: 'ByteForce',
   revealedRole: 'impostor',
-  reason: 'Strict majority reached (7 / 12 active zone votes).',
+  reason: describeTally(tallyVotes(SAMPLE_BALLOTS)),
   totalActiveVoters: 12,
   totalVotesCast: 12,
-  tally: { A04: 7, A02: 3, A05: 1, SKIP: 1 },
+  tally: SAMPLE_TALLY,
 };
 
 function createDefaultState(): PersistedState {
@@ -97,6 +104,9 @@ function createDefaultState(): PersistedState {
   };
 }
 
+/** Outside demo mode these are never saved or restored: organizer access lasts until the page reloads. */
+const SIGNED_OUT = { isAdmin: false, demoRoleOverride: null };
+
 function loadState(): PersistedState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -106,6 +116,7 @@ function loadState(): PersistedState {
     return {
       ...fallback,
       ...parsed,
+      ...(DEMO_MODE ? {} : SIGNED_OUT),
       codeFilesByRound: { ...fallback.codeFilesByRound, ...(parsed.codeFilesByRound || {}) },
       zones: { ...fallback.zones, ...(parsed.zones || {}) },
       votes: { ...fallback.votes, ...(parsed.votes || {}) },
@@ -121,7 +132,8 @@ interface GameContextValue extends PersistedState {
   isSpectator: boolean;
   registerTeam: (payload: RegisterPayload) => Team;
   loginParticipant: (teamId: string, accessCode: string) => { ok: boolean; error?: string };
-  loginAdmin: (passcode: string) => { ok: boolean; error?: string };
+  /** Demo mode checks the passcode alone; a production build asks the prototype's own API. */
+  loginAdmin: (passcode: string, email?: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   setDemoPersona: (persona: 'crewmate' | 'impostor' | 'spectator' | 'admin') => void;
   selectCurrentTeam: (teamId: string) => void;
@@ -159,9 +171,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Persist to localStorage
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(DEMO_MODE ? state : { ...state, ...SIGNED_OUT }),
+      );
     } catch {
-      // ignore storage quota issues in demo mode
+      // ignore storage quota issues
     }
   }, [state]);
 
@@ -216,8 +231,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const registerTeam = (payload: RegisterPayload): Team => {
     const targetZone: ZoneId = payload.preferredZone || 'A';
     const zoneTeams = state.teams.filter((t) => t.zone === targetZone);
-    const nextNum = String(zoneTeams.length + 1).padStart(2, '0');
-    const newId = `${targetZone}${nextNum}`;
+    // Teams can be moved between zones, so count up to the first id nobody holds.
+    let num = zoneTeams.length + 1;
+    const idFor = (n: number) => `${targetZone}${String(n).padStart(2, '0')}`;
+    while (state.teams.some((t) => t.id === idFor(num))) num++;
+    const newId = idFor(num);
     const newTeam: Team = {
       id: newId,
       name: payload.teamName.trim(),
@@ -225,7 +243,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       college: payload.college.trim(),
       contactEmail: payload.p1Email.trim(),
       contactPhone: payload.contactPhone.trim(),
-      accessCode: `AMONG-${newId}`,
+      accessCode: makeAccessCode(newId),
       members: [
         {
           name: payload.p1Name.trim(),
@@ -268,13 +286,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const normalizedId = teamId.trim().toUpperCase();
     const normalizedCode = accessCode.trim().toUpperCase();
     const found = state.teams.find((t) => t.id.toUpperCase() === normalizedId);
-    if (!found) {
-      return { ok: false, error: `Team ID "${normalizedId}" not found. Try A01 or A04.` };
-    }
-    if (normalizedCode !== found.accessCode.toUpperCase() && normalizedCode !== 'DEMO') {
+    const codeOk =
+      normalizedCode === found?.accessCode.toUpperCase() || (DEMO_MODE && normalizedCode === 'DEMO');
+    if (!found || !codeOk) {
+      // One message for both, so the form never confirms an id or prints a code.
       return {
         ok: false,
-        error: `Invalid access code. Expected "${found.accessCode}" (or "DEMO").`,
+        error: DEMO_MODE
+          ? 'That Team ID and access code do not match. Try A01 with the code DEMO.'
+          : 'That Team ID and access code do not match.',
       };
     }
     setState((prev) => ({
@@ -290,10 +310,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { ok: true };
   };
 
-  const loginAdmin = (passcode: string) => {
-    const code = passcode.trim().toUpperCase();
-    if (code !== 'ADMIN-2026' && code !== 'ADMIN' && code !== 'DEMO') {
-      return { ok: false, error: 'Invalid organizer passcode. Use "ADMIN-2026" for demo access.' };
+  const loginAdmin = async (passcode: string, email = '') => {
+    if (DEMO_MODE) {
+      if (!['ADMIN-2026', 'ADMIN', 'DEMO'].includes(passcode.trim().toUpperCase())) {
+        return { ok: false, error: 'Invalid organizer passcode. Use "ADMIN-2026" for demo access.' };
+      }
+    } else {
+      try {
+        const staff = await apiClient.loginStaff(email.trim(), passcode);
+        if (staff.accountRole?.toLowerCase() !== 'admin') {
+          return { ok: false, error: 'This account cannot open the organizer console.' };
+        }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Organizer sign-in failed.' };
+      }
     }
     setState((prev) => ({
       ...prev,
@@ -516,7 +546,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let countB = Object.values(existing).filter((v) => v === altSuspect).length;
         const remaining = activeTeams.filter((t) => !existing[t.id]);
         remaining.forEach((team, idx) => {
-          // Leave 1 ballot as SKIP when total active teams is odd so A == B holds exactly
+          // Leave the last ballot as SKIP when it would break the tie
           if (idx === remaining.length - 1 && countA === countB) {
             existing[team.id] = 'SKIP';
           } else if (countA <= countB) {
@@ -528,15 +558,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         });
       } else {
-        const needed = Math.floor(activeTeams.length / 2) + 1;
+        // The suspect gets just over a third and the rest split, so the leader goes with a plurality.
+        const needed = votesNeeded(activeTeams.length + 2);
         let primaryCount = Object.values(existing).filter((v) => v === primarySuspect).length;
+        let split = 0;
         activeTeams.forEach((team) => {
           if (existing[team.id]) return;
-          if (primaryCount < needed) {
+          if (primaryCount < needed && team.id !== primarySuspect) {
             existing[team.id] = primarySuspect;
             primaryCount++;
           } else {
-            existing[team.id] = team.role === 'impostor' ? altSuspect : 'SKIP';
+            existing[team.id] = split++ % 2 === 0 && team.id !== altSuspect ? altSuspect : SKIP;
           }
         });
       }
@@ -559,55 +591,25 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resolveZoneVoting = (zone: ZoneId): EliminationResult => {
     const activeTeams = state.teams.filter((t) => t.zone === zone && !t.eliminated);
     const zoneVotes = state.votes[zone] || {};
-    const tally: Record<string, number> = {};
+    // Only teams still in play vote, and only for Skip or a team still in play.
+    const isActive = (id: string) => activeTeams.some((t) => t.id === id);
+    const ballots = Object.entries(zoneVotes)
+      .filter(([voterId, targetId]) => isActive(voterId) && (targetId === SKIP || isActive(targetId)))
+      .map(([, targetId]) => targetId);
+    const vote = tallyVotes(ballots);
+    const eliminatedTeam = activeTeams.find((t) => t.id === vote.ejected);
 
-    Object.entries(zoneVotes).forEach(([voterId, targetId]) => {
-      const voterActive = activeTeams.some((t) => t.id === voterId);
-      if (!voterActive) return;
-      tally[targetId] = (tally[targetId] || 0) + 1;
-    });
-
-    const totalVotesCast = Object.values(tally).reduce((acc, n) => acc + n, 0);
-    const threshold = totalVotesCast / 2; // strictly > 50% of valid votes
-
-    const teamEntries = Object.entries(tally).filter(([id]) => id !== 'SKIP');
-    teamEntries.sort((a, b) => b[1] - a[1]);
-
-    const topEntry = teamEntries[0];
-    const secondEntry = teamEntries[1];
-    const isTie = Boolean(topEntry && secondEntry && topEntry[1] === secondEntry[1]);
-    const hasMajority = Boolean(topEntry && topEntry[1] > threshold && !isTie && totalVotesCast > 0);
-
-    let eliminatedTeam: Team | undefined;
-    if (hasMajority && topEntry) {
-      eliminatedTeam = activeTeams.find((t) => t.id === topEntry[0]);
-    }
-
-    const computedResult: EliminationResult = eliminatedTeam
-      ? {
-          round: state.currentRound,
-          zone,
-          eliminatedTeamId: eliminatedTeam.id,
-          eliminatedTeamName: eliminatedTeam.name,
-          revealedRole: eliminatedTeam.role,
-          reason: `Strict majority reached (${topEntry[1]} / ${totalVotesCast} valid votes > 50%).`,
-          totalActiveVoters: activeTeams.length,
-          totalVotesCast,
-          tally,
-        }
-      : {
-          round: state.currentRound,
-          zone,
-          eliminatedTeamId: null,
-          eliminatedTeamName: null,
-          revealedRole: null,
-          reason: isTie
-            ? 'Vote resulted in a tie — per protocol, no team was eliminated.'
-            : 'No team received more than 50% of valid votes — no elimination.',
-          totalActiveVoters: activeTeams.length,
-          totalVotesCast,
-          tally,
-        };
+    const computedResult: EliminationResult = {
+      round: state.currentRound,
+      zone,
+      eliminatedTeamId: eliminatedTeam?.id ?? null,
+      eliminatedTeamName: eliminatedTeam?.name ?? null,
+      revealedRole: eliminatedTeam?.role ?? null,
+      reason: describeTally(vote),
+      totalActiveVoters: activeTeams.length,
+      totalVotesCast: vote.valid,
+      tally: vote.skips ? { ...vote.counts, [SKIP]: vote.skips } : vote.counts,
+    };
 
     setState((prev) => {
       const updatedTeams = prev.teams.map((t) => {

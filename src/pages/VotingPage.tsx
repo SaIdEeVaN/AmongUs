@@ -9,9 +9,11 @@ import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { GameTaskBar } from '@/components/ui/GameTaskBar';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
+import { SKIP, votesNeeded } from '@/rules/voting';
 import { formatTimer } from '@/utils/formatters';
 
 export const VotingPage: React.FC = () => {
@@ -19,6 +21,7 @@ export const VotingPage: React.FC = () => {
   const {
     teams,
     currentTeam,
+    isAdmin,
     isSpectator,
     currentRound,
     votes,
@@ -55,7 +58,6 @@ export const VotingPage: React.FC = () => {
   const zoneVotes = votes[zone] || {};
   const myLockedVote = zoneVotes[currentTeam.id];
   const votesCastCount = activeTeams.filter((t) => Boolean(zoneVotes[t.id])).length;
-  const majorityThreshold = Math.floor(activeTeams.length / 2) + 1;
 
   const tallyByTarget: Record<string, number> = {};
   Object.values(zoneVotes).forEach((target) => {
@@ -143,11 +145,12 @@ export const VotingPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-4 grid items-center gap-3 border-t border-[#243047] pt-3 md:grid-cols-12">
+          <div className="mt-4 grid grid-cols-1 items-center gap-3 border-t border-[#243047] pt-3 md:grid-cols-12">
             <p className="text-xs font-medium text-[#94A3B8] md:col-span-7">
-              Protocol: One vote per active team. Strictly more than 50% of valid votes (
-              <strong className="text-[#E2E8F0]">{majorityThreshold}+</strong> out of{' '}
-              {activeTeams.length}) required to eject; ties yield no elimination.
+              Protocol: One vote per active team. The leader is ejected with at least one third of the
+              valid votes (
+              <strong className="text-[#E2E8F0]">{votesNeeded(activeTeams.length)}</strong> if all{' '}
+              {activeTeams.length} teams vote). A tie, or Skip in the lead, ejects nobody.
             </p>
             <div className="md:col-span-5">
               <GameTaskBar
@@ -166,7 +169,8 @@ export const VotingPage: React.FC = () => {
             const isSelected = selectedSuspect === team.id;
             const isVotedTarget = myLockedVote === team.id;
             const voteCount = tallyByTarget[team.id] || 0;
-            const disabled = team.eliminated || isSpectator || Boolean(myLockedVote);
+            const isMe = team.id === currentTeam.id;
+            const disabled = team.eliminated || isMe || isSpectator || Boolean(myLockedVote);
 
             return (
               <motion.button
@@ -209,6 +213,8 @@ export const VotingPage: React.FC = () => {
                 <span className="mt-0.5 text-[11px] text-[#94A3B8]">
                   {team.eliminated
                     ? 'ELIMINATED'
+                    : isMe
+                      ? 'Your squad'
                     : `${team.members[0].name.split(' ')[0]} & ${team.members[1].name.split(' ')[0]}`}
                 </span>
 
@@ -232,7 +238,7 @@ export const VotingPage: React.FC = () => {
                 disabled={isSpectator || Boolean(myLockedVote)}
                 onClick={() => {
                   playSfx('click');
-                  setSelectedSuspect('SKIP');
+                  setSelectedSuspect(SKIP);
                 }}
                 className={`font-heading inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2 text-xs font-bold uppercase tracking-wider shadow-[0_3px_0_#070A12] transition disabled:opacity-50 ${
                   selectedSuspect === 'SKIP' || myLockedVote === 'SKIP'
@@ -263,29 +269,39 @@ export const VotingPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <TacticalButton
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  simulateRemainingVotes(zone, false);
-                  pushToast('BALLOTS SIMULATED', `Zone ${zone} votes populated`, 'cyan');
-                }}
-              >
-                Simulate Zone Votes
-              </TacticalButton>
-              <TacticalButton
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  simulateRemainingVotes(zone, true);
-                  pushToast('TIE SIMULATED', '50/50 split ballot scenario ready', 'gold');
-                }}
-              >
-                Simulate Tie
-              </TacticalButton>
-              <TacticalButton variant="accent" size="md" onClick={handleResolveAndReveal}>
-                Tally Votes & Reveal
-              </TacticalButton>
+              {DEMO_MODE && (
+                <>
+                  <TacticalButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      simulateRemainingVotes(zone, false);
+                      pushToast('BALLOTS SIMULATED', `Zone ${zone} votes populated`, 'cyan');
+                    }}
+                  >
+                    Simulate Zone Votes
+                  </TacticalButton>
+                  <TacticalButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      simulateRemainingVotes(zone, true);
+                      pushToast('TIE SIMULATED', 'The top two suspects are level', 'gold');
+                    }}
+                  >
+                    Simulate Tie
+                  </TacticalButton>
+                </>
+              )}
+              {DEMO_MODE || isAdmin ? (
+                <TacticalButton variant="accent" size="md" onClick={handleResolveAndReveal}>
+                  Tally Votes & Reveal
+                </TacticalButton>
+              ) : (
+                <span className="text-xs text-[#94A3B8]">
+                  The organizer tallies the votes when the ballot closes.
+                </span>
+              )}
             </div>
           </div>
         </HudPanel>

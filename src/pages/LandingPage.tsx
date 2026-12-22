@@ -14,7 +14,6 @@ import {
   Lock,
   ChevronRight,
   Terminal,
-  Mail,
   MapPin,
   Play,
   UserPlus,
@@ -34,6 +33,7 @@ import {
   PRIZE_POOL,
   EVENT_RULES,
 } from '@/data/eventData';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 
 const STAT_ICONS = [Users, Layers, Code2, Clock];
@@ -63,7 +63,7 @@ const HOW_TO_PLAY_STEPS = [
   {
     step: '04',
     title: 'Analyze Clues & Vote',
-    desc: '3 minutes of log-backed clue reveals followed by a 5-minute >50% majority ejection vote.',
+    desc: '3 minutes of log-backed clue reveals followed by a 5-minute vote: the leader needs one third of the valid votes.',
     icon: Vote,
     tone: 'red' as const,
   },
@@ -97,7 +97,7 @@ export const LandingPage: React.FC = () => {
           {/* Mobile (<640px): Full-width 16:9 panoramic visual preserving Red & Cyan uncropped */}
           <div className="relative block aspect-[16/9] w-full overflow-hidden sm:hidden">
             <motion.img
-              src="/assets/backgrounds/hero-background.png"
+              src="/assets/backgrounds/hero-background.webp"
               alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
               loading="eager"
               decoding="async"
@@ -113,7 +113,7 @@ export const LandingPage: React.FC = () => {
           <div className="relative flex flex-col items-center justify-center px-4 pb-12 pt-4 sm:min-h-[calc(100vh-64px)] sm:px-6 sm:py-16 lg:px-8">
             {/* Supplied hero-background.png for sm+ viewports */}
             <motion.img
-              src="/assets/backgrounds/hero-background.png"
+              src="/assets/backgrounds/hero-background.webp"
               alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
               loading="eager"
               decoding="async"
@@ -217,7 +217,7 @@ export const LandingPage: React.FC = () => {
                     <ChevronRight className="h-4 w-4" />
                   </TacticalButton>
                 </Link>
-                <Link to="/login">
+                <Link to="/login" state={{ mode: 'admin' }}>
                   <TacticalButton variant="accent" size="lg">
                     Admin Access
                   </TacticalButton>
@@ -225,29 +225,31 @@ export const LandingPage: React.FC = () => {
               </motion.div>
 
               {/* Compact Demo Switch Links */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.55 }}
-                className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => launchDemoJourney('crewmate')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00E5FF]/50 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#00E5FF] backdrop-blur-xs transition hover:bg-[#00E5FF]/20"
+              {DEMO_MODE && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.6, delay: 0.55 }}
+                  className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs"
                 >
-                  <Play className="h-3 w-3" />
-                  Demo: Crewmate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => launchDemoJourney('impostor')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FF3B3B]/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#FF6B6B] backdrop-blur-xs transition hover:bg-[#FF3B3B]/20"
-                >
-                  <Bug className="h-3 w-3" />
-                  Demo: Impostor
-                </button>
-              </motion.div>
+                  <button
+                    type="button"
+                    onClick={() => launchDemoJourney('crewmate')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00E5FF]/50 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#00E5FF] backdrop-blur-xs transition hover:bg-[#00E5FF]/20"
+                  >
+                    <Play className="h-3 w-3" />
+                    Demo: Crewmate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => launchDemoJourney('impostor')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FF3B3B]/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#FF6B6B] backdrop-blur-xs transition hover:bg-[#FF3B3B]/20"
+                  >
+                    <Bug className="h-3 w-3" />
+                    Demo: Impostor
+                  </button>
+                </motion.div>
+              )}
             </motion.div>
           </div>
         </section>
@@ -331,9 +333,11 @@ export const LandingPage: React.FC = () => {
                     <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">CREWMATES</h3>
                   </div>
                 </div>
-                <Link to="/role-reveal/crewmate">
-                  <StatusBadge label="Preview Reveal" tone="cyan" />
-                </Link>
+                {DEMO_MODE && (
+                  <Link to="/role-reveal/crewmate">
+                    <StatusBadge label="Preview Reveal" tone="cyan" />
+                  </Link>
+                )}
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
                 Work as a two-person squad to diagnose syntax, logic, and integration defects in the
@@ -355,9 +359,11 @@ export const LandingPage: React.FC = () => {
                     <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">IMPOSTORS</h3>
                   </div>
                 </div>
-                <Link to="/role-reveal/impostor">
-                  <StatusBadge label="Preview Reveal" tone="danger" />
-                </Link>
+                {DEMO_MODE && (
+                  <Link to="/role-reveal/impostor">
+                    <StatusBadge label="Preview Reveal" tone="danger" />
+                  </Link>
+                )}
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
                 Submit controlled, reversible sabotage requests to your zone moderator—such as logic
@@ -399,7 +405,7 @@ export const LandingPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="mt-8 grid gap-6 lg:grid-cols-12">
+          <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
             <HudPanel tone="default" className="p-6 lg:col-span-7">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="font-heading text-lg font-bold uppercase text-[#E2E8F0]">
@@ -544,7 +550,7 @@ export const LandingPage: React.FC = () => {
         {/* ==================== 05. CONTACT & ACCESS ==================== */}
         <section id="contact" className="mx-auto max-w-7xl px-4 pb-20 pt-8 sm:px-6 lg:px-8">
           <HudPanel tone="red" className="p-6 sm:p-10">
-            <div className="grid items-center gap-8 lg:grid-cols-12">
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
               <div className="lg:col-span-8">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.22em] text-[#FF3B3B]">
                   <Terminal className="h-4 w-4" />
@@ -563,10 +569,6 @@ export const LandingPage: React.FC = () => {
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="h-4 w-4 text-[#00E5FF]" />
                     5 Isolated Zone Labs · 50–60 Team Workstations
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Mail className="h-4 w-4 text-[#FF3B3B]" />
-                    mission-control@amongus-tech.dev
                   </span>
                 </div>
               </div>

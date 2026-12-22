@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import Editor from '@monaco-editor/react';
 import { Bug, Clock, ShieldAlert, CheckCircle2, XCircle, Hourglass, Send, Terminal } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
+import { CodeEditor } from '@/components/editor/CodeEditor';
 import { Navbar } from '@/components/layout/Navbar';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { GameTaskBar } from '@/components/ui/GameTaskBar';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
@@ -69,14 +70,17 @@ export const SabotagePage: React.FC = () => {
               Impostor Clearance Required
             </h2>
             <p className="mx-auto mt-1 max-w-lg text-xs text-[#94A3B8]">
-              Screen 08 is visible only to Impostor teams during live gameplay. Switch your Demo
-              Persona to Impostor below to test controlled sabotage requests.
+              Screen 08 is visible only to Impostor teams during live gameplay.
+              {DEMO_MODE &&
+                ' Switch your Demo Persona to Impostor below to test controlled sabotage requests.'}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
-              <TacticalButton variant="primary" size="sm" onClick={() => setDemoPersona('impostor')}>
-                <Bug className="h-4 w-4" />
-                Switch Demo Persona to Impostor
-              </TacticalButton>
+              {DEMO_MODE && (
+                <TacticalButton variant="primary" size="sm" onClick={() => setDemoPersona('impostor')}>
+                  <Bug className="h-4 w-4" />
+                  Switch Demo Persona to Impostor
+                </TacticalButton>
+              )}
               <Link to="/gameplay">
                 <TacticalButton variant="ghost" size="sm">
                   Return to Coding IDE
@@ -122,7 +126,7 @@ export const SabotagePage: React.FC = () => {
           </div>
         </HudPanel>
 
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
             <HudPanel tone="red" className="p-5">
               <h2 className="font-heading text-sm font-bold uppercase tracking-wider text-[#E2E8F0]">
@@ -192,21 +196,12 @@ export const SabotagePage: React.FC = () => {
               </div>
 
               <div className="h-[240px] w-full bg-[#1e1e1e]">
-                <Editor
-                  height="100%"
-                  language="python"
-                  theme="vs-dark"
+                <CodeEditor
+                  key={selectedMission.id}
+                  label={`Sabotage patch for ${selectedMission.targetFile}`}
                   value={codeSnippet}
-                  onChange={(v) => typeof v === 'string' && setCodeSnippet(v)}
-                  options={{
-                    readOnly: isSpectator || effectiveRole !== 'impostor',
-                    fontFamily: 'JetBrains Mono, Consolas, monospace',
-                    minimap: { enabled: false },
-                    fontSize: 13,
-                    scrollBeyondLastLine: false,
-                    automaticLayout: true,
-                    padding: { top: 12 },
-                  }}
+                  readOnly={isSpectator || effectiveRole !== 'impostor'}
+                  onChange={setCodeSnippet}
                 />
               </div>
 
@@ -231,7 +226,9 @@ export const SabotagePage: React.FC = () => {
                 <h3 className="font-heading text-sm font-bold uppercase text-[#E2E8F0]">
                   Sabotage Submission History (Zone {currentTeam.zone})
                 </h3>
-                <span className="text-[11px] text-[#64748B]">Simulated Moderator Review</span>
+                <span className="text-[11px] text-[#94A3B8]">
+                  {DEMO_MODE ? 'Simulated Moderator Review' : 'Moderator Review'}
+                </span>
               </div>
 
               <div className="space-y-2.5">
@@ -264,17 +261,19 @@ export const SabotagePage: React.FC = () => {
                             <Hourglass className="h-3 w-3" />
                             Pending
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              reviewSabotageRequest(req.id, 'approved', 'Approved via demo simulator');
-                              playSfx('taskComplete');
-                              pushToast('SABOTAGE APPROVED', `${req.id} merged into zone snapshot.`, 'danger');
-                            }}
-                            className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
-                          >
-                            Simulate Approve
-                          </button>
+                          {DEMO_MODE && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                reviewSabotageRequest(req.id, 'approved', 'Approved via demo simulator');
+                                playSfx('taskComplete');
+                                pushToast('SABOTAGE APPROVED', `${req.id} merged into zone snapshot.`, 'danger');
+                              }}
+                              className="rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/25"
+                            >
+                              Simulate Approve
+                            </button>
+                          )}
                         </>
                       ) : req.status === 'approved' ? (
                         <span className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-400">
