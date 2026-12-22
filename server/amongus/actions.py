@@ -638,7 +638,7 @@ class ActionsMixin:
         cursor = self.db.execute(
             "INSERT INTO submissions (team_id, round_no, kind, received_at, rt, path, sha256, size, status, late, result, scored_at, runner, language, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (team_id, number, kind, self.now(), rt, str(path), sha, len(data), "late" if late else ("scored" if twin else "queued"), 1 if late else 0,
-             twin["result"] if twin and not late else None, self.now() if twin and not late else None, twin["runner"] if twin else None, language, "browser" if trusted else "laptop"))
+             twin["result"] if twin and not late else None, self.now() if twin and not late else None, twin["runner"] if twin else None, language, "browser" if expected_round or workspace_round else "laptop"))
         sub_id = cursor.lastrowid
         self.db.audit(team_id, "submission_received", str(sub_id), {"kind": kind, "late": late, "bytes": len(data), "cached": bool(twin)})
         if not late:

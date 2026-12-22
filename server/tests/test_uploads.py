@@ -25,3 +25,10 @@ def test_judges_look_up_any_team_and_nobody_else_can(world):
     assert world.get(world.staff("judge1"), "/api/admin/uploads/T99").status_code == 404
     for who in (world.team("T02"), world.staff("mc"), world.staff("mod1")):
         assert world.get(who, "/api/admin/uploads/T01").status_code in (401, 403)
+
+
+def test_an_upload_from_the_browser_workspace_says_so(world):
+    world.start()
+    assert world.post(world.team("T01"), "/api/workspace/open").status_code == 200
+    assert world.post(world.team("T01"), "/api/workspace/submit").status_code == 200
+    assert world.game.upload_history("T01")[0]["source"] == "browser"
