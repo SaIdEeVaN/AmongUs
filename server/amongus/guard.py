@@ -174,6 +174,7 @@ class Guard:
 
 
 MAX_BODY_BYTES = 4 * 1024 * 1024  # twice the largest upload: nothing a screen or a laptop sends comes near it
+MAX_JSON_BYTES = 1024 * 1024  # a source file with every character escaped is under this; parsing more would hold up the clock
 BINARY_PATHS = {"/api/ship/submit", "/api/ship/reactor-check"}  # a zip, not JSON
 
 
@@ -213,13 +214,14 @@ class RequestBodies:
         if scope["type"] != "http" or not scope.get("path", "").startswith("/api/") or scope.get("method") in ("GET", "HEAD", "OPTIONS"):
             return await self.app(scope, receive, send)
         chunks, size = [], 0
+        limit = MAX_BODY_BYTES if scope["path"] in BINARY_PATHS else MAX_JSON_BYTES
         while True:
             message = await receive()
             if message["type"] != "http.request":
                 return  # the sender hung up
             chunks.append(message.get("body", b""))
             size += len(chunks[-1])
-            if size > MAX_BODY_BYTES:
+            if size > limit:
                 return await _reply(send, 413, "That request is too large.")
             if not message.get("more_body"):
                 break

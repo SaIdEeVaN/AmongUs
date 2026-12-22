@@ -65,7 +65,10 @@ def lock_data_dir(data_dir):
         else:
             import fcntl
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except OSError as error:
+        if os.name != "nt" and not isinstance(error, BlockingIOError):
+            print("warning: this filesystem cannot lock %s, so a second server would not be noticed: %s" % (data_dir, error))
+            return held
         held.close()
         raise RuntimeError("Another server is already running on %s. Stop it first, or choose another --data folder." % data_dir) from None
     return held

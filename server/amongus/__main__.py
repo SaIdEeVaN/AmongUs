@@ -175,6 +175,8 @@ def demo(args):
                     time.sleep(3600)
             time.sleep(args.dwell)  # let the finale play, then start a fresh event
             game.restore_snapshot("demo-start")
+            if game.event()["paused_at"]:  # the snapshot was taken mid-round: it comes back paused
+                game.resume("demo")
             shutil.rmtree(data_dir / "bots", ignore_errors=True)
     except KeyboardInterrupt:
         pass

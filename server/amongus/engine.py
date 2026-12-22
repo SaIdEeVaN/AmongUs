@@ -830,6 +830,7 @@ class GameCore:
             with self.db.lock:
                 self._prune_sessions()
                 active = self.db.query("SELECT * FROM sessions")
+                staff = self.db.query("SELECT username, role, zone, pw_hash, salt FROM staff")  # a rotated password stays rotated
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
                 # A snapshot of a running round comes back paused at the moment it was taken, like a recovered backup.
@@ -842,6 +843,9 @@ class GameCore:
                 saved = {token if token.startswith("sha256:") else _session_key(token)
                          for (token,) in self.db.conn.execute("SELECT token FROM sessions")}
                 with self.db.tx():
+                    for row in staff:
+                        self.db.execute("INSERT OR REPLACE INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
+                                        (row["username"], row["role"], row["zone"], row["pw_hash"], row["salt"]))
                     self.db.execute("DELETE FROM sessions")
                     for row in active:
                         if not keep_sessions and row["token"] not in saved:

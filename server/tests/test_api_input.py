@@ -11,7 +11,7 @@ from conftest import PACK, make_zip
 from fastapi.testclient import TestClient
 
 from amongus import hub as hub_module
-from amongus.guard import MAX_BODY_BYTES, client_address
+from amongus.guard import MAX_BODY_BYTES, MAX_JSON_BYTES, client_address
 from amongus.main import create_app
 
 
@@ -260,3 +260,36 @@ def test_a_damaged_zip_is_refused(world, index):
     world.start()
     reply = world.client.post("/api/ship/submit", headers=world.team("T01"), content=damaged_zips()[index])
     assert reply.status_code == 400, reply.text
+
+
+@pytest.mark.parametrize("at", ["nan", "-inf"])
+def test_a_start_time_written_as_text_cannot_break_the_health_check(world, at):
+    assert world.post(world.staff("admin"), "/api/admin/start-time", {"at": at}).status_code == 400
+    assert world.client.get("/api/health").status_code == 200
+
+
+def test_a_list_for_a_team_in_a_strategy_award_is_refused(world):
+    body = {"team": ["x"], "points": 1, "reason": "r", "category": "strategy"}
+    assert world.post(world.staff("judge1"), "/api/admin/adjust", body).status_code == 404
+
+
+def test_a_moderator_cannot_log_a_dispute_for_another_zone(bare):
+    bare.game.assign_roles(seed="z", zones=2)
+    other = bare.game.db.one("SELECT id FROM teams WHERE zone = 1")["id"]
+    assert bare.post(bare.staff("mod2"), "/api/mod/dispute", {"team": other, "text": "x"}).status_code == 403
+    assert bare.post(bare.staff("mod1"), "/api/mod/dispute", {"team": other, "text": "x"}).status_code == 200
+
+
+def test_json_has_a_smaller_limit_than_an_upload(world):
+    assert raw(world, {}, "/api/login", '{"code":"%s"}' % ("A" * MAX_JSON_BYTES)).status_code == 413
+    world.start()
+    assert world.client.post("/api/ship/submit", headers=world.team("T01"), content=b"x" * (MAX_JSON_BYTES + 1)).status_code == 400
+
+
+def test_restoring_a_snapshot_does_not_bring_back_an_old_staff_password(world):
+    world.game.snapshot("s")
+    old = world.secrets["mod1"]
+    world.game.ensure_staff({"mod1": ("moderator", 1, "rotated-pass")})
+    world.game.restore_snapshot("s")
+    login = lambda password: world.client.post("/api/staff/login", json={"username": "mod1", "password": password}).status_code
+    assert login(old) == 401 and login("rotated-pass") == 200

@@ -9,7 +9,7 @@ import re
 
 from . import config
 from .db import dumps, loads
-from .engine import TIERS, GameError
+from .engine import TIERS, GameError, number_in
 from .sheet import SheetWriter
 
 # Cosmetic names for the zone numbers (the numbers stay the identity: moderator modN, seat Z3-07, the printed cards).
@@ -75,10 +75,7 @@ class LobbyMixin:
         if at in (None, "", 0):
             self.set_setting("start_at", None)
         else:
-            try:
-                at = float(at)
-            except (TypeError, ValueError):
-                raise GameError("Send the start time as a Unix timestamp, or nothing to clear it.")
+            at = number_in(at, "The start time")
             if at < self.now() - 3600 or at > self.now() + 14 * 86400:
                 raise GameError("Pick a start time within the next two weeks.")
             self.set_setting("start_at", at)

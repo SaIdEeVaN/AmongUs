@@ -343,7 +343,10 @@ def build_router(game):
 
     @router.post("/mod/dispute")
     def mod_dispute(body: dict = Body(...), zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
-        game.raise_dispute(body.get("team") or None, body.get("text", ""), actor=s["subject"], zone=zone_for(s, zone))
+        team_id = body.get("team") or None
+        if team_id and s["role"] != "admin" and game.team(team_id)["zone"] != s["zone"]:
+            raise GameError("That team belongs to another zone.", 403)
+        game.raise_dispute(team_id, body.get("text", ""), actor=s["subject"], zone=zone_for(s, zone))
         return {"ok": True}
 
     @router.post("/staff/dispute/{dispute_id}/rule")

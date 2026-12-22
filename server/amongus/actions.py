@@ -733,6 +733,7 @@ class ActionsMixin:
             raise GameError("A reason is required.")
         if category not in ("adjust", "strategy", "penalty"):
             raise GameError("Unknown category.")
+        self.team(team_id)
         points = number_in(points, "Points")
         if abs(points) > 10000:
             raise GameError("That is more points than anyone can earn.")
@@ -742,7 +743,6 @@ class ActionsMixin:
                 raise GameError("Judges can award at most %d strategy points per game." % config.STRATEGY_MAX)
         if category == "penalty":
             points = -abs(points)
-        self.team(team_id)
         self.add_points(team_id, category, points, reason, actor)
         self.db.audit(actor, "score_" + category, team_id, {"points": points, "reason": reason})
         self.touch()
