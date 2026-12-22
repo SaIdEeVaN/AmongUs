@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { api, session } from '../api.js'
+import { api, serverNow, session } from '../api.js'
 import { getPreview } from '../preview.js'
-import { checkDraft, readDrafts, writeDrafts } from './drafts.js'
+import { checkDraft, forgetSent, noteSent, readDrafts, sentByUs, writeDrafts } from './drafts.js'
 import { onRunnerPhase, runTests, runnerPhase, warm } from './runner.js'
 import { runCompiled } from './queue.js'
 import { summarize } from './results.js'
@@ -41,7 +41,7 @@ export function useWarmRunner(enabled) {
   useEffect(() => { if (enabled) warm() }, [enabled])
 }
 
-export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop, toast }) {
+export function useWorkspace({ team, enabled, running, round, rev, teamLanguage, rt, hardStop, toast }) {
   const [view, setView] = useState(null)          // the server's last answer for GET /api/workspace
   const [loadError, setLoadError] = useState('')
   const [drafts, setDrafts] = useState({})        // path -> text typed and not yet confirmed saved
@@ -51,6 +51,15 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   const [submitting, setSubmitting] = useState(false)
   const [acked, setAcked] = useState(() => { try { return new Set(JSON.parse(sessionStorage.getItem(`ws.ack.${round}`) || '[]')) } catch { return new Set() } })
 
+  const [setAside, setSetAside] = useState(null)  // { path, content }: the copy a conflict choice dropped, until the team is sure
+  // it outlives a reload and a visit to another screen, like the drafts do
+  const keepAside = useCallback((next) => {
+    setSetAside(next)
+    try {
+      if (next) tabStorage()?.setItem('ws.aside', JSON.stringify({ ...next, scope: workspace.current?.scope }))
+      else tabStorage()?.removeItem('ws.aside')
+    } catch { /* private mode or full: it stays on this screen */ }
+  }, [])
   const draftsRef = useRef({})
   const conflictRef = useRef(null)
   const versions = useRef({})                      // path -> the version the server last confirmed to this screen
@@ -110,6 +119,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     const changedLanguage = currentLanguage.current !== next.language
     if (workspaceChanged || changedLanguage || next.rev !== revSeen.current) invalidateRun()
     let pending = draftsRef.current
+    if (changedLanguage && currentLanguage.current && Object.keys(pending).length) toast('A teammate changed the language. What you had typed but not saved in the old one was not kept.', 'err', 'NEW LANGUAGE')
     let restored = {}
     if (workspaceChanged || changedLanguage) {
       pending = {}
@@ -124,6 +134,9 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       setTotal(0)
       setRun({ state: 'idle' })
       setRecovered(false)
+      let kept = null
+      try { kept = JSON.parse(tabStorage()?.getItem('ws.aside')) } catch { /* nothing kept */ }
+      setSetAside(kept && kept.scope === current?.scope ? { path: kept.path, content: kept.content } : null)
     }
     setView(next)
     if (!next.open) {
@@ -140,8 +153,12 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       const draft = stored || (Object.hasOwn(pending, file.path)
         ? { content: pending[file.path], version: versions.current[file.path], updated_at: timestamps.current[file.path] }
         : null)
-      const state = checkDraft(file, draft)
-      if (state === 'saved') {
+      const state = checkDraft(file, draft, sentByUs(current.scope, file.path, file.content))
+      if (state === 'ours') {
+        versions.current[file.path] = file.version
+        timestamps.current[file.path] = file.updated_at
+        pending = { ...pending, [file.path]: draft.content }
+      } else if (state === 'saved') {
         versions.current[file.path] = file.version
         timestamps.current[file.path] = file.updated_at
         if (Object.hasOwn(pending, file.path)) pending = omit(pending, file.path)
@@ -162,9 +179,9 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (Object.keys(pending).length) {
       setSave({ state: decision ? 'conflict' : next.locked ? 'locked' : 'dirty', at: 0 })
     } else if (workspaceChanged || hadDrafts || Object.keys(restored).length) {
-      setSave({ state: 'saved', at: Date.now() })
+      setSave({ state: 'saved', at: serverNow() * 1000 })
     }
-  }, [team, round, invalidateRun, commitDrafts, setDecision])
+  }, [team, round, invalidateRun, commitDrafts, setDecision, toast])
 
   const reload = useCallback(async () => {
     if (!enabled) return null
@@ -208,6 +225,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   }, [view?.open, round, language])
   // the team state carries a revision number: a patch landed (or a teammate saved) when it is not the one this screen knows
   useEffect(() => { if (view?.open && rev && rev !== revSeen.current) reload() }, [rev, view?.open, reload])
+  useEffect(() => { if (view?.open && teamLanguage && teamLanguage !== view.language) reload() }, [teamLanguage, view?.open, reload])
 
   // a patch that landed: say so once, loudly
   useEffect(() => {
@@ -236,9 +254,11 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
         if (!current()) return
         if (sent === undefined || conflictRef.current?.path === path) continue
         try {
+          noteSent(savingWorkspace?.scope, path, sent)
           const reply = await api('/api/workspace/file', { method: 'PUT', body: { round, language: currentLanguage.current, path, content: sent, base_version: versions.current[path],
             opened_at: savingWorkspace?.openedAt, base_updated_at: timestamps.current[path] } })
           if (!current()) return
+          forgetSent(savingWorkspace?.scope, path)
           ++loading.current  // a GET started before this save cannot replace it
           versions.current[path] = reply.version
           timestamps.current[path] = reply.updated_at ?? reply.saved_at
@@ -246,24 +266,35 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
           if (draftsRef.current[path] === sent) commitDrafts(omit(draftsRef.current, path))  // typed more meanwhile? it stays a draft
         } catch (error) {
           if (!current()) return
-          if (error.status === 409 && error.data?.current) {
+          const theirs = error.status === 409 && error.data?.current
+          if (theirs && (theirs.content === draftsRef.current[path] || sentByUs(savingWorkspace?.scope, path, theirs.content))) {
+            // the server holds a copy this screen sent without hearing back: not a teammate, not a patch. Carry on from it.
+            forgetSent(savingWorkspace?.scope, path)
+            versions.current[path] = theirs.version
+            timestamps.current[path] = theirs.updated_at
+            setView((v) => v && ({ ...v, can_switch: false, files: v.files.map((f) => (f.path === path ? { ...f, ...theirs, changed: true } : f)) }))
+            commitDrafts(theirs.content === draftsRef.current[path] ? omit(draftsRef.current, path) : draftsRef.current)  // anything newer goes on the next pass
+          } else if (theirs) {
             setDecision({ path, server: error.data.current })
             break
           } else if (error.status === 423) { state = 'locked'; break }
-          else throw error
+          else {
+            if (error.status === 409) reload()  // the round or the language moved on under this screen
+            throw error
+          }
         }
       }
       revSeen.current = sumVersions(versions.current)
       const left = Object.keys(draftsRef.current).filter((p) => conflictRef.current?.path !== p).length
       if (left && state === 'saved') { state = 'dirty'; timer.current = setTimeout(flush, AUTOSAVE_MS) }  // typed while the save was on its way
-      setSave({ state: conflictRef.current ? 'conflict' : state, at: Date.now() })
+      setSave({ state: conflictRef.current ? 'conflict' : state, at: serverNow() * 1000 })
     } catch (error) {
       if (!current()) return
       const retry = !error.status || error.status >= 500 || error.status === 429
-      setSave({ state: 'error', at: Date.now(), message: error.message, retry })
+      setSave({ state: 'error', at: serverNow() * 1000, message: error.message, retry })
       if (retry) timer.current = setTimeout(flush, Math.max(4000, (error.data?.retry_in || 0) * 1000))
     }
-  }, [round, commitDrafts, setDecision])
+  }, [round, commitDrafts, setDecision, reload])
 
   // Run and Submit must wait for an in-flight autosave before they can use the saved revision.
   const flush = useCallback(async () => {
@@ -279,7 +310,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   const edit = useCallback((path, content) => {
     invalidateRun()
     commitDrafts({ ...draftsRef.current, [path]: content })
-    setSave((s) => ({ ...s, state: 'dirty' }))
+    setSave((s) => ({ ...s, state: conflictRef.current ? 'conflict' : 'dirty' }))
     clearTimeout(timer.current)
     timer.current = setTimeout(flush, AUTOSAVE_MS)
   }, [flush, commitDrafts, invalidateRun])
@@ -292,6 +323,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       if (!stillSignedIn()) return
       for (const [path, content] of Object.entries(draftsRef.current)) {
         if (conflictRef.current?.path === path) continue
+        noteSent(workspace.current?.scope, path, content)
         fetch('/api/workspace/file', {
           method: 'PUT', keepalive: true,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer.current}` },
@@ -332,11 +364,14 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     const current = conflictRef.current
     if (!current) return
     const { path, server } = current
+    const mine = draftsRef.current[path]
+    if (mine !== undefined && mine !== server.content) keepAside({ path, content: choice === 'server' ? mine : server.content })
     versions.current[path] = server.version
     timestamps.current[path] = server.updated_at
     if (choice === 'server') {
       commitDrafts(omit(draftsRef.current, path))
       setView((v) => v && ({ ...v, files: v.files.map((f) => (f.path === path ? { ...f, ...server } : f)) }))
+      if (!Object.keys(draftsRef.current).length) setSave({ state: 'saved', at: serverNow() * 1000 })
     }
     setDecision(null)
     if (choice === 'mine') {
@@ -344,6 +379,14 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       flush()
     } else reload().then((next) => { if (next && !conflictRef.current) flush() })
   }, [flush, reload, commitDrafts, setDecision])
+
+  const restoreSetAside = useCallback(() => {
+    if (!setAside) return
+    const { path, content } = setAside
+    const now = draftsRef.current[path] ?? view?.files.find((f) => f.path === path)?.content
+    keepAside(now === undefined ? null : { path, content: now })  // a swap: what was on screen can be brought back the same way
+    edit(path, content)
+  }, [setAside, view?.files, edit, keepAside])
 
   // ----------------------------------------------------------------------------------------------- run, submit
   const files = useMemo(() => (view?.files || []).map((f) => ({ ...f, content: drafts[f.path] ?? f.content, dirty: drafts[f.path] !== undefined })), [view?.files, drafts])
@@ -373,9 +416,10 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
         raw = await runTests({ files: bundle })
       }
       signal.throwIfAborted()
-      if (raw.timedOut) return setRun({ state: 'timeout', at: Date.now() })
+      if (raw.superseded) return
+      if (raw.timedOut) return setRun({ state: 'timeout', at: serverNow() * 1000 })
       const summary = summarize(raw.rows, tests)
-      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: Date.now() })
+      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: serverNow() * 1000 })
       if (options?.report !== false && Date.now() - lastReport.current > 3000) {
         lastReport.current = Date.now()
         api('/api/workspace/test-report', { method: 'POST', body: { modules: summary.modules } }).catch(() => {})
@@ -412,7 +456,10 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (!view) return
     const sub = view.submission
     if (toldScored.current === null) { toldScored.current = sub?.status === 'scored' ? sub.id : 0; return }  // the first answer is history: never announce it
-    if (sub?.status === 'scored' && sub.id !== toldScored.current) {
+    if (sub?.status === 'error' && sub.id !== toldScored.current) {
+      toldScored.current = sub.id
+      toast('Your upload could not be scored. Press Submit fix again, and tell your moderator if it keeps happening.', 'err', 'NOT SCORED')
+    } else if (sub?.status === 'scored' && sub.id !== toldScored.current) {
       toldScored.current = sub.id
       toast(sub.summary ? `${sub.summary.hidden_passed} hidden checks passed${sub.summary.visible_green ? ', visible tests green' : ''}.` : 'Scored.', 'ok', 'TASK COMPLETED')
     }
@@ -431,7 +478,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   return {
     enabled, open: !!view?.open, loaded: view !== null, loadError, files, patches: view?.patches || [], newPatches, ack,
     locked: !!view?.locked, submission: view?.submission || null, uploads: view ? view.uploads !== false : true,
-    save, drafts, backedUp, recovered, conflict, resolveConflict, edit, flush, openWorkspace: open, reload,
+    save, drafts, backedUp, recovered, conflict, resolveConflict, setAside, restoreSetAside, forgetSetAside: () => keepAside(null), edit, flush, openWorkspace: open, reload,
     run, runCode, submit, submitting, total: run.total || total,
     language, languages: view?.languages || [{ id: 'python', label: 'Python' }], canSwitch: !!view?.can_switch && !Object.keys(drafts).length && run.state !== 'running',
     onServer, codeRuns: view ? view.code_runs !== false : true,

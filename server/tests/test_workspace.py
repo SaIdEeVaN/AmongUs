@@ -70,7 +70,7 @@ def test_a_workspace_opens_from_the_release_and_only_while_a_round_runs(world):
     for item in opened["files"]:
         assert item["content"] == release_text(world, item["path"]) and item["version"] == 1 and item["origin"] == "release" and not item["changed"]
     assert open_ws(world, team)["rev"] == opened["rev"]  # opening twice changes nothing
-    assert world.get(world.team(team), "/api/state").json()["workspace"] == {"enabled": True, "open": True, "rev": opened["rev"]}
+    assert world.get(world.team(team), "/api/state").json()["workspace"] == {"enabled": True, "open": True, "rev": opened["rev"], "language": "python"}
     assert world.get(world.team(crew(world)[1]), "/api/state").json()["workspace"]["open"] is False
 
 

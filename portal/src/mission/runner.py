@@ -48,6 +48,17 @@ def _collection_error(text):
 
 
 def _failure(report):
+    where, why = _crash(report)
+    if not where.startswith(("orbitmart/", "tests/")):  # it blew up inside a library: point at the line of ours that called it
+        ours = [f for f in FRAME.findall(str(getattr(report, "longrepr", "") or "")) if f[0].startswith("orbitmart/")]
+        if ours:
+            where = "%s:%s" % ours[-1]
+    if "reading from stdin" in why:
+        why = "input() cannot be used here: the tests have no keyboard. Take that line out."
+    return where, why
+
+
+def _crash(report):
     crash = getattr(getattr(report, "longrepr", None), "reprcrash", None)
     if crash is not None and getattr(crash, "message", None):
         path = str(getattr(crash, "path", "")).replace(ROOT + "/", "")
@@ -96,5 +107,10 @@ def run(bundle_json):
     collect, printed, started = Collect(), io.StringIO(), time.time()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
         code = pytest.main(["-p", "no:cacheprovider", "--continue-on-collection-errors", "-q", "--no-header", "-rN", "tests"], plugins=[collect])
+    if not collect.rows:  # pytest gave up before the first test, which is what sys.exit() at the top of a module does to it
+        for name in bundle["files"]:
+            if name.startswith("tests/test_") and name.endswith(".py"):
+                collect.rows.append({"id": name, "outcome": "collect-error", "where": "", "ms": 0,
+                                     "message": "The tests could not start: your code stopped Python while loading, for example with sys.exit(). Take that line out."})
     tail = [line for line in printed.getvalue().splitlines() if line.strip()][-1:]
     return json.dumps({"exit": int(code), "rows": collect.rows, "seconds": round(time.time() - started, 2), "summary": tail[0] if tail else ""})

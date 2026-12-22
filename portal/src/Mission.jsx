@@ -120,7 +120,7 @@ function RoundWorkspace({ state, rt, toast }) {
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
   const enabled = !!state.workspace?.enabled
-  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, rt, hardStop: ev.hard_stop, toast })
+  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, teamLanguage: state.workspace?.language, rt, hardStop: ev.hard_stop, toast })
   const phase = useRunnerPhase()
   useWarmRunner(enabled && running && ws.open && !ws.onServer)  // Python boots in the browser; Java runs on the server
   const [activePath, setActivePath] = useState(null)
@@ -244,7 +244,7 @@ function RoundWorkspace({ state, rt, toast }) {
               {meltdown && browser && !locked && (
                 <section className="hull hull-alarm alarm flex flex-wrap items-center gap-3 px-4 py-3 max-lg:order-1" aria-label="Reactor meltdown">
                   <Icon name="alert" size={20} className="text-coral" /><span className="min-w-0 flex-1 text-sm font-bold text-[#f6d0d4]">Reactor meltdown in your zone: fix it, run the tests, then check it.</span>
-                  <ReactorCheck toast={toast} />
+                  <ReactorCheck toast={toast} save={ws.flush} />
                 </section>
               )}
               {browser ? (
@@ -277,9 +277,16 @@ function RoundWorkspace({ state, rt, toast }) {
                     {ws.conflict && (
                       <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-coral/40 bg-coral/[.1] px-4 py-2.5 text-sm font-bold text-[#ffd0d0]">
                         <Icon name="alert" size={16} className="text-coral" />
-                        <span className="min-w-0 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were editing. Which copy do you want?</span>
+                        <span className="min-w-52 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were editing. Which copy do you want?</span>
                         <button type="button" className="btn btn-outline !min-h-9 !text-[.7rem]" onClick={() => ws.resolveConflict('server')}>Use the server's copy</button>
                         <button type="button" className="btn btn-ghost !min-h-9 !text-[.7rem]" disabled={locked} onClick={() => ws.resolveConflict('mine')}>Keep mine</button>
+                      </div>
+                    )}
+                    {ws.setAside && !ws.conflict && (
+                      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber/30 bg-amber/10 px-4 py-2 text-sm text-amber">
+                        <span className="min-w-0 flex-1">The other copy of {ws.setAside.path.split('/').pop()} is set aside, not lost.</span>
+                        <button type="button" className="min-h-9 underline" disabled={locked} onClick={() => { setActivePath(ws.setAside.path); ws.restoreSetAside() }}>Use it instead</button>
+                        <button type="button" className="min-h-9 underline" onClick={ws.forgetSetAside}>Dismiss</button>
                       </div>
                     )}
                     <div className="code-surface relative min-h-0 flex-1">
@@ -293,8 +300,9 @@ function RoundWorkspace({ state, rt, toast }) {
                     </div>
                   </section>
                   <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} unavailable={unavailable} limitSeconds={ws.onServer ? 20 : 25} command={RUN_COMMANDS[ws.language] || '$ pytest tests'} /></div>
-                  <div className="mission-actions flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] max-lg:order-3">
+                  <div className="mission-actions flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] md:sticky md:bottom-2 md:z-20 md:rounded-xl md:border md:border-cyan/30 md:bg-[#071022]/95 md:p-2 max-lg:order-3">
                     <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted md:flex">
+                      {ran && !ws.run.stale ? <span className={failed ? 'text-coral' : 'text-mint'}>{failed ? `${failed} failed, ${passed} passed` : `All ${passed} visible tests pass`}</span> : null}
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>Enter</kbd> run</span>
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>S</kbd> save</span>
                       <span className="min-w-0 truncate">{sub || m.upload ? <>Last upload: <strong className="text-ink">{sub?.status || m.upload.status}</strong>{sub?.summary ? ` · ${sub.summary.hidden_passed} hidden checks passed` : ''} · {ago(sub?.received_at || m.upload.at)}</> : 'Not uploaded yet: your work goes up by itself at the hard stop.'}</span>
@@ -355,18 +363,19 @@ function RoundWorkspace({ state, rt, toast }) {
 
         <section aria-label="Ship tools" className="flex flex-col gap-3">
           <div className="kicker">Ship tools</div>
-          <ToolsTab state={state} toast={toast} onDone={ws.reload} />
+          <ToolsTab state={state} toast={toast} onDone={ws.reload} files={browser ? files.map((f) => f.path) : undefined} current={browser ? active?.path : undefined} save={browser ? ws.flush : undefined} />
         </section>
       </div>
     </>
   )
 }
 
-function ReactorCheck({ toast }) {
+function ReactorCheck({ toast, save }) {
   const [busy, setBusy] = useState(false)
   const check = async () => {
     setBusy(true)
     try {
+      if (!await save()) throw new Error('Your latest edits are not saved yet. Settle that first, then check again.')  // the server checks its own copy
       const reply = await api('/api/workspace/reactor', { method: 'POST' })
       toast(reply.fixed ? 'The reactor is stable. Nice fix.' : 'Not fixed yet: one more hidden test must pass.', reply.fixed ? 'ok' : 'err', reply.fixed ? 'MELTDOWN STOPPED' : 'STILL CRITICAL')
     } catch (error) { toast(error.message, 'err') } finally { setBusy(false) }

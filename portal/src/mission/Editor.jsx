@@ -1,10 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, EditorState, Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state'
+import { Annotation, EditorState, Transaction, Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, GutterMarker, WidgetType, drawSelection, gutterLineClass, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab, temporarilySetTabFocusMode } from '@codemirror/commands'
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { python } from '@codemirror/lang-python'
 import { languageFor } from './clike.js'
+import { lineChanges } from './diff.js'
 import { tags as t } from '@lezer/highlight'
 
 // The code editor of the Mission console: CodeMirror 6 in the ship's colours, for Python or Java (by the file's extension). Loaded on demand (the other screens never pay for it).
@@ -150,8 +151,9 @@ const Editor = forwardRef(function Editor({ path, value, readOnly, patchedLines,
   useEffect(() => {
     const v = view.current
     if (!v || v.state.doc.toString() === value) return
-    const head = Math.min(v.state.selection.main.head, value.length)
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, selection: { anchor: head }, annotations: outside.of(true) })
+    // Change only the lines that differ, so the cursor stays on the line it was on. Kept out of the undo history: Ctrl+Z takes back what
+    // was typed here, never a teammate's save or a patch.
+    v.dispatch({ changes: lineChanges(v.state.doc.toString(), value), annotations: [outside.of(true), Transaction.addToHistory.of(false)] })
   }, [value])
 
   useEffect(() => {

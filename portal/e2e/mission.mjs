@@ -81,6 +81,29 @@ try {
   await waitForRun(page, `${after} failed`)
   check(true, 'the reloaded page runs the tests again and shows the same numbers')
 
+  // switching tabs sends the draft on the way out: the autosave that follows must not call our own copy a conflict
+  // (the editor draws only the lines in view, so whole files are read from the server)
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+Home')
+  await page.keyboard.type('# away\n')
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); delete document.visibilityState })
+  await page.waitForTimeout(3000)
+  check(await page.getByRole('button', { name: /keep mine/i }).count() === 0 && /saved/i.test(await page.locator('.mission-editor [role=status]').first().innerText()), 'leaving the tab while typing raises no false conflict')
+  problems.splice(0, problems.length, ...problems.filter((p) => !/409/.test(p)))  // the refused second copy is expected
+
+  // a loop that never ends, then the fix at once: the fixed code gets its own run
+  const good = (await get('/api/workspace', login.token)).files.find((f) => f.path === 'orbitmart/accounts.py').content
+  const setCode = async (code) => { await page.locator('.cm-content').click(); await page.keyboard.press('Control+a'); await page.keyboard.insertText(code) }
+  await setCode('while True:\n    pass\n')
+  await page.keyboard.press('Control+Enter')
+  await page.waitForTimeout(2000)
+  await setCode(good)
+  await page.keyboard.press('Control+Enter')
+  await waitForRun(page, `${after} failed`)
+  check(true, 'fixing an endless loop and running again reports the fixed code, not a timeout')
+  await page.reload()  // the next steps start from a freshly loaded page
+  await waitForRun(page, `${after} failed`)
+
   // 4. an Impostor sabotages the zone; the clock passes the first drop window; the patch lands in the editor
   const queued = await post('/api/role/sabotage', { patch: 'S1-01' }, impostorToken)
   check(queued.window === 1, 'an Impostor queued a sabotage for the first drop window')
@@ -94,6 +117,9 @@ try {
   check(await page.locator('.cm-patched-line').count() === 1 && /0\.08/.test(await page.locator('.cm-patched-line').innerText()), 'the editor marks the patched line and tags it PATCH')
   await page.getByRole('button', { name: /understood/i }).click()
   check(await page.locator('[aria-label="Incoming patch"]').count() === 0, 'acknowledging the patch dismisses the card')
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('Control+z')
+  check(/0\.08/.test(await page.locator('.cm-patched-line').innerText()), 'Ctrl+Z does not take a landed patch back out')
   const view = await get('/api/workspace', login.token)
   check(view.patches.length === 1 && view.patches[0].status === 'applied', 'the server recorded one applied delivery for this browser team')
   const laptopFeed = await get('/api/ship/pending', login.token)
