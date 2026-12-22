@@ -277,9 +277,16 @@ function RoundWorkspace({ state, rt, toast }) {
                     {ws.conflict && (
                       <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-coral/40 bg-coral/[.1] px-4 py-2.5 text-sm font-bold text-[#ffd0d0]">
                         <Icon name="alert" size={16} className="text-coral" />
-                        <span className="min-w-0 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were editing. Which copy do you want?</span>
+                        <span className="min-w-52 flex-1">{ws.conflict.path.split('/').pop()} changed on the server while you were editing. Which copy do you want?</span>
                         <button type="button" className="btn btn-outline !min-h-9 !text-[.7rem]" onClick={() => ws.resolveConflict('server')}>Use the server's copy</button>
                         <button type="button" className="btn btn-ghost !min-h-9 !text-[.7rem]" disabled={locked} onClick={() => ws.resolveConflict('mine')}>Keep mine</button>
+                      </div>
+                    )}
+                    {ws.setAside && !ws.conflict && (
+                      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber/30 bg-amber/10 px-4 py-2 text-sm text-amber">
+                        <span className="min-w-0 flex-1">The other copy of {ws.setAside.path.split('/').pop()} is set aside, not lost.</span>
+                        <button type="button" className="min-h-9 underline" disabled={locked} onClick={() => { setActivePath(ws.setAside.path); ws.restoreSetAside() }}>Use it instead</button>
+                        <button type="button" className="min-h-9 underline" onClick={ws.forgetSetAside}>Dismiss</button>
                       </div>
                     )}
                     <div className="code-surface relative min-h-0 flex-1">

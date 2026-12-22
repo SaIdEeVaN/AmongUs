@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, EditorState, Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state'
+import { Annotation, EditorState, Transaction, Compartment, RangeSet, StateEffect, StateField } from '@codemirror/state'
 import { Decoration, EditorView, GutterMarker, WidgetType, drawSelection, gutterLineClass, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab, temporarilySetTabFocusMode } from '@codemirror/commands'
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
@@ -150,8 +150,23 @@ const Editor = forwardRef(function Editor({ path, value, readOnly, patchedLines,
   useEffect(() => {
     const v = view.current
     if (!v || v.state.doc.toString() === value) return
-    const head = Math.min(v.state.selection.main.head, value.length)
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, selection: { anchor: head }, annotations: outside.of(true) })
+    // Change only the stretch that differs, so the cursor stays on the line it was on. Kept out of the undo history: Ctrl+Z takes back
+    // what was typed here, never a teammate's save or a patch.
+    const old = v.state.doc.toString()
+    let from = 0
+    while (from < old.length && old[from] === value[from]) from++
+    let tail = 0
+    while (tail < old.length - from && tail < value.length - from && old[old.length - 1 - tail] === value[value.length - 1 - tail]) tail++
+    const head = v.state.selection.main.head
+    const inside = head > from && head < old.length - tail
+    const line = v.state.doc.lineAt(head)
+    v.dispatch({ changes: { from, to: old.length - tail, insert: value.slice(from, value.length - tail) }, annotations: [outside.of(true), Transaction.addToHistory.of(false)] })
+    if (!inside) return
+    // two places changed with the cursor between them: find its line again, the closest one with the same text
+    const doc = v.state.doc
+    let best = 0
+    for (let n = 1; n <= doc.lines; n++) if (doc.line(n).text === line.text && (!best || Math.abs(n - line.number) < Math.abs(best - line.number))) best = n
+    if (best) v.dispatch({ selection: { anchor: doc.line(best).from + (head - line.from) } })
   }, [value])
 
   useEffect(() => {
