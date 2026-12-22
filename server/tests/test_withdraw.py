@@ -1,4 +1,7 @@
 """A team that leaves mid-event: out from this round, earlier rounds untouched, no prize, and it can be undone."""
+import json
+
+from conftest import make_zip
 
 
 def withdraw(world, team, who="admin"):
@@ -53,9 +56,35 @@ def test_votes_for_a_withdrawn_team_eject_nobody(world):
 
 def test_a_withdrawn_impostors_released_patch_still_pays_the_crew_that_fixes_it(world):
     imp = world.with_role("impostor")[0]
+    zone = world.game.team(imp)["zone"]
+    crew = next(t for t in world.with_role("crewmate") if world.game.team(t)["zone"] == zone)
     world.start()
     assert world.post(world.team(imp), "/api/role/sabotage", {"patch": "S1-01"}).status_code == 200
     world.at(241)
+    patch = world.get(world.team(crew), "/api/ship/pending").json()["patches"][0]
+    world.post(world.team(crew), "/api/ship/applied", {"event": patch["id"], "status": "applied"})
     assert withdraw(world, imp).status_code == 200
+    detect = json.loads(world.game.db.one("SELECT detect FROM sabotage_events")["detect"])
+    world.clock.t += 31
+    assert world.client.post("/api/ship/submit", headers=world.team(crew), content=make_zip(passed=detect)).status_code == 200
     world.at(1800)
     assert scores(world, imp) == []
+    assert "sabotage_fix" in [r["category"] for r in scores(world, crew, 1)]
+
+
+def test_an_ejected_team_that_then_leaves_keeps_its_ghost_scoring(world):
+    crew = world.with_role("crewmate")[0]
+    zone = world.game.team(crew)["zone"]
+    voters = [t["id"] for t in world.game.db.query("SELECT id FROM teams WHERE zone = ? AND id != ?", (zone, crew))]
+    world.start()
+    world.at(1660)
+    for voter in voters:
+        assert world.post(world.team(voter), "/api/vote", {"target": crew}).status_code == 200
+    world.at(1800)
+    world.start(2)
+    world.at(1800)
+    world.start(3)
+    assert withdraw(world, crew).status_code == 200
+    world.game.recompute_scores(2)
+    assert all(r["category"] == "ghost_fix" for r in scores(world, crew, 2))
+    assert [t["id"] for t in world.game.standings()][-1] == crew

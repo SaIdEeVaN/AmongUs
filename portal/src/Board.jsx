@@ -77,7 +77,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
             const word = active ? 'Active' : r.status === 'withdrawn' ? 'Withdrawn' : 'Ejected'
             return (
               <tr key={r.id} ref={mine ? myRow : null} tabIndex={mine ? -1 : undefined} aria-current={mine || undefined} className={`scroll-mt-12 border-t border-white/10 focus-visible:-outline-offset-2 ${mine ? 'bg-cyan/10' : ''}`}>
-                {revealed && <td className="p-2 font-mono font-bold text-muted">#{r.rank}</td>}
+                {revealed && <td className="p-2 font-mono font-bold text-muted">{r.rank ? `#${r.rank}` : '-'}</td>}
                 <th scope="row" className="px-2 py-3 text-left">
                   <div className="flex min-w-0 items-center gap-2">
                     <span aria-hidden="true" className="hidden sm:inline"><Crew id={r.id} size={30} out={!active} /></span>

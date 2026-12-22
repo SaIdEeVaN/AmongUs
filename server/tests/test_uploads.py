@@ -1,6 +1,8 @@
 """The upload history says what arrived, from where, and which one a round is scored on."""
 from conftest import make_zip
 
+from amongus import config
+
 
 def send(world, team, **verdict):
     reply = world.client.post("/api/ship/submit", headers=world.team(team), content=make_zip(**verdict))
@@ -32,3 +34,15 @@ def test_an_upload_from_the_browser_workspace_says_so(world):
     assert world.post(world.team("T01"), "/api/workspace/open").status_code == 200
     assert world.post(world.team("T01"), "/api/workspace/submit").status_code == 200
     assert world.game.upload_history("T01")[0]["source"] == "browser"
+
+
+def test_a_late_upload_counts_only_once_a_judge_accepts_it(world):
+    world.start()
+    send(world, "T01")
+    world.at(1330)
+    world.clock.t += config.SUBMIT_GRACE + 1
+    send(world, "T01", lint=False)
+    rows = world.game.upload_history("T01")
+    assert [r["counts"] for r in rows] == [False, True]
+    world.game.accept_late(rows[0]["id"], "judge1")
+    assert [r["counts"] for r in world.game.upload_history("T01")] == [True, False]

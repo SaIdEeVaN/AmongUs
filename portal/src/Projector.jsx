@@ -185,7 +185,7 @@ function RevealWall({ teams, t }) {
               const shown = t > teams.indexOf(team) * STEP
               const [rim, fill, name] = ROLE[team.role] || ROLE.crewmate
               const out = team.status !== 'active'
-              const tag = `${name}${out ? ` · R${team.ejected_round}` : ''}`
+              const tag = `${name}${team.status === 'withdrawn' ? ' · LEFT' : out ? ` · R${team.ejected_round}` : ''}`
               const tile = { background: shown ? fill : '#171d30', boxShadow: shown ? `inset 0 0 0 3px ${rim}, 0 4px 0 #04050c` : '0 4px 0 #04050c' }
               if (dense) {
                 return (
@@ -221,8 +221,8 @@ function Replay({ f, zone }) {
   const rounds = [1, 2, 3, 4, 5]
   return (
     <section className="flex flex-1 flex-col gap-3 overflow-hidden">
-      <h2 className="outlined m-0 text-5xl">Zone {zone} <span className="font-sans text-2xl font-bold text-muted" style={{ textShadow: 'none' }}>every drop, with its author</span></h2>
-      {events.length === 0 && <div className="text-3xl font-bold text-muted">No sabotage was dropped here. A very quiet zone.</div>}
+      <h2 className="outlined m-0 text-5xl">{zone ? `Zone ${zone}` : 'Every zone'} <span className="font-sans text-2xl font-bold text-muted" style={{ textShadow: 'none' }}>every drop, with its author</span></h2>
+      {events.length === 0 && <div className="text-3xl font-bold text-muted">No sabotage was dropped {zone ? 'here. A very quiet zone.' : 'in any zone.'}</div>}
       <div className="grid flex-1 gap-4 overflow-hidden" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
         {rounds.map((r) => {
           const list = events.filter((e) => e.round === r)

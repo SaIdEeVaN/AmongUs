@@ -195,7 +195,7 @@ class ViewsMixin:
         rows = self.db.query("SELECT t.id, t.name, t.zone, t.status, COALESCE(SUM(s.points), 0) AS total FROM teams t LEFT JOIN scores s ON s.team_id = t.id WHERE t.zone IS NOT NULL GROUP BY t.id")
         for row in rows:
             row["total"] = round(row["total"], 2)
-        rows.sort(key=lambda r: (-r["total"], r["id"]))
+        rows.sort(key=lambda r: (r["status"] == "withdrawn", -r["total"], r["id"]))  # a team that is out ranks below everyone
         return rows
 
     def leaderboard(self):
@@ -238,7 +238,7 @@ class ViewsMixin:
         for i, r in enumerate(rows, 1):
             row = {"id": r["id"], "name": r["name"], "zone": r["zone"], "status": r["status"]}
             if revealed:
-                row.update({"rank": i, "total": r["total"], "role": roles.get(r["id"]), **{k: split.get(r["id"], {}).get(k, 0) for k in ("fixes", "sabotage", "votes")}})
+                row.update({"rank": None if r["status"] == "withdrawn" else i, "total": r["total"], "role": roles.get(r["id"]), **{k: split.get(r["id"], {}).get(k, 0) for k in ("fixes", "sabotage", "votes")}})
             out.append(row)
         zones = {}
         for r in out:
@@ -397,10 +397,10 @@ class ViewsMixin:
         counting = {}
         rows = self.db.query("SELECT id, round_no, kind, source, received_at, status, late, accepted, language, result FROM submissions "
                              "WHERE team_id = ? ORDER BY id DESC", (team_id,))
-        for number in {row["round_no"] for row in rows}:
-            final = self._finals(number).get(team_id)
-            if final:
-                counting[number] = final["id"]
+        # the same rule as _finals, on this team's rows only: every open screen polls this
+        for row in sorted(rows, key=lambda r: (r["received_at"], r["id"])):
+            if row["status"] == "scored" and (not row["late"] or row["accepted"]):
+                counting[row["round_no"]] = row["id"]
         out = []
         for row in rows:
             result = loads(row.pop("result"), None)
@@ -441,10 +441,12 @@ class ViewsMixin:
             text = ("Look in %s." % data.get("module") if row["kind"] == "hint"
                     else "Was a sabotage dropped in %s? %s." % (data.get("module"), "Yes" if data.get("answer") else "No"))
             items.append({"kind": row["kind"], "round": row["round_no"], "at": row["at"], "text": text})
-        for row in self.db.query("SELECT round_no, at, text, status, ruling, ruled_at FROM disputes WHERE team_id = ?", (team_id,)):
+        for row in self.db.query("SELECT round_no, at, text, status, ruling, ruled_at, logged_by FROM disputes WHERE team_id = ?", (team_id,)):
             ruled = row["status"] == "ruled"
             items.append({"kind": "dispute", "round": row["round_no"], "at": row["ruled_at"] if ruled else row["at"],
-                          "text": "%s. %s" % (row["text"].rstrip("."), "Ruling: " + row["ruling"] if ruled else "Waiting for the judges.")})
+                          # a moderator's note is for the judges: the team reads only what it wrote itself, and the ruling
+                          "text": "%s %s" % (row["text"].rstrip(".") + "." if row["logged_by"] == team_id else "Dispute logged in round %d." % row["round_no"],
+                                             "Ruling: " + row["ruling"] if ruled else "Waiting for the judges.")})
         return sorted(items, key=lambda item: -(item["at"] or 0))
 
     def uploads_to_review(self):
@@ -470,7 +472,7 @@ class ViewsMixin:
         elif kind == "totals":
             writer.writerow(["rank", "team", "name", "zone", "total"])
             for i, r in enumerate(self.leaderboard(), 1):
-                writer.writerow([i, r["id"], r["name"], r["zone"], r["total"]])
+                writer.writerow(["" if r["status"] == "withdrawn" else i, r["id"], r["name"], r["zone"], r["total"]])
         elif kind == "votes":
             writer.writerow(["round", "zone", "voter", "target", "module", "window", "at"])
             for r in self.db.query("SELECT * FROM votes ORDER BY round_no, zone, voter"):
