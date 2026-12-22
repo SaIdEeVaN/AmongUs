@@ -587,7 +587,14 @@ class ActionsMixin:
         self.db.audit(team_id, "ship_test", None, {"passed": passed, "failed": failed})
         self.touch()
 
+    @staticmethod
+    def _small(report):
+        """A client's report is kept for good (the audit log cannot be pruned) and sent to the staff screens."""
+        if len(dumps(report)) > 16 * 1024:
+            raise GameError("That report is too large.", 413)
+
     def ship_doctor(self, team_id, report):
+        self._small(report)
         if report.get("via") == "browser":  # the page says its in-browser Python runs: that makes a browser team ready for the lobby
             earlier = loads(self.team(team_id)["doctor"], None)
             if earlier and earlier.get("via") != "browser":
@@ -597,6 +604,7 @@ class ActionsMixin:
         self.touch()
 
     def ship_event(self, team_id, kind, data=None):
+        self._small(data)
         self.db.audit(team_id, "ship_" + str(kind)[:30], None, data)
 
     def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None, expected_round=None, workspace_round=None):
@@ -720,10 +728,12 @@ class ActionsMixin:
 
     @atomic
     def adjust_score(self, team_id, points, reason, actor, category="adjust"):
-        if not str(reason).strip():
+        reason = str(reason).strip()[:300]
+        if not reason:
             raise GameError("A reason is required.")
         if category not in ("adjust", "strategy", "penalty"):
             raise GameError("Unknown category.")
+        self.team(team_id)
         points = number_in(points, "Points")
         if abs(points) > 10000:
             raise GameError("That is more points than anyone can earn.")
@@ -733,7 +743,6 @@ class ActionsMixin:
                 raise GameError("Judges can award at most %d strategy points per game." % config.STRATEGY_MAX)
         if category == "penalty":
             points = -abs(points)
-        self.team(team_id)
         self.add_points(team_id, category, points, reason, actor)
         self.db.audit(actor, "score_" + category, team_id, {"points": points, "reason": reason})
         self.touch()

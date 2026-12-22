@@ -3,14 +3,19 @@ import gzip
 import socket
 import threading
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi import Path as UrlPath
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from . import config
 from .engine import GameError, number_in
 from .guard import client_address
+
+MAX_ID = 2 ** 63 - 1  # the largest number SQLite holds: a longer one in a URL is a 422, not a crash
+RowId = Annotated[int, UrlPath(ge=0, le=MAX_ID)]
 
 
 def lan_address():
@@ -245,7 +250,7 @@ def build_router(game):
         return await run_in_threadpool(game.ship_reactor_check, s["subject"], data)
 
     @router.get("/ship/submission/{submission_id}")
-    def ship_submission(submission_id: int, s=Depends(team_session)):
+    def ship_submission(submission_id: RowId, s=Depends(team_session)):
         return game.submission_status(s["subject"], submission_id)
 
     # ------------------------------------------------------------------------------------ browser workspace
@@ -300,32 +305,32 @@ def build_router(game):
 
     # ------------------------------------------------------------------------------------ moderator
     @router.get("/mod/overview")
-    def mod_overview(zone: int = 0, s=Depends(mod_or_admin)):
+    def mod_overview(zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
         number = zone_for(s, zone)
         return JSONResponse(views.get(("mod", number), lambda: game.mod_overview(number)))
 
     @router.post("/mod/clue/{clue_id}/{action}")
-    def mod_clue(clue_id: int, action: str, s=Depends(mod_or_admin)):
+    def mod_clue(clue_id: RowId, action: str, s=Depends(mod_or_admin)):
         if action not in ("approve", "reroll"):
             raise GameError("Unknown action.", 404)
         game.review_clue(clue_id, action == "approve", s["subject"], None if s["role"] == "admin" else s["zone"])
         return {"ok": True}
 
     @router.post("/mod/wildcard/{event_id}/{action}")
-    def mod_wildcard(event_id: int, action: str, s=Depends(mod_or_admin)):
+    def mod_wildcard(event_id: RowId, action: str, s=Depends(mod_or_admin)):
         if action not in ("approve", "reject"):
             raise GameError("Unknown action.", 404)
         return game.review_wildcard(event_id, action == "approve", s["subject"], None if s["role"] == "admin" else s["zone"])
 
     @router.post("/mod/ejection/{action}")
-    def mod_ejection(action: str, zone: int = 0, s=Depends(mod_or_admin)):
+    def mod_ejection(action: str, zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
         if action not in ("confirm", "cancel"):
             raise GameError("Unknown action.", 404)
         game.confirm_ejection(zone_for(s, zone), s["subject"], cancel=action == "cancel")
         return {"ok": True}
 
     @router.post("/mod/whisper/{whisper_id}/{action}")
-    def mod_whisper(whisper_id: int, action: str, s=Depends(mod_or_admin)):
+    def mod_whisper(whisper_id: RowId, action: str, s=Depends(mod_or_admin)):
         if action not in ("publish", "reject"):
             raise GameError("Unknown action.", 404)
         game.review_whisper(whisper_id, action == "publish", s["subject"], None if s["role"] == "admin" else s["zone"])
@@ -337,12 +342,15 @@ def build_router(game):
         return {"ok": True}
 
     @router.post("/mod/dispute")
-    def mod_dispute(body: dict = Body(...), zone: int = 0, s=Depends(mod_or_admin)):
-        game.raise_dispute(body.get("team") or None, body.get("text", ""), actor=s["subject"], zone=zone_for(s, zone))
+    def mod_dispute(body: dict = Body(...), zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
+        team_id = body.get("team") or None
+        if team_id and s["role"] != "admin" and game.team(team_id)["zone"] != s["zone"]:
+            raise GameError("That team belongs to another zone.", 403)
+        game.raise_dispute(team_id, body.get("text", ""), actor=s["subject"], zone=zone_for(s, zone))
         return {"ok": True}
 
     @router.post("/staff/dispute/{dispute_id}/rule")
-    def rule_dispute(dispute_id: int, body: dict = Body(...), s=Depends(judge_or_admin)):
+    def rule_dispute(dispute_id: RowId, body: dict = Body(...), s=Depends(judge_or_admin)):
         game.rule_dispute(dispute_id, body.get("ruling", ""), s["subject"])
         return {"ok": True}
 
@@ -406,7 +414,10 @@ def build_router(game):
     @router.post("/admin/teams")
     def admin_teams(body: dict = Body(...), s=Depends(admin_only)):
         made = []
-        for row in body.get("teams", []):
+        rows = body.get("teams", [])
+        if not isinstance(rows, list) or not all(isinstance(row, dict) and "id" in row and "name" in row for row in rows):
+            raise GameError("Send teams as a list, each with an id and a name.")
+        for row in rows:
             team_id, pin = game.add_team(row["id"], row["name"], row.get("members", []), row.get("contact", ""), row.get("tier", "intermediate"), row.get("pin"), row.get("seat", ""))
             made.append({"id": team_id, "pin": pin, "zone": game.team(team_id)["zone"]})
         return {"teams": made}
@@ -426,7 +437,7 @@ def build_router(game):
         return {"ok": True}
 
     @router.post("/admin/submission/{submission_id}/accept")
-    def admin_accept(submission_id: int, s=Depends(judge_or_admin)):
+    def admin_accept(submission_id: RowId, s=Depends(judge_or_admin)):
         game.accept_late(submission_id, s["subject"])
         return {"ok": True}
 
@@ -440,7 +451,7 @@ def build_router(game):
         return {"ok": True}
 
     @router.get("/admin/audit")
-    def admin_audit(limit: int = 200, s=Depends(judge_or_admin)):
+    def admin_audit(limit: int = Query(200, ge=0, le=MAX_ID), s=Depends(judge_or_admin)):
         return {"rows": game.db.query("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (min(limit, 1000),))}
 
     @router.get("/admin/disputes")
@@ -544,8 +555,12 @@ def _compressed(target: Path):
 
 def spa_response(dist: Path, path: str, accept_encoding: str = ""):
     """Serve the built portal, falling back to index.html for client-side routes."""
-    target = (dist / path).resolve()
-    if path and target.is_file() and dist.resolve() in target.parents:
+    try:
+        target = (dist / path).resolve()
+        found = bool(path) and target.is_file() and dist.resolve() in target.parents
+    except (OSError, ValueError):  # a name the filesystem cannot hold: too long, or with a NUL in it
+        found = False
+    if found:
         # hashed build files and the version-named runtime folder never change; the scene art may be replaced, so it is cached for a day only
         immutable = path.startswith(("assets/", "runtime/"))
         headers = {"Cache-Control": "public, max-age=31536000, immutable" if immutable else "public, max-age=86400"}

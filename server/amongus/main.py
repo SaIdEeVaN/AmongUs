@@ -15,11 +15,12 @@ from . import config, sandbox
 from .api import build_router, install_error_handlers, spa_response
 from .db import Database
 from .game import Game
-from .guard import Guard
+from .guard import Guard, RequestBodies
 from .hub import Hub
 from .pack import Pack
 
 REPO = Path(__file__).resolve().parents[2]
+PING_GAP = 0.2
 STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None), "judge2": ("judge", None)}
 
 
@@ -50,6 +51,27 @@ def staff_accounts(secret_staff):
     for zone in range(1, config.MAX_ZONES + 1):
         accounts["mod%d" % zone] = ("moderator", zone, secret_staff["mod%d" % zone])
     return accounts
+
+
+def lock_data_dir(data_dir):
+    """One server per data folder: a second one would run the same clock and release every patch twice. The operating system
+    drops the lock when the process ends, however it ends. Returns the open file that holds it."""
+    held = open(Path(data_dir) / "server.lock", "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            held.seek(0)
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        if os.name != "nt" and not isinstance(error, BlockingIOError):
+            print("warning: this filesystem cannot lock %s, so a second server would not be noticed: %s" % (data_dir, error))
+            return held
+        held.close()
+        raise RuntimeError("Another server is already running on %s. Stop it first, or choose another --data folder." % data_dir) from None
+    return held
 
 
 def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True, lite=None):
@@ -87,6 +109,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     @asynccontextmanager
     async def lifespan(app):
         tasks = []
+        lock = lock_data_dir(data_dir) if start_loops else None  # before the queue is picked up
         if start_loops:
             game.recover_queue()
             tasks.append(asyncio.create_task(tick_loop()))
@@ -98,6 +121,8 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
         game.ws_shutdown()
+        if lock:
+            lock.close()
 
     nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
 
@@ -161,9 +186,12 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         try:
             await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
             while True:
-                message = await websocket.receive_text()
-                if message == "ping":
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("text") == "ping":
                     await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+                await asyncio.sleep(PING_GAP)  # a screen pings now and then; a flood is read no faster than this
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
@@ -184,7 +212,7 @@ class GuardMiddleware:
     """Starlette middleware shim around the shared Guard, so its counters stay reachable from app.state."""
 
     def __init__(self, app, guard):
-        guard.app = app
+        guard.app = RequestBodies(app)
         self.guard = guard
 
     async def __call__(self, scope, receive, send):

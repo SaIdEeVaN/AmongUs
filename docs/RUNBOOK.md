@@ -90,7 +90,9 @@ API clients must send `Authorization: Bearer <token>` in a header. Query tokens 
 Use **Sign out** before handing over a laptop. It revokes that browser session, leaving teammates on separate devices signed in.
 If the portal cannot confirm sign-out, it clears this browser and warns that the server session may still be active.
 A manual snapshot restore retains only sessions still active from the snapshot. Anyone who joined later must sign in again.
-Sessions expire 12 hours after sign-in. Set `AMONGUS_SESSION_HOURS` to a whole number from 1 to 168 if the schedule
+A snapshot taken during a round comes back paused at the moment it was saved: check the screens, then resume the clock.
+To change a leaked staff password, edit it in `data/secrets.json` and restart the server: that account is signed out
+everywhere. Sessions expire 12 hours after sign-in. Set `AMONGUS_SESSION_HOURS` to a whole number from 1 to 168 if the schedule
 requires a different window. Changing a team PIN signs that team out on all devices.
 
 Then in `/admin`:
@@ -192,7 +194,7 @@ projector. After round 5 start the reveal wall. Use *Announcement* for anything 
 for scoring or a late-upload ruling. Keep it private.
 
 1. Stop the primary or confirm it is offline. Keep its data for review.
-2. On the standby, use the same content pack and the separately protected `secrets.json` from the primary. Choose a
+2. Run one server per data folder: a second one on the same folder refuses to start. On the standby, use the same content pack and the separately protected `secrets.json` from the primary. Choose a
    new data directory whose parent already exists.
 3. Prepare and start the copy.
 

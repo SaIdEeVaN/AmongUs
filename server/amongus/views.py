@@ -3,7 +3,6 @@
 The team state is identical in shape for every team. Anything role-specific (the sabotage panel, the
 Detective's question) sits behind separate endpoints, so a glance at a neighbour's screen reveals nothing.
 """
-import csv
 import html
 import io
 
@@ -13,6 +12,7 @@ from .db import loads
 from .engine import MODULES
 from .lobby import _first_names
 from .rules import prizes
+from .sheet import SheetWriter
 
 # neutral score buckets: a team's score page must not spell out its role
 BUCKETS = {
@@ -395,7 +395,7 @@ class ViewsMixin:
     # ------------------------------------------------------------------------------------ exports
     def export_csv(self, kind):
         out = io.StringIO()
-        writer = csv.writer(out, lineterminator="\n")
+        writer = SheetWriter(out)
         if kind == "scores":
             writer.writerow(["team", "name", "zone", "role", "round", "category", "points", "ref", "note", "by"])
             for r in self.db.query("SELECT s.*, t.name, t.zone, t.role FROM scores s JOIN teams t ON t.id = s.team_id ORDER BY s.team_id, s.round_no, s.id"):
