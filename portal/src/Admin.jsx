@@ -226,6 +226,7 @@ function Control({ data, ev, act, isAdmin }) {
           <Btn tone="ghost" disabled={ev.reveal_open} onClick={() => act('/api/admin/reveal', 'Role reveal is open on every team screen')}>{ev.reveal_open ? 'Role reveal is open' : 'Open the role reveal'}</Btn>
           <Btn tone="ghost" disabled={!running || !!data.chaos} onClick={() => act('/api/admin/chaos', (r) => `Chaos card: ${r.card}`)}>{data.chaos ? `Chaos: ${data.chaos.card}` : 'Announce chaos card'}</Btn>
           <Btn tone="danger" disabled={ev.status !== 'finished'} onClick={() => act('/api/admin/finale', 'Finale started on the projector')}>Start the reveal wall</Btn>
+          {ev.finale && ['back', ev.finale_paused ? 'resume' : 'pause', 'next'].map((step) => <Btn key={step} tone="ghost" onClick={() => act(`/api/admin/finale/${step}`, `Finale: ${step}`)}>Finale: {step}</Btn>)}
           {ev.status === 'break' && <Btn tone="outlineDanger" onClick={() => { if (window.confirm(`End the event after round ${ev.round} and reveal every role? No more rounds can be played, and this cannot be undone.`)) act('/api/admin/finale', 'Finale started on the projector', { early: true }) }}>End the event early</Btn>}
         </div>
         <div className="flex gap-2 border-t border-line pt-3"><input className={`${inputClass} flex-1`} value={notice} onChange={(e) => setNotice(e.target.value)} placeholder="Announcement on every screen (blank clears it)" aria-label="Announcement" />

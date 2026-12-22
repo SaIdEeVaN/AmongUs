@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS event (
   round_no INTEGER NOT NULL DEFAULT 0,
   round_started_at REAL, paused_at REAL, paused_total REAL NOT NULL DEFAULT 0,
   time_scale REAL NOT NULL DEFAULT 1.0,
-  finale_at REAL, notice TEXT, seed TEXT, roles_sealed INTEGER NOT NULL DEFAULT 0,
+  finale_at REAL, finale_paused_at REAL, notice TEXT, seed TEXT, roles_sealed INTEGER NOT NULL DEFAULT 0,
   reveal_open INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS teams (
@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS workspace_files (
 
 
 ADDED_COLUMNS = (
+    ("event", "finale_paused_at", "REAL"),
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "last_run_at", "REAL"),

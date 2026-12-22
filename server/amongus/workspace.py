@@ -285,7 +285,7 @@ class WorkspaceMixin:
                     "SELECT opened_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)):
                 raise self._ws_changed()
             self._ws_save_throttle(team_id, stamp)
-            row = self.db.one("SELECT content, version, updated_at FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
+            row = self.db.one("SELECT content, version, updated_at, origin FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
             if not row:
                 raise GameError("Open your workspace first.", 409)
             browser = "base_updated_at" in expected

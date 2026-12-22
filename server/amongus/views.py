@@ -38,14 +38,23 @@ REVEAL_STEP, REVEAL_PAUSE, REPLAY_SECONDS = 0.32, 2.5, 10
 
 
 class ViewsMixin:
+    def finale_marks(self):
+        """Where the finale's parts begin, in seconds from its start: the role wall, each zone's replay, the results."""
+        teams = self.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NOT NULL", default=0)
+        zones = self.db.scalar("SELECT COUNT(DISTINCT zone) FROM sabotage_events WHERE status = 'released'", default=0)
+        replay = teams * REVEAL_STEP + REVEAL_PAUSE
+        return [0.0] + [replay + i * REPLAY_SECONDS for i in range(max(1, zones) + 1)]
+
+    def finale_elapsed(self, ev):
+        """Seconds of the finale that have played: it stands still while the MC holds it."""
+        return (ev["finale_paused_at"] or self.now()) - ev["finale_at"]
+
     def revealed(self, ev=None):
         """Has the projector's finale reached its results? Until then no team screen shows a role, a score or a prize."""
         ev = ev or self.event()
         if not ev["finale_at"]:
             return False
-        teams = self.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NOT NULL", default=0)
-        zones = self.db.scalar("SELECT COUNT(DISTINCT zone) FROM sabotage_events WHERE status = 'released'", default=0)
-        return self.now() >= ev["finale_at"] + teams * REVEAL_STEP + REVEAL_PAUSE + max(1, zones) * REPLAY_SECONDS
+        return self.finale_elapsed(ev) >= self.finale_marks()[-1] - 0.001  # float rounding of a jump to the mark
 
     # ------------------------------------------------------------------------------------ shared pieces
     def _event_block(self, ev=None):
@@ -57,7 +66,7 @@ class ViewsMixin:
             "phase": phase_at(rt) if running else ev["status"], "rt": rt, "scale": ev["time_scale"],
             "paused": bool(ev["paused_at"]), "started_at": ev["round_started_at"], "paused_total": ev["paused_total"],
             "paused_at": ev["paused_at"], "total_rounds": self.pack.last_round(), "reveal_open": bool(ev["reveal_open"]),
-            "notice": ev["notice"], "windows": list(config.DROP_WINDOWS), "hard_stop": config.HARD_STOP,
+            "notice": ev["notice"], "finale": bool(ev["finale_at"]), "finale_paused": bool(ev["finale_paused_at"]), "windows": list(config.DROP_WINDOWS), "hard_stop": config.HARD_STOP,
             "round_seconds": config.ROUND_SECONDS, "voting_at": config.VOTING_AT, "voting_lock": config.VOTING_LOCK,
             "discussion_at": config.DISCUSSION_AT, "clue_draft_at": config.CLUE_DRAFT_AT,
         }
@@ -246,7 +255,7 @@ class ViewsMixin:
             replay.setdefault(str(e["zone"]), []).append({
                 "round": e["round_no"], "at": mmss(e["release_rt"] or 0), "team": e["team_id"], "name": e["name"], "kind": e["kind"],
                 "tier": e["tier"], "module": e["module"], "title": e["title"]})
-        return {"started_at": ev["finale_at"], "teams": teams, "replay": replay, "results": self.results()}
+        return {"started_at": ev["finale_at"], "paused_at": ev["finale_paused_at"], "teams": teams, "replay": replay, "results": self.results()}
 
     # ------------------------------------------------------------------------------------ results and prizes
     def results(self):

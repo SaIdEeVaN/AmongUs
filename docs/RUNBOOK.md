@@ -142,7 +142,7 @@ python -m sim.bots --teams 70 --data /tmp/load-test --scale 10
 | 01:45 to 01:55 | Break. Check the scoring queue is empty, verify the standby copy, clear stuck laptops | tech | `/admin`: *Round scoring* and *Server* cards; on the standby itself, the time of `event-latest.sqlite` |
 | 01:55 to 02:25 | Round 4 Critical Breakdown. Chaos card: Radio Silence | admin, then MC | `Start round 4`, `Announce chaos card` |
 | 02:25 to 02:55 | Round 5 Final Showdown. Chaos card: Double Time. Last Stand active | admin, then MC | `Start round 5`, `Announce chaos card` |
-| 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` (after round 5, or *End the event early* in a break; phones open the board when the projector reaches the results) |
+| 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` (after round 5, or *End the event early* in a break; phones open the board when the projector reaches the results). The MC paces it with *Finale: pause*, *back* and *next* |
 | 03:10 to 03:30 | Slack, photos, feedback form | all | |
 
 Check **Round scoring** in `/admin` before advancing. It shows each team's latest upload for the current round and the total work

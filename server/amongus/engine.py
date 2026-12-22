@@ -505,8 +505,30 @@ class GameCore:
         ev = self.event()
         if ev["status"] != "finished" and not (early and ev["status"] == "break"):
             raise GameError("The finale starts after the last round. To end the event early, wait for the break after a round.", 409)
-        self.db.execute("UPDATE event SET status = 'finished', finale_at = ? WHERE id = 1", (self.now(),))
+        self.db.execute("UPDATE event SET status = 'finished', finale_at = ?, finale_paused_at = NULL WHERE id = 1", (self.now(),))
         self.db.audit(actor, "finale_started", "early" if ev["status"] == "break" else None)
+        self.touch()
+
+    @atomic
+    def finale_control(self, action, actor="admin"):
+        """The MC paces the story: hold it, carry on, or jump to the next or the previous part."""
+        ev = self.event()
+        if not ev["finale_at"]:
+            raise GameError("The finale has not started.", 409)
+        now, held, played = self.now(), ev["finale_paused_at"], self.finale_elapsed(ev)
+        marks = self.finale_marks()
+        if action == "pause":
+            held = held or now
+        elif action == "resume":
+            held = None
+        elif action == "next":
+            played = next((mark for mark in marks if mark > played + 0.05), played)
+        elif action == "back":  # early in a part this goes to the one before, later it starts the part again
+            played = max([mark for mark in marks if mark < played - 2], default=0.0)
+        else:
+            raise GameError("Unknown action.", 404)
+        self.db.execute("UPDATE event SET finale_at = ?, finale_paused_at = ? WHERE id = 1", ((held or now) - played, held))
+        self.db.audit(actor, "finale_" + action)
         self.touch()
 
     # ------------------------------------------------------------------------------------ tick

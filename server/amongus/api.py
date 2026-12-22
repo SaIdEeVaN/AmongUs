@@ -369,6 +369,11 @@ def build_router(game):
         game.start_finale(s["subject"], early=body.get("early") is True)
         return {"ok": True}
 
+    @router.post("/admin/finale/{action}")
+    def admin_finale_control(action: str, s=Depends(mc_or_admin)):
+        game.finale_control(action, s["subject"])
+        return {"ok": True}
+
     @router.post("/admin/notice")
     def admin_notice(body: dict = Body(...), s=Depends(mc_or_admin)):
         game.set_notice(body.get("text", ""), s["subject"])

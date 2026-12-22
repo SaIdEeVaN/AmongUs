@@ -83,7 +83,7 @@ def test_a_save_bumps_the_version_and_a_stale_save_is_refused_with_the_current_c
     assert done.status_code == 200 and done.json()["version"] == 2
     stale = save(world, team, BILLING, "x = 1\n", 1)  # a second screen that still holds version 1
     assert stale.status_code == 409
-    assert stale.json()["current"] == {"path": BILLING, "content": mine, "version": 2}
+    assert stale.json()["current"] == {"path": BILLING, "content": mine, "version": 2, "origin": "edit"}
     after = file_of(view(world, team), BILLING)
     assert after["content"] == mine and after["changed"] and after["origin"] == "edit"
     again = save(world, team, BILLING, mine, 2)

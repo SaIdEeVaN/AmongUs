@@ -144,7 +144,7 @@ const REPLAY_SECONDS = 10
 
 function Finale({ data, now }) {
   const f = data.finale
-  const t = now - f.started_at
+  const t = (f.paused_at || now) - f.started_at  // stands still while the MC holds it
   const teams = f.teams
   const revealEnd = teams.length * STEP + 2.5
   const zones = Object.keys(f.replay).sort()
