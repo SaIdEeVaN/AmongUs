@@ -266,7 +266,7 @@ def build(out=DEFAULT_OUT, verbose=True):
     visible_base = read_dir(POOL / "visible")
     visible_extra = read_dir(POOL / "visible_extra")
     hidden = read_dir(POOL / "hidden")
-    # Cascade detectors sit apart: pool/hidden is scored in every round, a detector only with its Cascade (hidden_suite leaves it out)
+    # Cascade detectors sit apart: they are scored in their round, but hidden_suite (which the finale tie-break counts) leaves them out
     hidden.update(read_dir(POOL / "cascade"))
 
     # one scratch tree with every pool file, so any variant can be run and compared
