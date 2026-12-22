@@ -29,7 +29,10 @@ def test_it_stays_shut_until_the_finale(world):
 
 def test_after_the_finale_it_says_what_happened_and_agrees_with_the_board(world):
     imp, crew = play_a_round(world)
-    world.post(world.staff("mc"), "/api/admin/finale")
+    world.game.db.execute("UPDATE event SET status = 'finished' WHERE id = 1")
+    assert world.post(world.staff("mc"), "/api/admin/finale").status_code == 200
+    assert world.get(world.team(crew[0]), "/api/report").status_code == 409  # not before the projector's results
+    world.clock.t += 60
     mine = report(world, crew[0])
     first = mine["rounds"][0]
     assert [h["by"] for h in first["hit_by"]] == [imp] and first["hit_by"][0]["repaired"] is False

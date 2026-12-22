@@ -53,6 +53,7 @@ class SabotageFacts:
     window: int = 0
     fixers: list = field(default_factory=list)  # Crewmate team ids in order of their first passing scored run
     points_scale: float = 1.0  # Cascade pays 1.5x
+    reached: Optional[tuple] = None  # Crewmates whose final upload was made with the patch in it (None = all of them)
     immune: tuple = ()  # Crewmates it could not reach (a wildcard written in Python, a team coding in Java): neither victims nor fixers
 
 
@@ -62,6 +63,8 @@ class ReactorFacts:
     zone: int
     passers: list = field(default_factory=list)  # team ids that passed before the countdown ended, in order
     meltdown_over: bool = True
+    bug: str = ""  # the patch: two Impostors may drop the same one on a zone, and it is still one bug to repair
+    exempt: tuple = ()  # the patch would not merge and nobody applied it by hand: nothing to repair, so no penalty
 
 
 @dataclass
@@ -125,8 +128,16 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
             if victim is not None and victim.role in CREW:
                 add(team.id, "misdirection", config.MISDIRECTION_POINTS)
 
+    paid = set()  # (team, category, the bug) already settled: one repair or one meltdown counts once, however many Impostors sent it
+
+    def once(team_id, category, bug):
+        key = (team_id, category, bug)
+        return key not in paid and not paid.add(key)
+
     for sabotage in sabotages:
         crew = [team for team in zone_crew.get(sabotage.zone, []) if team.id not in sabotage.immune]
+        if sabotage.reached is not None:  # code that passes because the patch never got there is neither repaired nor a sabotage that held
+            crew = [team for team in crew if team.id in sabotage.reached or not passes(team, sabotage.detect)]
         saboteur = teams.get(sabotage.team)
         if saboteur is not None and not saboteur.ghost:
             share = max(config.MIN_SURVIVAL_SHARE, survival_share(sabotage, crew))
@@ -135,6 +146,8 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
         order = {team_id: index for index, team_id in enumerate(sabotage.fixers)}
         ranked = sorted(fixed, key=lambda t: (order.get(t.id, len(order)), t.id))
         for index, team in enumerate(ranked):
+            if not once(team.id, "sabotage_fix", tuple(sorted(sabotage.detect)) or sabotage.id):
+                continue
             add(team.id, "sabotage_fix", config.SABOTAGE_FIX_POINTS * multiplier(sabotage.detect), sabotage.id)
             if index < config.SABOTAGE_FIRST_FIXERS and team.id in order:
                 add(team.id, "sabotage_fix_first", config.SABOTAGE_FIRST_FIX_BONUS, sabotage.id)
@@ -143,10 +156,11 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
         crew = zone_crew.get(reactor.zone, [])
         winners = set(reactor.passers)
         for index, team_id in enumerate(reactor.passers[: config.REACTOR_FIRST_N]):
-            add(team_id, "reactor_fix", config.REACTOR_FIX_BONUS, reactor.event_id)
+            if once(team_id, "reactor_fix", reactor.bug or reactor.event_id):
+                add(team_id, "reactor_fix", config.REACTOR_FIX_BONUS, reactor.event_id)
         if reactor.meltdown_over:
             for team in crew:
-                if team.id not in winners:
+                if team.id not in winners and team.id not in reactor.exempt and once(team.id, "reactor_penalty", reactor.bug or reactor.event_id):
                     add(team.id, "reactor_penalty", -config.REACTOR_PENALTY, reactor.event_id)
 
     impostor_ids = {t.id for t in teams.values() if t.role == "impostor"}

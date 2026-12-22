@@ -5,8 +5,10 @@ async tick loop (main.py) calls `tick()` to advance the round clock and `drain_d
 when to push to WebSocket clients. Handlers never touch sockets.
 """
 import hashlib
+import functools
 import hmac
 import json
+import math
 import random
 import secrets
 import threading
@@ -34,6 +36,26 @@ class GameError(Exception):
         self.message = message
         self.status = status
         self.data = data or {}  # extra fields for the reply, e.g. the current copy of a file that changed under an editor
+
+
+def atomic(method):
+    """Run a rule in one transaction: what it checks (a budget, a token, the clock) cannot change before it acts on it."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        with self.db.tx():
+            return method(self, *args, **kwargs)
+    return run
+
+
+def number_in(value, label, whole=False):
+    """A finite number from a request body, or a sentence the sender can act on."""
+    try:
+        found = float(value)
+    except (TypeError, ValueError, OverflowError):
+        found = math.nan
+    if not math.isfinite(found) or (whole and found != int(found)):
+        raise GameError("%s must be a %snumber." % (label, "whole " if whole else ""))
+    return int(found) if whole else found
 
 
 def _hash(secret, salt):
@@ -65,6 +87,7 @@ class GameCore:
         self.inline_scoring = inline_scoring
         self.version = 0
         self._dirty = False
+        self._stage = None  # what the clock alone last changed on the screens; see tick()
         self._guard = threading.Lock()
         self._failures = {}
         self._reactor_checks = {}
@@ -199,8 +222,8 @@ class GameCore:
         team_id = str(team_id).strip().upper()
         if tier not in TIERS:
             raise GameError("Tier must be beginner, intermediate or advanced.")
-        if self.event()["round_no"] > 0 and not allow_started:  # only a public demo lets a team in mid-event
-            raise GameError("The event has started; teams can no longer be added.")
+        if self.event()["round_no"] > 0 and not allow_started and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (team_id,)):
+            raise GameError("The event has started; teams can no longer be added.")  # a correction (a lost or leaked PIN) is always allowed
         if not str(name or "").strip():
             raise GameError("A team needs a name.")
         with self.db.tx():
@@ -260,10 +283,10 @@ class GameCore:
         return {"removed": team_id, "warnings": warnings}
 
     # ------------------------------------------------------------------------------------ zones and roles
-    def recommended_setup(self, count=None):
-        """Defaults for the team count: five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
+    def recommended_setup(self, count=None, zones=None):
+        """Defaults for the team count (and the zone count, when the admin has chosen one): five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
         n = self.db.scalar("SELECT COUNT(*) FROM teams", default=0) if count is None else count
-        zones = config.ZONES if n >= config.ZONES * 8 else max(1, n // 12)
+        zones = zones or (config.ZONES if n >= config.ZONES * 8 else max(1, n // 12))
         zones = max(1, min(zones, config.MAX_ZONES))
         biggest = -(-n // zones) if n else 0
         return {"zones": zones, "impostors": config.IMPOSTORS_PER_ZONE + (1 if biggest >= config.BIG_ZONE else 0),
@@ -273,6 +296,7 @@ class GameCore:
         rec = self.recommended_setup(count)
         try:
             zones = int(zones) if zones else rec["zones"]
+            rec = self.recommended_setup(count, zones)
             impostors = int(impostors) if impostors not in (None, "") else rec["impostors"]
             detectives = int(detectives) if detectives not in (None, "") else rec["detectives"]
         except (TypeError, ValueError):
@@ -338,6 +362,7 @@ class GameCore:
                 "teams": len(assignment)}
 
     # ------------------------------------------------------------------------------------ rounds
+    @atomic
     def start_round(self, number, actor="admin"):
         ev = self.event()
         if ev["status"] == "running":
@@ -361,6 +386,7 @@ class GameCore:
             self.db.audit(actor, "round_start", str(number))
         self.touch()
 
+    @atomic
     def pause(self, actor="admin"):
         ev = self.event()
         if ev["status"] != "running" or ev["paused_at"]:
@@ -369,6 +395,7 @@ class GameCore:
         self.db.audit(actor, "pause")
         self.touch()
 
+    @atomic
     def resume(self, actor="admin"):
         ev = self.event()
         if not ev["paused_at"]:
@@ -377,14 +404,15 @@ class GameCore:
         self.db.audit(actor, "resume")
         self.touch()
 
+    @atomic
     def set_scale(self, scale, actor="admin"):
-        scale = float(scale)
+        scale = number_in(scale, "The time scale")
         if not 0.1 <= scale <= 120:
             raise GameError("Time scale must be between 0.1 and 120.")
         ev = self.event()
         if ev["status"] == "running":  # keep the current round time when the speed changes
             current = self.rt(ev)
-            started = self.now() - (ev["paused_total"] or 0) - current / scale
+            started = (ev["paused_at"] or self.now()) - (ev["paused_total"] or 0) - current / scale
             self.db.execute("UPDATE event SET time_scale = ?, round_started_at = ? WHERE id = 1", (scale, started))
         else:
             self.db.execute("UPDATE event SET time_scale = ? WHERE id = 1", (scale,))
@@ -396,7 +424,7 @@ class GameCore:
         ev = self.event()
         if ev["status"] != "running":
             raise GameError("No round is running.")
-        round_seconds = max(0.0, min(float(round_seconds), float(config.ROUND_SECONDS)))
+        round_seconds = max(0.0, min(number_in(round_seconds, "The round second"), float(config.ROUND_SECONDS)))
         started = self.now() - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
         if ev["paused_at"]:
             started = ev["paused_at"] - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
@@ -420,11 +448,15 @@ class GameCore:
         return row["chaos"]
 
     def set_notice(self, text, actor="admin"):
+        text = str(text or "")
         self.db.execute("UPDATE event SET notice = ? WHERE id = 1", (text.strip() or None,))
         self.db.audit(actor, "notice", text[:120])
         self.touch()
 
     def start_finale(self, actor="admin"):
+        """Reveals every role and cannot be undone, so only after the last round."""
+        if self.event()["status"] != "finished":
+            raise GameError("The finale starts after the last round.", 409)
         self.db.execute("UPDATE event SET finale_at = ? WHERE id = 1", (self.now(),))
         self.db.audit(actor, "finale_started")
         self.touch()
@@ -433,6 +465,11 @@ class GameCore:
     def tick(self):
         """Advance everything that is due. Idempotent: every step is guarded by a flag on the round row."""
         ev = self.event()
+        # The vote opening and the board's reveal come from the clock alone, and the portals only refetch on a new version.
+        stage = (ev["round_no"], self.phase(ev), self.revealed(ev))
+        if stage != self._stage:
+            self._stage = stage
+            self.touch()
         if ev["status"] != "running" or ev["paused_at"]:
             return False
         number, rt = ev["round_no"], self.rt(ev)
@@ -484,6 +521,10 @@ class GameCore:
             self.db.execute("UPDATE sabotage_events SET status = 'released', released_at = ?, signature = ? WHERE id = ?",
                             (self.now(), signature, event["id"]))
             released.append(event["id"])
+        if window == len(config.DROP_WINDOWS):  # nobody can approve a wildcard now, so it must not use up the team's one for the game
+            for event in self.db.query("SELECT id FROM sabotage_events WHERE round_no = ? AND status = 'pending_approval'", (number,)):
+                self.db.execute("UPDATE sabotage_events SET status = 'rejected' WHERE id = ?", (event["id"],))
+                self.db.audit("system", "wildcard_expired", str(event["id"]))
         self.db.audit("system", "window_released", str(window), {"round": number, "events": released})
 
     def _crew_pool(self, zone):
@@ -564,18 +605,18 @@ class GameCore:
             finals[row["team_id"]] = row
         return finals
 
-    def _fixers(self, event, round_no):
+    def _fixers(self, event, uploads, landed):
+        """Crewmates in the order of their first passing upload after the patch reached their code."""
         detect = loads(event["detect"], [])
         order = []
         if not detect:
             return order
         crew = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE role IN ('crewmate', 'detective') AND zone = ?", (event["zone"],))}
-        for row in self.db.query("SELECT team_id, result, received_at FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,)):
-            if row["team_id"] in order or row["team_id"] not in crew or row["received_at"] < (event["released_at"] or 0):
+        for team_id, received_at, passed in uploads:
+            if team_id in order or team_id not in crew or received_at < landed.get(team_id, float("inf")):
                 continue
-            passed = set(loads(row["result"], {}).get("passed", []))
             if all(test in passed for test in detect):
-                order.append(row["team_id"])
+                order.append(team_id)
         return order
 
     def recompute_scores(self, round_no):
@@ -607,19 +648,24 @@ class GameCore:
                 visible_green=bool(visible), lint_clean=bool(lint))
         organic = [scoring.OrganicBug(b["id"], b["severity"], tuple(b["detect"])) for b in info["organic"]]
         sabotages, reactors = [], []
+        landed = self._landed(round_no)
+        uploads = [(r["team_id"], r["received_at"], set(loads(r["result"], {}).get("passed", []))) for r in self.db.query(
+            "SELECT team_id, result, received_at FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,))]
         rt_now = self.rt(ev) if ev["round_no"] == round_no else config.ROUND_SECONDS
         for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND status = 'released' AND kind != 'red_herring'", (round_no,)):
             sabotages.append(scoring.SabotageFacts(
                 id=str(event["id"]), team=event["team_id"], zone=event["zone"], kind=event["kind"], tier=event["tier"] or "minor",
                 detect=tuple(loads(event["detect"], [])), module=event["module"] or "", window=event["window"] or 0,
-                fixers=self._fixers(event, round_no), points_scale=event["points_scale"] or 1.0,
+                fixers=self._fixers(event, uploads, landed.get(event["id"], {})),
+                reached=tuple(t for t, at in landed.get(event["id"], {}).items() if t in finals and finals[t]["received_at"] >= at), points_scale=event["points_scale"] or 1.0,
                 immune=tuple(r["team_id"] for r in self.db.query("SELECT team_id FROM deliveries WHERE event_id = ? AND status = 'skipped'", (event["id"],)))))
             if event["kind"] == "reactor":
                 limit = event["release_rt"] + config.REACTOR_COUNTDOWN
                 passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit))]
-                reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, meltdown_over=bool(event["settled"]) or rt_now >= limit))
+                reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, bug=event["patch_id"], exempt=tuple(r["team_id"] for r in self.db.query(
+                    "SELECT team_id FROM deliveries WHERE event_id = ? AND status IN ('conflict', 'rejected') AND resolved_by IS NULL", (event["id"],))), meltdown_over=bool(event["settled"]) or rt_now >= limit))
         votes = [scoring.VoteFacts(v["voter"], v["target"], v["module"] or "", v["window"] or 0)
-                 for v in self.db.query("SELECT * FROM votes WHERE round_no = ?", (round_no,))]
+                 for v in self.db.query("SELECT * FROM votes WHERE round_no = ?", (round_no,))] if row["tallied"] else []  # never while a ballot can still change
         double = row["double_test"] if row["chaos_at"] else None
         entries = scoring.score_round(round_no, facts, organic, sabotages, reactors, votes, double)
         with self.db.tx():

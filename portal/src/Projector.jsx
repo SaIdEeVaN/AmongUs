@@ -37,12 +37,6 @@ export default function Projector() {
   return <Stage scene={<Scene variant={data.reactor.length > 0 ? 'meeting' : 'bridge'} dim />}><Main data={data} now={now} /></Stage>
 }
 
-function Rank({ n }) {
-  return n <= 3
-    ? <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[3px] border-outline font-display text-xl font-bold text-[#1b1405]" style={{ background: MEDAL[n - 1], boxShadow: '0 2px 0 #04050c' }}>{n}</span>
-    : <span className="w-9 shrink-0 text-center font-display text-2xl font-semibold text-muted">{n}</span>
-}
-
 function Main({ data, now }) {
   const ev = data.event
   const rt = roundTime(ev, now)
@@ -54,9 +48,8 @@ function Main({ data, now }) {
   const nextDrop = ev.status === 'running' && phase === 'live' ? (ev.windows || []).find((w) => w > rt) : null
   const alarm = data.reactor.length > 0
   const compact = alarm || !!ev.notice
-  const rows = data.leaderboard.overall.slice(0, compact ? 6 : 9)
-  const top = data.leaderboard.overall[0]?.total || 1
-  const zones = Object.entries(data.leaderboard.zones)
+  const zones = Object.entries(data.roster)
+  const biggest = Math.max(1, ...zones.map(([, list]) => list.length))
   const soonest = alarm ? Math.min(...data.reactor.map((r) => r.ends_rt)) : 0
   const ticks = [...ev.windows, ev.hard_stop]
   return (
@@ -114,34 +107,30 @@ function Main({ data, now }) {
             </div>
           )}
         </section>
-        <section aria-label="Leaderboard" className="hull flex min-w-0 flex-1 flex-col gap-1.5 px-9 py-6">
-          <div className="flex items-center justify-between"><h2 className="outlined m-0 text-[44px]">Leaderboard</h2><span className="chip bg-hull2 text-xl">{data.teams} teams · {data.ejected} {data.ejected === 1 ? 'ghost' : 'ghosts'}</span></div>
-          {rows.length === 0 && <div className="m-auto text-3xl text-muted">Scores appear as submissions are marked.</div>}
-          {rows.map((t, i) => (
-            <div key={t.id} className="flex h-[58px] items-center gap-3.5">
-              <Rank n={i + 1} />
-              <Crew id={t.id} size={46} out={t.status === 'ejected'} />
-              <Mono className="w-[68px] text-[27px] font-bold">{t.id}</Mono>
-              <span className="min-w-0 flex-1 truncate font-display text-[28px] font-medium">{t.name}</span>
-              <span className="chip shrink-0 bg-[#2a3350] text-lg">Z{t.zone}{t.status === 'ejected' ? ' · out' : ''}</span>
-              <div className="taskbar w-32 shrink-0"><i style={{ width: `${Math.max(3, (t.total / top) * 100)}%` }} /></div>
-              <span className="outlined w-20 shrink-0 text-right text-[32px]">{Math.round(t.total)}</span>
-            </div>
-          ))}
+        <section aria-label="Teams still in" className="hull flex min-w-0 flex-1 flex-col gap-3 px-9 py-6">
+          <div className="flex items-center justify-between"><h2 className="outlined m-0 text-[44px]">Who is still in</h2><span className="chip bg-hull2 text-xl">{data.teams} teams · {data.ejected} {data.ejected === 1 ? 'ghost' : 'ghosts'}</span></div>
+          {zones.length === 0 && <div className="m-auto text-3xl text-muted">Teams appear once the zones are drawn.</div>}
+          <div className="grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, zones.length)}, minmax(0, 1fr))` }}>
+            {zones.map(([z, list]) => (
+              <div key={z} className="flex min-h-0 min-w-0 flex-col">
+                <div className="text-[20px] font-extrabold uppercase tracking-widest text-muted">Zone {z}</div>
+                <div className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${biggest}, minmax(0, 1fr))` }}>
+                  {list.map((t) => {
+                    const out = t.status === 'ejected'
+                    return (
+                      <div key={t.id} className={`flex min-h-0 min-w-0 items-center gap-2 overflow-hidden ${out ? 'opacity-50' : ''}`}>
+                        <Mono className={`shrink-0 text-[20px] font-bold ${out ? 'line-through' : 'text-cyan'}`}>{t.id}</Mono>
+                        <span className="min-w-0 flex-1 truncate font-display text-[19px] font-medium leading-tight">{t.name}</span>
+                        {out && <span className="shrink-0 text-[16px] font-bold text-coral">out</span>}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         </section>
       </div>
-      <footer className="flex gap-4">
-        {zones.map(([z, list]) => (
-          <div key={z} className="hull flex min-w-0 flex-1 items-center gap-4 py-3 pl-9 pr-5">
-            <Crew id={list[0]?.id} size={60} />
-            <div className="min-w-0">
-              <div className="text-[20px] font-extrabold uppercase tracking-widest text-muted">Zone {z}</div>
-              <div className="font-display text-[30px] font-semibold leading-tight"><Mono>{list[0]?.id}</Mono> leads</div>
-              <div className="text-[21px] font-bold text-muted">{Math.round(list[0]?.total || 0)} points</div>
-            </div>
-          </div>
-        ))}
-      </footer>
     </>
   )
 }
@@ -149,7 +138,7 @@ function Main({ data, now }) {
 // ----------------------------------------------------------------------------------------------- finale
 // role: [rim colour, tile fill, label]
 const ROLE = { impostor: ['#ff5252', '#4a1019', 'IMPOSTOR'], detective: ['#b9a3ff', '#2c2460', 'DETECTIVE'], crewmate: ['#4ae26e', '#154a2c', 'CREW'] }
-const STEP = 0.32
+const STEP = 0.32  // these timings are mirrored in server/amongus/views.py, which keeps phones behind the reveal
 const REPLAY_SECONDS = 10
 
 function Finale({ data, now }) {

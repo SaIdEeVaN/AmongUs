@@ -49,7 +49,7 @@ function state(p) {
     clue, history: [{ round: 1, text: 'A sabotage touched the shipping module.', notes: [] }, { round: 2, text: 'The log is empty this round. The Impostors held back.', notes: [] }, { round: 3, text: 'A sabotage touched the reports module, between minute 4 and minute 9.', notes: [] }],
     voting: { open: phase === 'voting', mine: vote, candidates: others.filter((n) => n !== ejected).map(card), ghosts: [card(ejected)], modules: MODULES, windows: WINDOWS, turnout: { cast: phase === 'voting' ? 7 + (voted ? 1 : 0) : phase === 'resolution' ? 11 : 0, eligible: 11 } },
     resolution: phase === 'resolution' ? { status: 'confirmed', reason: 'ejected', valid: 11, skips: 1, counts: counts.map(([n, v]) => ({ id: id(n), name: name(n), votes: v })), ejected: { id: id(41), name: name(41), role: 'impostor' } } : null,
-    scores: { total: 215, by_round: { 1: { fixes: 60, quality: 10, survival: 5 }, 2: { fixes: 55, 'sabotage fixes': 20, survival: 5 }, 3: { fixes: 40, votes: 20 } }, lines: {}, rank: 3, zone_size: 12 },
+    scores: { total: 155, by_round: { 1: { fixes: 60 }, 2: { fixes: 55 }, 3: { fixes: 40 } }, lines: {}, rank: null, zone_size: 12 },
     tools: { scan: false, hint: false, revert: false, buzzer: false }, release: { round: ev.round, available: running },
     mission: { brief: ['Cross-module defects: a fix in one module can break another. Run the visible tests after every change.', 'Watch the clue for the module an Impostor touched.', 'Vote with evidence, not hunches.'],
       tests: running ? { modules: { accounts: { passed: 3, failed: 0 }, inventory: { passed: 3, failed: 0 }, shipping: { passed: 2, failed: 1 }, billing: { passed: 3, failed: 0 }, reports: { passed: 3, failed: 0 } }, passed: 14, failed: 1, at: now - 140 } : null,
@@ -77,10 +77,11 @@ function board(p) {
       const zone = (n - 1) % 5 + 1
       const imp = n % 5 === 1 || n % 7 === 0
       const out = n === 20 || n === 33 || n === 47
-      const row = { rank: i + 1, id: id(n), name: name(n), zone, status: out ? 'ejected' : 'active', total }
-      if (finished) Object.assign(row, { role: n === 17 ? 'detective' : imp ? 'impostor' : 'crewmate', fixes: Math.round(total * 0.62), sabotage: imp ? Math.round(total * 0.24) : 0, votes: Math.round(total * 0.14) })
+      const row = { id: id(n), name: name(n), zone, status: out ? 'ejected' : 'active' }
+      if (finished) Object.assign(row, { rank: i + 1, total, role: n === 17 ? 'detective' : imp ? 'impostor' : 'crewmate', fixes: Math.round(total * 0.62), sabotage: imp ? Math.round(total * 0.24) : 0, votes: Math.round(total * 0.14) })
       return row
     })
+  if (!finished) rows.sort((a, b) => a.zone - b.zone || a.id.localeCompare(b.id))
   const zones = [1, 2, 3, 4, 5].map((z) => ({ zone: z, teams: rows.filter((r) => r.zone === z).length, alive: rows.filter((r) => r.zone === z && r.status === 'active').length }))
   const top = rows.filter((r) => r.status === 'active')
   const crew = top.filter((r) => r.role !== 'impostor')

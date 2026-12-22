@@ -76,7 +76,7 @@ Then in `/admin`:
 | 01:45 to 01:55 | Break. Check the scoring queue is empty, verify the standby copy, clear stuck laptops | tech | `/admin` Server card |
 | 01:55 to 02:25 | Round 4 Critical Breakdown. Chaos card: Radio Silence | moderators | `Start round 4` |
 | 02:25 to 02:55 | Round 5 Final Showdown. Chaos card: Double Time. Last Stand active | moderators | `Start round 5` |
-| 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` |
+| 02:55 to 03:10 | Reveal wall, sabotage replay, leaderboard, prizes. Judges verify the top five scores from the audit log first | MC, judges | `Start the reveal wall` (only after round 5; phones open the board when the projector reaches the results) |
 | 03:10 to 03:30 | Slack, photos, feedback form | all | |
 
 Check **Round scoring** in `/admin` before advancing. It shows each team's latest upload for the current round and the total work
@@ -95,19 +95,19 @@ Open **Teams and roles** in `/admin`.
 
 ## 5. Who does what inside a round
 
-**MC.** At the start of rounds 2 to 5 press *Announce chaos card* and read it. Announce time calls from the
+**MC.** No screen shows points before the finale, by design (decision 45). At the start of rounds 2 to 5 press *Announce chaos card* and read it. Announce time calls from the
 projector. After round 5 start the reveal wall. Use *Announcement* for anything that must show on every screen.
 
 **Moderators (one per zone, not playing).** Read `/mod`.
 - 20:00 the clue draft appears: *Approve* or *Reroll wording* (it auto-approves at 22:00). Read it aloud at 22:00.
 - A **wildcard** appears already vetted (whitelisted files, under 15 changed lines, no `os`/`subprocess`/`socket`, tests still run, with a detectable effect). Approve it for the next drop or reject it.
-- **Patch conflicts**: a laptop that cannot apply a patch is listed; a volunteer applies the saved patch by hand (`.ship/conflicts/`). The sabotage still counts.
+- **Patch conflicts**: a laptop that cannot apply a patch is listed; a volunteer applies the saved patch by hand (`.ship/conflicts/`). Then press *Volunteer applied it*: only from then on can the team earn points for repairing it.
 - 29:00 the tally is shown. Confirm the ejection (it auto-confirms at 30:00). The ejected team's role is revealed on every zone screen.
 - Screen ghost whispers (publish anonymously or reject). Log disputes. Never say a role aloud.
 
-**Admin (head game master).** `/admin`: start rounds, pause the clock for a technical fault, add or fix teams, adjust scores with a reason.
+**Admin (head game master).** `/admin`: start rounds, pause the clock for a technical fault, correct a team (name, or a new PIN if one leaks: paste its full row again), adjust scores with a reason.
 
-**Judges.** Score adjustments (strategy up to 10 per game), override a flaky hidden test with a logged reason, accept a late upload, rule on disputes from the audit log in the first minutes of the next round. The ruling is final. Review every submission under *flagged for judges* before prizes, and rule on any prize marked *tie: judges decide* in the Prize preview before the reveal wall starts.
+**Judges.** Score adjustments (strategy up to 10 per game), override a flaky hidden test with a logged reason, accept a late upload or re-score one the sandbox crashed on (both under *Disputes and late uploads*), rule on disputes from the audit log in the first minutes of the next round. The ruling is final. Review every submission under *flagged for judges* before prizes, and rule on any prize marked *tie: judges decide* in the Prize preview before the reveal wall starts.
 
 ## 6. Risks and rehearsed fallbacks
 
@@ -159,7 +159,7 @@ Roster (a *browser* chip).
 | Where does Run code run? | Python: in the team's own browser (real pytest on Pyodide), cached after the first load, no internet needed. Java, C++ and C: on the game server, in the Docker sandbox, visible tests only, one saved revision per team at a time. The portal follows queue progress automatically. Scored submissions take priority over waiting builds |
 | Where is the score decided? | Exactly as for a laptop: the hidden tests, in the scorer's sandbox. **Use `AMONGUS_RUNNER=docker`.** The visible-test results are a hint |
 | How does sabotage reach them? | The server applies the released patch to the team's files with `git apply --3way`, the same rule as `ship watch`. The page shows the diff and marks the patched line. A conflict is listed to the moderator like a laptop's (*apply it by hand*) |
-| Upload at 22:00? | The server uploads every browser workspace 3 seconds after the hard stop. Nobody has to press Submit. Edits are locked at 22:00 (a 3-second grace for an autosave already on its way) |
+| Upload at 22:00? | The server uploads every browser workspace 3 seconds after the hard stop. Nobody has to press Submit. Edits are locked at 22:00 (a 3-second grace for an autosave already on its way). A laptop's upload counts as on time until 23:00, so moderators call hands off at 22:00 |
 | Revert Token? | Restores the file in the workspace at once (a laptop team runs `ship revert`) |
 | A team switches client mid-round? | Opening the workspace moves that round's patches to it, and re-delivers any a laptop already took, so changing client is no escape. `ship watch` then receives nothing |
 | Readiness (*Laptops ready*) | A browser that can run Python reports ready; a laptop's own `ship doctor` always outranks that report |

@@ -232,7 +232,7 @@ def test_wildcards_are_vetted_then_approved_by_the_zone_moderator(world):
     assert world.post(world.staff("mod1"), "/api/mod/wildcard/%d/approve" % event_id).json()["status"] == "queued"
     world.at(241)
     patch = world.get(world.team(world.with_role("crewmate")[0]), "/api/ship/pending").json()["patches"][0]
-    assert patch["diff"] == diff and patch["kind"] == "wildcard"
+    assert patch["diff"] == diff and "kind" not in patch
 
 
 def test_smear_tip_costs_fifteen_points_and_appears_on_the_clue_board(world):
@@ -344,6 +344,7 @@ def test_the_first_three_fixers_of_a_sabotage_earn_a_bonus(world):
     world.at(300)
     crew = world.with_role("crewmate")
     for team_id in crew[:4]:
+        deliver(world, team_id)
         world.clock.t += 5
         world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip(passed=patch["detect"]))
     firsts = [r["team_id"] for r in world.game.db.query("SELECT team_id FROM scores WHERE category = 'sabotage_fix_first'")]
@@ -409,6 +410,12 @@ def test_strategy_points_are_capped_at_ten_a_game_and_adjustments_need_a_reason(
 
 
 # ----------------------------------------------------------------------------- clues, votes, ejection
+def deliver(world, team_id, status="applied"):
+    """The team's laptop takes every patch that waits for it, as `ship watch` does."""
+    for patch in world.get(world.team(team_id), "/api/ship/pending").json()["patches"]:
+        assert world.post(world.team(team_id), "/api/ship/applied", {"event": patch["id"], "status": status}).status_code == 200
+
+
 def drop_sabotage(world, patch="S1-01", at=300):
     imp_id = an_impostor(world)
     world.post(world.team(imp_id), "/api/role/sabotage", {"patch": patch})
@@ -561,6 +568,7 @@ def test_a_full_round_scores_survival_misdirection_and_sabotage_points(world):
     imp_id = drop_sabotage(world, "S1-01")
     patch = world.pack.menu(1)[0]
     crew = world.with_role("crewmate")
+    deliver(world, crew[0])
     world.client.post("/api/ship/submit", headers=world.team(crew[0]), content=make_zip(passed=patch["detect"]))
     world.at(1660)
     victim = crew[1]
@@ -683,13 +691,15 @@ def test_snapshots_restore_the_event_after_a_dry_round(world):
 def test_the_projector_is_public_and_shows_no_roles(world):
     world.start()
     text = world.client.get("/api/projector").text
-    assert "impostor" not in text and "crewmate" not in text and '"leaderboard"' in text
+    assert "impostor" not in text and "crewmate" not in text and '"roster"' in text
 
 
 def test_the_finale_reveals_every_role_and_replays_sabotage_with_authors(world):
     world.start()
     imp_id = drop_sabotage(world)
-    world.post(world.staff("mc"), "/api/admin/finale")
+    assert world.post(world.staff("mc"), "/api/admin/finale").status_code == 409  # it cannot be undone, so never mid-event
+    world.game.db.execute("UPDATE event SET status = 'finished' WHERE id = 1")
+    assert world.post(world.staff("mc"), "/api/admin/finale").status_code == 200
     finale = world.client.get("/api/projector").json()["finale"]
     assert {t["id"]: t["role"] for t in finale["teams"]}[imp_id] == "impostor"
     assert finale["replay"]["1"][0]["team"] == imp_id
