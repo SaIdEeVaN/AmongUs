@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS workspace_files (
 
 
 ADDED_COLUMNS = (
+    ("submissions", "source", "TEXT NOT NULL DEFAULT 'laptop'"),
     ("event", "finale_paused_at", "REAL"),
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),

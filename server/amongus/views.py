@@ -389,6 +389,25 @@ class ViewsMixin:
                       "workers": config.workers(), "zones_in_use": len({r["zone"] for r in rows if r["zone"]})},
         }
 
+    def upload_history(self, team_id):
+        """Every upload a team sent, newest first, and which one each round is scored on. It shows nothing the upload's own
+        status did not already tell the team."""
+        self.team(team_id)
+        counting = {}
+        rows = self.db.query("SELECT id, round_no, kind, source, received_at, status, late, accepted, language, result FROM submissions "
+                             "WHERE team_id = ? ORDER BY id DESC", (team_id,))
+        for number in {row["round_no"] for row in rows}:
+            final = self._finals(number).get(team_id)
+            if final:
+                counting[number] = final["id"]
+        out = []
+        for row in rows:
+            result = loads(row.pop("result"), None)
+            passed = len([t for t in result["passed"] if t.startswith("hidden/")]) if result and row["status"] == "scored" else None
+            out.append({**row, "late": bool(row["late"]), "accepted": bool(row["accepted"]), "hidden_passed": passed,
+                        "counts": counting.get(row["round_no"]) == row["id"]})
+        return out
+
     def uploads_to_review(self):
         """Late uploads a judge may accept, and a team's latest upload when the scorer crashed on it, to be scored again."""
         return self.db.query("SELECT id, team_id, round_no, received_at, status FROM submissions s WHERE (status = 'late' AND accepted = 0) OR (status = 'error' AND id = "

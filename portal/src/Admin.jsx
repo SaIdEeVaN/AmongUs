@@ -4,6 +4,7 @@ import { Badge, Btn, Card, Chip, Field, Icon, Mono, inputClass, useToast } from 
 import { StaffGate, useAct } from './Staff.jsx'
 import { Crew } from './crew.jsx'
 import Preflight from './Preflight.jsx'
+import { TeamUploads } from './Uploads.jsx'
 import './admin.css'
 
 /** Fetch private files with the staff header so credentials stay out of links and browser history. */
@@ -74,6 +75,7 @@ function Console({ who, out }) {
       {isAdmin && data.compiler && <CompilerMonitor stats={data.compiler} runner={data.runner} />}
       {isAdmin && data.registration && <Registration data={data} act={act} />}
       {isAdmin && <Setup data={data} act={act} reload={overview.reload} />}
+      {(isAdmin || who.role === 'judge') && <TeamUploads />}
       {(isAdmin || who.role === 'judge') && <Judges data={judge.data} act={act} teams={overview.data?.teams} />}
       {toastView}
     </main>
