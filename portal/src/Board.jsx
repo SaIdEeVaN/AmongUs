@@ -4,6 +4,7 @@ import { Confetti, Laurel, PodiumScene, Scene } from './art.jsx'
 import { Crew } from './crew.jsx'
 import { Chip, Icon, Mono } from './ui.jsx'
 import { useLive } from './api.js'
+import { Link } from './router.jsx'
 import { audio } from './audio.js'
 
 const KIND = { impostor: 'Impostor', crew: 'Crewmate' }
@@ -162,6 +163,7 @@ export default memo(function Board({ state }) {
         {!board.rows.length ? <p className="hull m-0 p-5 text-muted">Standings will appear once teams have been assigned to zones.</p> : (
           <>
             <Podium board={board} me={me} />
+            {board.revealed && mine && <Link to="/report" className="btn btn-yellow self-start no-underline">See your team report</Link>}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {stats.map(([label, value, icon]) => (
                 <div key={label} className="hull flex min-w-0 items-center justify-between gap-2 p-3">

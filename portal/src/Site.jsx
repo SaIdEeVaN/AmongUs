@@ -9,6 +9,7 @@ import { ReactorBanner } from './play.jsx'
 import Board from './Board.jsx'
 import Clues from './Clues.jsx'
 import Mission from './Mission.jsx'
+import Report from './Report.jsx'
 import Result from './Result.jsx'
 import Role from './Role.jsx'
 import Voting from './Voting.jsx'
@@ -22,7 +23,7 @@ import { previewEnabled, setPreview, usePreview } from './preview.js'
 
 const TITLES = {
   '/': 'Home', '/login': 'Team login', '/register': 'Registration', '/lobby': 'Lobby', '/mission': 'Mission',
-  '/role': 'Private role', '/clues': 'Clues', '/voting': 'Voting', '/result': 'Round result', '/leaderboard': 'Leaderboard',
+  '/role': 'Private role', '/clues': 'Clues', '/voting': 'Voting', '/result': 'Round result', '/leaderboard': 'Leaderboard', '/report': 'Team report',
 }
 const PUBLIC = ['/', '/login', '/register']
 
@@ -141,6 +142,7 @@ function GameShell({ route }) {
           {route === '/voting' && <Voting state={state} rt={rt} toast={toast} />}
           {route === '/result' && <Result state={state} rt={rt} />}
           {route === '/leaderboard' && <Board state={state} />}
+          {route === '/report' && <Report />}
         </div>
       )}
       {!preview && <footer className="-mt-20 pb-24 text-center text-xs font-bold text-muted md:hidden">Signed in as {state.team.id} · <button type="button" className="underline" onClick={leave}>Sign out</button></footer>}

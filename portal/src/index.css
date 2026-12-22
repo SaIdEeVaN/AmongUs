@@ -194,3 +194,11 @@ select.field { color-scheme: dark; }
 }
 @keyframes jumpflash { 0% { background-color: rgba(255, 200, 61, .5); } 100% { background-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .cm-jump-line { animation: none !important; } }
+
+/* The team report prints as a document: no scenery, no navigation, dark text on white. */
+@media print {
+  .scene, nav, header.topbar, .btn { display: none !important; }
+  body { background: #fff; color: #000; }
+  .hull { border-color: #999; background: #fff; box-shadow: none; break-inside: avoid; }
+  .hull * { color: #000 !important; text-shadow: none !important; }
+}
