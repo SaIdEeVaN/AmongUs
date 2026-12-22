@@ -495,7 +495,7 @@ class ActionsMixin:
         if row and row["chaos"] == "comms_down" and row["chaos_at"] and ev["status"] == "running":
             comms_down = (self.rt(ev) - (row["chaos_rt"] or 0)) < config.COMMS_DOWN_SECONDS
         team = self.team(team_id)
-        return {"now": self.now(), "round": ev["round_no"], "status": ev["status"], "rt": self.rt(ev), "scale": ev["time_scale"],
+        return {"now": self.now(), "round": ev["round_no"], "run": repr(row["started_at"]) if row else None, "status": ev["status"], "rt": self.rt(ev), "scale": ev["time_scale"],
                 "paused": bool(ev["paused_at"]), "comms_down": comms_down, "hard_stop": config.HARD_STOP,
                 "team_status": team["status"], "uploads": self.allow_uploads}
 
@@ -599,17 +599,22 @@ class ActionsMixin:
     def ship_event(self, team_id, kind, data=None):
         self.db.audit(team_id, "ship_" + str(kind)[:30], None, data)
 
-    def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None, expected_round=None):
+    def ship_submit(self, team_id, data, kind="manual", trusted=False, language=None, expected_round=None, workspace_round=None):
+        """`workspace_round` is the server's own upload of a browser workspace. That copy locked at the hard stop, so it is on time however
+        late it is sent: after an outage, or even once the round is over."""
         if not (self.allow_uploads or trusted):
             raise GameError("Uploads are switched off on this server.", 403)
-        ev, rt = self._running()
+        ev, rt = (self.event(), config.HARD_STOP) if workspace_round else self._running()
         if expected_round is not None and (expected_round != ev["round_no"] or self.ws_language(team_id, expected_round) != language):
             raise self._ws_changed()
         try:
             inspect_zip(data)
         except SubmissionError as error:
             raise GameError(str(error))
-        number = ev["round_no"]
+        number = workspace_round or ev["round_no"]
+        if kind == "final" and not workspace_round and language is None and self.ws_edited(team_id, number):
+            self.db.audit(team_id, "laptop_final_ignored", str(number))  # a forgotten `ship watch`: its old copy must not replace the team's work
+            return {"id": 0, "status": "not used: your team works in the browser this round", "late": False}
         sha = hashlib.sha256(data).hexdigest()
         folder = self.data_dir / "submissions" / ("R%d" % number) / team_id
         folder.mkdir(parents=True, exist_ok=True)

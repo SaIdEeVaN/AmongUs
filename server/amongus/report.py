@@ -3,7 +3,6 @@
 It stays shut until the finale reaches the results, because it names saboteurs and voters. It is read from the score ledger and the
 event tables, so it always agrees with the leaderboard, including a judge's late corrections.
 """
-from .db import loads
 from .engine import GameError
 
 LABELS = {

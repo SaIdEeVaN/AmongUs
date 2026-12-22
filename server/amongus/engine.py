@@ -784,4 +784,5 @@ class GameCore:
         finally:
             source.close()
         self.db.audit("admin", "snapshot_restored", safe)
+        self.recover_queue()  # uploads that were waiting when the snapshot was taken have no worker any more
         self.touch()

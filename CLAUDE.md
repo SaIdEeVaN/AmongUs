@@ -63,6 +63,7 @@ make ui                                       # rebuild portal/dist, then commit
 | `sandbox.py`, compile queue | `test_sandbox.py` `test_compile_queue.py` `test_compiler_capacity.py` |
 | `langs.py` | `test_languages.py` `test_cpp.py` `test_c.py` |
 | `recovery.py` | `test_recovery.py` |
+| scorer, uploads, `ship.py` | `test_lost_work.py` |
 | `challenge/` | `make pack && make verify` (Python), or `make pack-java`, `pack-cpp`, `pack-c` (2 to 11 minutes each); commit `pack/` |
 | `portal/src` | `make ui`; for queue or drafts also `node --test portal/e2e/queue.test.mjs portal/e2e/drafts.test.mjs` |
 

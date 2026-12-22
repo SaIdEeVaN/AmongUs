@@ -27,6 +27,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import config, langs, patching
+from .db import loads
 from .engine import CREW, GameError
 from .pack import PackError
 
@@ -111,6 +112,16 @@ class WorkspaceMixin:
     def ws_active(self, team_id, number):
         """Does this team work in the browser this round?"""
         return bool(number) and bool(self.db.one("SELECT 1 FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)))
+
+    def ws_edited(self, team_id, number):
+        return bool(self.db.scalar("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number), default=0))
+
+    def _ws_unused(self, team_id, number):
+        """Somebody opened the browser copy and never typed in it, while the team uploaded its work from a laptop."""
+        if self.ws_edited(team_id, number):
+            return False
+        web = {loads(row["data"], {}).get("id") for row in self.db.query("SELECT data FROM audit_log WHERE actor = ? AND kind = 'ship_web_submit'", (team_id,))}
+        return any(row["id"] not in web for row in self.db.query("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? AND late = 0", (team_id, number)))
 
     def ws_summary(self, team_id):
         """What the team state says about the workspace: enough to know when to refetch it. Role-free, like the rest of that payload."""
@@ -592,6 +603,8 @@ class WorkspaceMixin:
         if ev["status"] != "running":
             if getattr(self, "_ws_run_flights", None):
                 self.ws_resume_compilers()
+            if ev["round_no"] and ev["status"] in ("break", "finished"):  # the server was down from the hard stop to the end of the round
+                self._ws_final_round(ev["round_no"])
             return 0
         number = ev["round_no"]
         if not self.db.scalar("SELECT 1 FROM workspaces WHERE round_no = ? LIMIT 1", (number,)):
@@ -675,6 +688,15 @@ class WorkspaceMixin:
             return len(results)
         return 0
 
+    def _ws_set_aside(self, team_id, number):
+        """The laptop's upload stands. Patches that landed only in the unused browser copy never touched that code, so they count neither
+        as a repair nor as a sabotage that held."""
+        with self.db.tx():
+            self.db.execute("UPDATE deliveries SET status = 'skipped', detail = 'landed only in a browser copy nobody used' WHERE team_id = ? AND event_id IN "
+                            "(SELECT id FROM sabotage_events WHERE round_no = ?)", (team_id, number))
+            self.db.audit("system", "workspace_unused", team_id, {"round": number})
+        self.recompute_scores(number)
+
     def _ws_final_round(self, number):
         """`ship watch` uploads at the hard stop; for a browser team the server does it, once."""
         key = "ws_final_%d" % number
@@ -683,12 +705,17 @@ class WorkspaceMixin:
         sent = 0
         for row in self.db.query("SELECT team_id FROM workspaces WHERE round_no = ? ORDER BY team_id", (number,)):
             try:
-                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final", language=self.ws_language(row["team_id"], number))
+                if self._ws_unused(row["team_id"], number):
+                    self._ws_set_aside(row["team_id"], number)
+                    continue
+                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final", language=self.ws_language(row["team_id"], number), workspace_round=number)
                 sent += 1
             except GameError as error:
                 self.db.audit("system", "workspace_final_skipped", row["team_id"], {"why": error.message})
                 if error.status == 403:  # uploads are switched off: no team will be accepted this round
                     break
+            except Exception as error:  # one team's broken row must not cost the teams after it their upload
+                self.db.audit("system", "workspace_final_failed", row["team_id"], {"why": "%s: %s" % (type(error).__name__, error)})
         self.set_setting(key, "1")
         self.db.audit("system", "workspace_final", str(number), {"teams": sent})
         return sent

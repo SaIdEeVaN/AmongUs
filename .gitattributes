@@ -1,0 +1,5 @@
+# Patches and releases are compared byte for byte: a Windows clone must not turn their line endings into CRLF.
+pack/** -text
+challenge/** -text
+portal/public/runtime/** -text
+*.sh text eol=lf
