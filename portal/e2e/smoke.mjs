@@ -48,7 +48,7 @@ try {
   await page.check('input[type=checkbox]'); await page.click('button[type=submit]'); await sleep(1500)
   await expectText(page, 'registration', 'Registration confirmed')
   const pin = (await page.locator('dd').nth(1).innerText()).trim()
-  if (/^\d{4}$/.test(pin)) ok('registration shows a 4-digit PIN'); else fail('registration shows no PIN: ' + pin)
+  if (/^\d{6}$/.test(pin)) ok('registration shows a 6-digit PIN'); else fail('registration shows no PIN: ' + pin)
   await page.getByRole('button', { name: /enter the lobby/i }).click(); await sleep(1800)
   if (new URL(page.url()).pathname === '/lobby') ok('registered team lands in the lobby'); else fail('registered team did not reach /lobby: ' + page.url())
   await ctx.close()
