@@ -17,7 +17,7 @@ const ROLE = {
 function objectives(info, state) {
   const brief = state.mission?.brief || []
   if (info.role === 'impostor') {
-    return ['Queue sabotage patches for the drop windows. Keep every one reversible.', 'Blend in: fix real bugs too, so your score and your cover both hold up.', info.ally ? `Your ally is ${info.ally.name} (${info.ally.id}). You do not know the third Impostor.` : 'You do not know the other Impostors.']
+    return ['Queue sabotage patches for the drop windows. Keep every one reversible.', 'Blend in: fix real bugs too, so your score and your cover both hold up.', info.ally ? `Your ally is ${info.ally.name} (${info.ally.id}). Any other Impostors in your zone are unknown to you.` : 'You do not know the other Impostors.']
   }
   if (info.role === 'detective') {
     return ['Once a round, ask the server: was a sabotage dropped in module X this round?', 'The answer is private. Share it, or lie.', ...brief.slice(0, 1)]
@@ -97,7 +97,7 @@ export default function Role({ state, toast }) {
         <RoleScene tone={r.tone} />
         <section aria-labelledby="role-word" aria-live="polite" className="relative mx-auto flex min-h-[calc(100svh-9rem)] w-full max-w-5xl flex-col items-center justify-between gap-6 pt-2 text-center">
           <div>
-            <span className="chip max-w-full border-white/10 bg-black/50 !whitespace-normal !text-center !text-[.64rem] tracking-[.2em] text-ink">Screen 05 · Role assignment · {state.team.id} ({state.team.name})</span>
+            <span className="chip max-w-full border-white/10 bg-black/50 !whitespace-normal !text-center !text-[.64rem] tracking-[.2em] text-ink">Role assignment · {state.team.id} ({state.team.name})</span>
             <p className="m-0 mt-5 font-display text-xl font-bold tracking-[.4em] text-ink">YOUR ROLE IS</p>
             <h1 id="role-word" className="title pop mt-1 text-[clamp(4.5rem,15vw,10rem)]" style={{ color: r.ink, textShadow: `0 4px 0 rgba(0,0,0,.55), 0 0 50px ${r.ink}88` }}><span className="skew">{r.word}</span></h1>
           </div>
@@ -128,7 +128,7 @@ export default function Role({ state, toast }) {
     <>
       <Scene variant="lobby" dim />
       <section aria-labelledby="role-title" className="relative mx-auto flex w-full max-w-xl flex-col items-center gap-6 pt-6 text-center">
-        <div><div className="kicker">Screen 05 · Role assignment · {state.team.id}</div><h1 id="role-title" className="title mt-2 text-6xl"><span className="skew">SECRET ROLE</span></h1><p className="m-0 mt-2 text-sm font-semibold text-muted">Eyes only. Check that nobody can see your screen.</p></div>
+        <div><div className="kicker">Role assignment · {state.team.id}</div><h1 id="role-title" className="title mt-2 text-6xl"><span className="skew">SECRET ROLE</span></h1><p className="m-0 mt-2 text-sm font-semibold text-muted">Eyes only. Check that nobody can see your screen.</p></div>
         <HoldButton open={open} hold={hold} />
         <ul id="reveal-rules" className="hull m-0 flex w-full list-none flex-col gap-2.5 p-5 text-left text-sm font-semibold leading-relaxed text-muted">
           {!open && <li className="font-display text-base font-bold text-amber">Waiting for the MC to open role distribution.</li>}

@@ -5,7 +5,9 @@
 }
 .staff-console .chip { white-space: normal; overflow-wrap: anywhere; }
 .staff-console :is(.font-mono, .text-muted) { overflow-wrap: anywhere; }
-.staff-console table .font-mono { overflow-wrap: normal; }
+/* 'anywhere' lets a table column shrink to one letter a line; only the team name may break. */
+.staff-console table :is(.font-mono, .text-muted) { overflow-wrap: normal; }
+.staff-console table th { white-space: nowrap; }
 .scoring-progress {
   appearance: none;
   display: block;

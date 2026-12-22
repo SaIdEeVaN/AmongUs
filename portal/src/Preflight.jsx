@@ -9,7 +9,7 @@ export default function Preflight() {
   const { data, error } = useLive('/api/admin/preflight', { kind: 'staff', interval: 5000, safetyPoll: 5000 })
   const [test, setTest] = useState(null)
   const [busy, setBusy] = useState(false)
-  if (!data) return error ? <p role="status" className="text-sm text-amber">Pre-flight check unavailable: {error}</p> : null
+  if (!data) return error ? <p role="status" className="text-sm text-amber">Pre-flight check unavailable: {error.message}</p> : null
   const run = async () => {
     setBusy(true)
     setTest(null)

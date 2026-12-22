@@ -23,7 +23,7 @@ function Stage({ children, scene = null }) {
   return (
     <div style={{ width: '100vw', height: '100vh', overflow: 'hidden' }}>
       {scene}
-      <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left' }} className="box-border flex flex-col gap-6 overflow-hidden px-16 py-10 text-ink">{children}</div>
+      <div style={{ width: 1920, height: 1080, transform: `scale(${scale})`, transformOrigin: 'top left' }} className="relative box-border flex flex-col gap-6 overflow-hidden px-16 py-10 text-ink">{children}</div>
     </div>
   )
 }
@@ -33,8 +33,9 @@ export default function Projector() {
   const now = useNow(200)
   useEffect(() => { if (data) noteServerTime(data.now) }, [data])
   if (!data) return <Stage scene={<Scene variant="deck" blur />}><div className="outlined m-auto text-5xl">{error ? error.message : 'Connecting to the ship…'}</div></Stage>
-  if (data.finale) return <Stage scene={<PodiumScene />}><Finale data={data} now={now} /></Stage>
-  return <Stage scene={<Scene variant={data.reactor.length > 0 ? 'meeting' : 'bridge'} dim />}><Main data={data} now={now} /></Stage>
+  const lost = error && <div role="status" className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-[#392b0e] px-6 py-1 text-2xl font-bold text-[#ffdf89]">Connection lost. Showing the last update.</div>
+  if (data.finale) return <Stage scene={<PodiumScene />}><Finale data={data} now={now} />{lost}</Stage>
+  return <Stage scene={<Scene variant={data.reactor.length > 0 ? 'meeting' : 'bridge'} dim />}><Main data={data} now={now} />{lost}</Stage>
 }
 
 function Rank({ n }) {
@@ -50,7 +51,7 @@ function Main({ data, now }) {
   const [label, fill, ink] = PHASE[phase] || PHASE.setup
   const next = ev.status === 'running' ? MILESTONES.map(([k, text]) => [ev[k], text]).find(([t]) => t > rt) : null
   const big = ev.status === 'running' ? (phase === 'live' ? mmss(rt) : mmss(next ? next[0] - rt : 0)) : '--:--'
-  const bigLabel = ev.status === 'running' ? (phase === 'live' ? 'Round time' : next?.[1] || 'Round ends in') : 'The clock has not started'
+  const bigLabel = ev.status === 'running' ? (phase === 'live' ? 'Round time' : next?.[1] || 'Round ends in') : ev.status === 'finished' ? 'All rounds played' : ev.round ? 'Waiting for the next round' : 'The clock has not started'
   const nextDrop = ev.status === 'running' && phase === 'live' ? (ev.windows || []).find((w) => w > rt) : null
   const alarm = data.reactor.length > 0
   const compact = alarm || !!ev.notice
@@ -269,7 +270,7 @@ function Results({ r, teams }) {
       <div className="flex items-center gap-5 text-3xl font-bold text-muted">
         <span>Impostors still active</span>
         <div className="taskbar w-80" style={{ height: 30 }}><i style={{ width: `${Math.round(r.survival_share * 100)}%`, background: 'linear-gradient(180deg, #ff8a8a, #e03232)' }} /></div>
-        <Mono className="font-bold text-ink">{r.impostors_active} of {r.impostors_total}</Mono><span>S = {Math.round(r.survival_share * 100)}%</span>
+        <Mono className="font-bold text-ink">{r.impostors_active} of {r.impostors_total}</Mono><span>({Math.round(r.survival_share * 100)}%)</span>
       </div>
       <div className="grid flex-1 grid-cols-3 items-end gap-8 pb-2">
         {stand.map((p) => {
@@ -282,6 +283,7 @@ function Results({ r, teams }) {
               {p.team ? <Crew id={p.team} size={first ? 210 : 150} ring={MEDAL[p.place - 1]} /> : <div className="h-[150px]" />}
               <Mono className={`${first ? 'text-[92px]' : 'text-[72px]'} font-bold leading-none`}>{p.team || '-'}</Mono>
               <div className="font-display text-[34px] font-medium leading-tight">{p.team ? nameOf(p.team) : ''}</div>
+              {p.tie && <div className="rounded-lg bg-amber px-4 py-1 font-display text-2xl font-bold text-[#2b1d00]">Tie: judges decide</div>}
               <div className={`outlined ${first ? 'text-[72px]' : 'text-[56px]'} text-[#ffd23f]`}>₹{p.amount.toLocaleString('en-IN')}</div>
             </div>
           )

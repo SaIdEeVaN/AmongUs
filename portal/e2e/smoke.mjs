@@ -69,9 +69,28 @@ try {
   const navCount = await page.locator('header nav a').count()
   if (navCount === 6) ok('game nav has its six links'); else fail(`game nav has ${navCount} links, expected 6`)
   if ((await page.locator('ul li').count()) > 5) ok('lobby lists the zone roster'); else fail('lobby roster is empty')
-  for (const [route, needle] of [['/mission', 'Round'], ['/role', 'Role'], ['/clues', 'Clue'], ['/voting', 'Voting'], ['/leaderboard', 'Leaderboard'], ['/result', 'Screen 11']]) {
+  for (const [route, needle] of [['/mission', 'Round'], ['/role', 'Role'], ['/clues', 'Clue'], ['/voting', 'Voting'], ['/leaderboard', 'Leaderboard'], ['/result', 'vote result']]) {
     await page.goto(base + route); await sleep(1300); await expectText(page, route, needle)
   }
+  // the header clock counts up like the projector and the rules ("hands off at 22:00")
+  const shown = (await page.getByLabel('Round clock').innerText()).match(/R\d·(\d+):(\d+)/)
+  if (shown) {
+    const { event } = await (await fetch(base + '/api/projector')).json()
+    const apart = Math.abs(event.rt - (Number(shown[1]) * 60 + Number(shown[2])))
+    if (apart <= 5 * event.scale) ok('the header clock agrees with the round clock'); else fail(`the header clock is ${Math.round(apart)} s off the round clock`)
+  }
+  // a held key repeats: the role must open while the key is down, and never after it was let go
+  await page.goto(base + '/role')
+  const hold = page.locator('button[aria-describedby=reveal-rules]')
+  await hold.focus()
+  await page.keyboard.down('Space'); await sleep(250)
+  await page.keyboard.down('Space'); await page.keyboard.up('Space'); await sleep(1200)
+  if (await hold.isVisible()) ok('a short key press reveals nothing'); else fail('the role opened after the key was released')
+  await page.keyboard.down('Space')
+  for (let i = 0; i < 12; i++) { await sleep(100); await page.keyboard.down('Space') }
+  if (await hold.isVisible()) fail('holding Space does not reveal the role'); else ok('holding Space reveals the role')
+  await page.keyboard.up('Space')
+  await page.goto(base + '/lobby'); await sleep(900)
   await checkSignOut(page, 'team')
   await ctx.close()
 
@@ -83,6 +102,11 @@ try {
   await page.fill('input[type=password]', process.env.AMONGUS_STAFF_PASSWORD || 'demo')
   await page.click('button[type=submit]')
   const showPin = page.getByRole('button', { name: 'Show PIN for T01', exact: true })
+  await showPin.waitFor()
+  const roleCells = async () => (await page.locator('table tbody tr td:nth-child(5)').allInnerTexts()).join(' ')
+  if (/impostor/i.test(await roleCells())) fail('staff roster has exposed roles'); else ok('staff roster hides roles by default')
+  await page.getByRole('button', { name: 'Show roles' }).click()
+  if (/impostor/i.test(await roleCells())) ok('the admin can show the roles'); else fail('Show roles shows nothing')
   if (/^[^0-9]+$/.test((await showPin.innerText()).trim())) ok('staff roster hides PINs by default'); else fail('staff roster has an exposed PIN')
   await showPin.click()
   const hidePin = page.getByRole('button', { name: /Hide PIN .* for T01/ })

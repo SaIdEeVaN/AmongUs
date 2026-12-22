@@ -19,7 +19,7 @@ export default function Clues({ state, rt }) {
       <Scene variant="meeting" dim />
       <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-5">
         <header className="hull hull-alarm flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div><div className="kicker !text-coral">Screen 09 · Evidence-based telemetry</div><h1 className="title mt-1 text-5xl"><span className="skew">{round ? `ROUND ${round} — CLUE REVEAL` : 'CLUE REVEAL'}</span></h1></div>
+          <div><div className="kicker !text-coral">Zone {state.team.zone} evidence</div><h1 className="title mt-1 text-5xl"><span className="skew">{round ? `ROUND ${round} — CLUE REVEAL` : 'CLUE REVEAL'}</span></h1></div>
           {ev.status === 'running' && <div className="flex items-center gap-2 rounded-lg border border-white/15 bg-black/40 px-3 py-2"><Icon name="clock" size={15} className="text-cyan" /><span className="text-[.62rem] font-extrabold uppercase tracking-wider text-muted">{label}</span><span className="digits text-lg">{mmss(clock)}</span></div>}
         </header>
 
@@ -40,7 +40,7 @@ export default function Clues({ state, rt }) {
         ) : (
           <section className="screen flex flex-col gap-3 px-6 py-6" aria-labelledby="clue-title">
             <div className="flex items-center justify-between gap-3"><h2 id="clue-title" className="m-0 font-display text-xl font-bold">Incoming clue</h2><span className="kicker">Zone {state.team.zone}{round ? ` · Round ${round}` : ''}</span></div>
-            <p className="m-0 flex items-baseline gap-3"><span className="text-sm font-semibold text-muted">Arrives at</span><time className="digits text-5xl">{mmss(ev.hard_stop || 1320)}</time></p>
+            <p className="m-0 flex flex-wrap items-baseline gap-x-3"><span className="text-sm font-semibold text-muted">Arrives when the round clock reads</span><time className="digits text-5xl">{mmss(ev.hard_stop || 1320)}</time></p>
             <p className="m-0 text-sm font-semibold leading-relaxed text-muted">It lands on every team screen in the zone at once, after your moderator approves it.</p>
           </section>
         )}

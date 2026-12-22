@@ -288,7 +288,9 @@ class ViewsMixin:
         if ejection:
             ejection["tally"] = loads(ejection["tally"], {})
         return {
-            "now": self.now(), "event": self._event_block(ev), "zone": zone, "roster": roster, "events": events, "wildcards": wildcards,
+            "now": self.now(), "event": self._event_block(ev), "zone": zone, "roster": roster, "events": events,
+            "zones": [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")],
+            "wildcards": wildcards,
             "conflicts": conflicts, "clue": clue, "turnout": {"voted": voted, "eligible": len(voters)}, "ejection": ejection,
             "backchannel": [{"round": m["round_no"], "from": m["from_team"], "to": m["to_team"], "text": m["text"]} for m in self.db.query(
                 "SELECT * FROM backchannel WHERE from_team IN (SELECT id FROM teams WHERE zone = ?) ORDER BY id", (zone,))],

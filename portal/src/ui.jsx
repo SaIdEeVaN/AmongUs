@@ -141,10 +141,10 @@ export function useHold(ms, onDone) {
     setProgress(p)
     frame.current = requestAnimationFrame(tick)
   }
-  const down = () => { done.current = false; start.current = performance.now(); frame.current = requestAnimationFrame(tick) }
+  const down = () => { cancelAnimationFrame(frame.current); done.current = false; start.current = performance.now(); frame.current = requestAnimationFrame(tick) }
   const up = () => { cancelAnimationFrame(frame.current); setProgress(0) }
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
-  return { progress, handlers: { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up, onKeyDown: (e) => { if (e.key === ' ' || e.key === 'Enter') down() }, onKeyUp: (e) => { if (e.key === ' ' || e.key === 'Enter') up() } } }
+  return { progress, handlers: { onPointerDown: down, onPointerUp: up, onPointerLeave: up, onPointerCancel: up, onKeyDown: (e) => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) down() }, onBlur: up, onKeyUp: (e) => { if (e.key === ' ' || e.key === 'Enter') up() } } }
 }
 
 /** show(message, tone = 'ok' | 'err', title?) returns a toast. The sound plays only if the person unmuted. */

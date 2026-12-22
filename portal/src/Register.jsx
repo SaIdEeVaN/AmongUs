@@ -3,7 +3,7 @@ import { Scene } from './art.jsx'
 import { CREW_COLORS, CrewFull } from './crew.jsx'
 import { TopBar } from './shell.jsx'
 import { Link, navigate } from './router.jsx'
-import { Btn, Field, Icon, inputClass, useToast } from './ui.jsx'
+import { Btn, Field, Icon, inputClass } from './ui.jsx'
 import { api, session } from './api.js'
 import { usePreview } from './preview.js'
 import { audio } from './audio.js'
@@ -16,7 +16,7 @@ export default function Register({ health }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(null)
-  const [toast, toastView] = useToast()
+  const [noContact, setNoContact] = useState(false)
   const preview = usePreview()
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
   const open = preview || health.registration !== false
@@ -25,18 +25,18 @@ export default function Register({ health }) {
     e.preventDefault()
     if (busy || !open) return
     if (![form.e1, form.e2, form.phone].some((v) => v.trim())) {
-      setError('Enter a contact email or phone number so the organisers can reach your team.')
+      setError('')
+      setNoContact(true)
       e.currentTarget.querySelector('input[type=email]').focus()
       return
     }
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setNoContact(false)
     try {
       const r = await api('/api/register', { method: 'POST', body: { name: form.name, tier: form.tier, zone_pref: form.zone_pref || null, members: [form.m1, form.m2], emails: [form.e1, form.e2].filter(Boolean), phone: form.phone, code: form.code, college: form.college, consent: form.consent } })
       setDone(r)
       setForm(EMPTY)
       window.scrollTo({ top: 0, behavior: 'instant' })
       audio.play('win')
-      toast(`Assigned ID ${r.team.id}${r.zone ? ` in zone ${r.zone}` : ''}`, 'ok', 'SQUAD ENROLLED!')
     } catch (err) { setError(err.message); audio.play('err') } finally { setBusy(false) }
   }
   const enter = () => { if (!preview) session.set('team', { token: done.token, team: done.team }); navigate('/lobby') }  // the tour never signs anybody in
@@ -73,6 +73,7 @@ export default function Register({ health }) {
               <Field label="Team name"><input className={inputClass} required minLength={2} maxLength={40} value={form.name} onChange={set('name')} placeholder="e.g. ByteBandits" /></Field>
               <Field label="Skill tier"><select className={inputClass} required value={form.tier} onChange={set('tier')}><option value="" disabled>Choose…</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></Field>
             </div>
+            {noContact && <div role="alert" className="rounded-lg border border-[#ff5a5a]/60 bg-[#4a0f18]/80 px-3 py-2 text-sm font-bold text-[#ffb0b0]">Enter an email here, or a contact phone below, so the organisers can reach your team.</div>}
             {[['Participant 1 (squad lead)', 'm1', 'e1'], ['Participant 2 (co-pilot)', 'm2', 'e2']].map(([label, name, mail]) => (
               <fieldset key={name} className="m-0 min-w-0 rounded-xl border border-white/10 bg-black/20 p-3">
                 <legend className="px-1 text-[.64rem] font-extrabold uppercase tracking-[.16em] text-cyan"><Icon name="users" size={12} className="mr-1 inline" />{label}</legend>
@@ -100,7 +101,6 @@ export default function Register({ health }) {
           </form>
         )}
       </main>
-      {toastView}
     </>
   )
 }

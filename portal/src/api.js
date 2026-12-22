@@ -18,9 +18,13 @@ function snapshot(kind) {
 
 export const session = {
   get(kind) { return snapshot(kind) },
-  set(kind, value) { localStorage.setItem(KEYS[kind], JSON.stringify(value)); sessionSubs.forEach((fn) => fn()) },
+  set(kind, value) { localStorage.setItem(KEYS[kind], JSON.stringify(value)); delete ended[kind]; sessionSubs.forEach((fn) => fn()) },
   clear(kind) { localStorage.removeItem(KEYS[kind]); sessionSubs.forEach((fn) => fn()) },
 }
+
+// Where a person was when the server ended their session, so the sign-in page can say so and take them back.
+const ended = {}
+export const sessionEnded = (kind) => ended[kind]
 
 /** The signed-in team (or staff) session, live: signing in or out anywhere re-renders everything that reads it. */
 export function useSession(kind = 'team') {
@@ -50,7 +54,10 @@ export async function api(path, { method = 'GET', body, kind = 'team', fileType,
   const isJson = (response.headers.get('content-type') || '').includes('json')
   const data = isJson ? await response.json() : await response.text()
   if (!response.ok) {
-    if (response.status === 401 && who && session.get(kind)?.token === who.token) session.clear(kind)
+    if (response.status === 401 && who && session.get(kind)?.token === who.token) {
+      if (path !== '/api/logout') ended[kind] = window.location.pathname
+      session.clear(kind)
+    }
     const error = new Error((data && data.error) || 'Request failed')
     error.status = response.status
     const retry = Number(response.headers.get('retry-after'))
