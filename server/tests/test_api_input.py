@@ -1,4 +1,5 @@
 """Hostile or broken requests: nothing is stored that a screen cannot show, and nothing answers with a server error."""
+import asyncio
 import concurrent.futures
 import csv
 import io
@@ -6,6 +7,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 
+from amongus import hub as hub_module
 from amongus.guard import MAX_BODY_BYTES, client_address
 
 
@@ -118,3 +120,39 @@ def test_exports_hold_no_formulas(bare):
     registrations = bare.get(bare.staff("admin"), "/api/admin/export/registrations.csv").text
     assert "'=HYPERLINK" in registrations and ",+919812345678," in registrations
     assert ",-5.0," in bare.get(bare.staff("admin"), "/api/admin/export/scores.csv").text
+
+
+class Socket:
+    def __init__(self, stuck=False):
+        self.stuck, self.got, self.closed = stuck, [], False
+
+    async def send_text(self, text):
+        if self.stuck:
+            await asyncio.sleep(3600)
+        self.got.append(text)
+
+    async def close(self, code=1000):
+        self.closed = True
+
+
+def test_one_client_that_stops_reading_does_not_stop_the_broadcast(monkeypatch):
+    monkeypatch.setattr(hub_module, "SEND_SECONDS", 0.05)
+
+    async def run():
+        hub = hub_module.Hub()
+        stuck, good = Socket(stuck=True), Socket()
+        hub.clients.update({stuck, good})
+        await asyncio.wait_for(hub.broadcast({"t": "beat"}), 2)
+        await asyncio.sleep(0.01)
+        return hub, stuck, good
+
+    hub, stuck, good = asyncio.run(run())
+    assert good.got and stuck.closed and hub.clients == {good}
+
+
+def test_the_socket_takes_a_binary_frame(world):
+    with world.client.websocket_connect("/ws") as socket:
+        socket.receive_json()
+        socket.send_bytes(b"hi")
+        socket.send_text("ping")
+        assert socket.receive_json()["t"] == "pong"

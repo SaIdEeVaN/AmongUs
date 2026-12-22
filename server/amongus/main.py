@@ -20,6 +20,7 @@ from .hub import Hub
 from .pack import Pack
 
 REPO = Path(__file__).resolve().parents[2]
+PING_GAP = 0.2
 STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None), "judge2": ("judge", None)}
 
 
@@ -161,9 +162,12 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         try:
             await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
             while True:
-                message = await websocket.receive_text()
-                if message == "ping":
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("text") == "ping":
                     await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+                await asyncio.sleep(PING_GAP)  # a screen pings now and then; a flood is read no faster than this
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
