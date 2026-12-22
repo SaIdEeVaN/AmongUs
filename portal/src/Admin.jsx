@@ -392,7 +392,7 @@ function Judges({ data, act, teams }) {
         {(data?.disputes || []).length === 0 && <p className="m-0 text-sm text-muted">No disputes logged.</p>}
         {(data?.disputes || []).map((d) => (
           <div key={d.id} className="flex flex-wrap items-center gap-2 border-b border-line pb-2 text-sm"><span className="min-w-60 flex-1">#{d.id} <Mono className="text-cyan">{d.team_id || '-'}</Mono> zone {d.zone ?? '-'}: {d.text}</span>
-            {d.status === 'ruled' ? <span className="text-mint">Ruled: {d.ruling}</span> : <><input className={`${inputClass} w-64`} placeholder="Ruling (final)" value={rulings[d.id] || ''} onChange={(e) => setRulings({ ...rulings, [d.id]: e.target.value })} aria-label="Ruling" /><Btn tone="ghost" onClick={() => act(`/api/staff/dispute/${d.id}/rule`, 'Ruling recorded', { ruling: rulings[d.id] || '' })}>Rule</Btn></>}</div>))}
+            {d.status === 'ruled' ? <span className="text-mint">Ruled: {d.ruling}</span> : <><input className={`${inputClass} w-64`} placeholder="Ruling (final, the team reads it)" value={rulings[d.id] || ''} onChange={(e) => setRulings({ ...rulings, [d.id]: e.target.value })} aria-label="Ruling" /><Btn tone="ghost" onClick={() => act(`/api/staff/dispute/${d.id}/rule`, 'Ruling recorded', { ruling: rulings[d.id] || '' })}>Rule</Btn></>}</div>))}
       </Card>
       <Card title="Audit log" className="lg:col-span-2" aside={<Btn tone="ghost" onClick={async () => { setAuditError(''); try { setAudit((await api('/api/admin/audit?limit=120', { kind: 'staff' })).rows) } catch (e) { setAuditError(e.message) } }}>Load latest 120</Btn>}>
         {auditError && <p role="alert" className="m-0 text-sm text-coral">Could not load the audit log: {auditError}</p>}

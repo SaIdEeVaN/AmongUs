@@ -431,6 +431,22 @@ class ViewsMixin:
                  for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
         return {"patches": patches, "clues": clues, "votes": votes}
 
+    def inbox(self, team_id):
+        """Answers a team was given once: bought hints, the Detective's answers and its disputes with the rulings. Newest
+        first, read from the same rows the rules use, so a teammate who missed the pop-up sees what was actually said."""
+        self.team(team_id)
+        items = []
+        for row in self.db.query("SELECT kind, round_no, at, data FROM tokens WHERE team_id = ? AND kind IN ('hint', 'detective')", (team_id,)):
+            data = loads(row["data"], {})
+            text = ("Look in %s." % data.get("module") if row["kind"] == "hint"
+                    else "Was a sabotage dropped in %s? %s." % (data.get("module"), "Yes" if data.get("answer") else "No"))
+            items.append({"kind": row["kind"], "round": row["round_no"], "at": row["at"], "text": text})
+        for row in self.db.query("SELECT round_no, at, text, status, ruling, ruled_at FROM disputes WHERE team_id = ?", (team_id,)):
+            ruled = row["status"] == "ruled"
+            items.append({"kind": "dispute", "round": row["round_no"], "at": row["ruled_at"] if ruled else row["at"],
+                          "text": "%s. %s" % (row["text"].rstrip("."), "Ruling: " + row["ruling"] if ruled else "Waiting for the judges.")})
+        return sorted(items, key=lambda item: -(item["at"] or 0))
+
     def uploads_to_review(self):
         """Late uploads a judge may accept, and a team's latest upload when the scorer crashed on it, to be scored again."""
         return self.db.query("SELECT id, team_id, round_no, received_at, status FROM submissions s WHERE (status = 'late' AND accepted = 0) OR (status = 'error' AND id = "

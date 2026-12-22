@@ -1,0 +1,18 @@
+"""A hint, a Detective answer and a ruling stay readable for the whole team, and only for that team."""
+
+
+def test_the_team_reads_what_it_was_told_and_nobody_else_does(world):
+    detective = world.with_role("detective")[0]
+    other = world.with_role("crewmate")[0]
+    world.start()
+    hint = world.post(world.team(detective), "/api/tools/hint").json()
+    world.game.use_detective(detective, "billing")
+    zone = world.game.team(detective)["zone"]
+    world.game.raise_dispute(detective, "Our upload arrived before the stop.", "mod%d" % zone)
+    rows = world.get(world.team(detective), "/api/inbox").json()["rows"]
+    texts = " | ".join(r["text"] for r in rows)
+    assert "Look in %s." % hint["module"] in texts and "billing? No." in texts and "Waiting for the judges." in texts
+    world.game.rule_dispute(1, "Accepted.", "judge1")
+    after = world.get(world.team(detective), "/api/inbox").json()["rows"]
+    assert [r["text"] for r in after if r["kind"] == "dispute"] == ["Our upload arrived before the stop. Ruling: Accepted."]
+    assert world.get(world.team(other), "/api/inbox").json()["rows"] == []

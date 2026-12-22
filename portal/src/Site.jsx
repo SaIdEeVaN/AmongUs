@@ -11,6 +11,7 @@ import Clues from './Clues.jsx'
 import Mission from './Mission.jsx'
 import Report from './Report.jsx'
 import Uploads from './Uploads.jsx'
+import Inbox from './Inbox.jsx'
 import Evidence from './Evidence.jsx'
 import Practice from './Practice.jsx'
 import Result from './Result.jsx'
@@ -145,7 +146,7 @@ function GameShell({ route }) {
       {route === '/lobby' ? <>{alerts && <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 px-4 pt-5">{alerts}</div>}<Lobby state={state} rt={rt} /></> : (
         <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5 px-4 pb-28 pt-5 md:pb-12">
           {alerts}
-          {route === '/mission' && <><Mission state={state} rt={rt} toast={toast} />{!preview && <Uploads />}</>}
+          {route === '/mission' && <><Mission state={state} rt={rt} toast={toast} />{!preview && <><Inbox /><Uploads /></>}</>}
           {route === '/role' && <Role state={state} toast={toast} />}
           {route === '/clues' && <Clues state={state} rt={rt} />}
           {route === '/voting' && <><Voting state={state} rt={rt} toast={toast} />{!preview && <Evidence />}</>}

@@ -85,6 +85,7 @@ Each of these is an assumption you can reverse.
 52. *Upload history and evidence board.* A team sees every upload it sent and which one its round is scored on, and beside the ballot the patches that reached its own code, its zone's clues and its past votes. Neither shows anything the team had not already been told: no sender, patch title or kind.
 53. *Sign-in.* New PINs have six digits. Eight tries a minute per device and 60 per team, so one stranger cannot lock a team out.
 54. *Withdrawal.* A team that leaves or is disqualified is out from the current round (from the next, in a break): no ballot for or against it counts, it scores nothing and takes no prize or zone title. Earlier rounds are untouched. It stays on the finale wall, marked as out, and the admin can reinstate it.
+55. *Team inbox.* Bought hints, the Detective's answers and the team's disputes with the judges' rulings stay on the Mission screen, so a ruling is written for the team to read.
 
 ## 3. Scoring reference (publish this)
 
