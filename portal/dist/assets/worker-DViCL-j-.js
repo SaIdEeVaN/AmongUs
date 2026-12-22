@@ -48,6 +48,17 @@ def _collection_error(text):
 
 
 def _failure(report):
+    where, why = _crash(report)
+    if not where.startswith(("orbitmart/", "tests/")):  # it blew up inside a library: point at the line of ours that called it
+        ours = [f for f in FRAME.findall(str(getattr(report, "longrepr", "") or "")) if f[0].startswith("orbitmart/")]
+        if ours:
+            where = "%s:%s" % ours[-1]
+    if "reading from stdin" in why:
+        why = "input() cannot be used here: the tests have no keyboard. Take that line out."
+    return where, why
+
+
+def _crash(report):
     crash = getattr(getattr(report, "longrepr", None), "reprcrash", None)
     if crash is not None and getattr(crash, "message", None):
         path = str(getattr(crash, "path", "")).replace(ROOT + "/", "")
@@ -96,7 +107,12 @@ def run(bundle_json):
     collect, printed, started = Collect(), io.StringIO(), time.time()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
         code = pytest.main(["-p", "no:cacheprovider", "--continue-on-collection-errors", "-q", "--no-header", "-rN", "tests"], plugins=[collect])
+    if not collect.rows:  # pytest gave up before the first test, which is what sys.exit() at the top of a module does to it
+        for name in bundle["files"]:
+            if name.startswith("tests/test_") and name.endswith(".py"):
+                collect.rows.append({"id": name, "outcome": "collect-error", "where": "", "ms": 0,
+                                     "message": "The tests could not start: your code stopped Python while loading, for example with sys.exit(). Take that line out."})
     tail = [line for line in printed.getvalue().splitlines() if line.strip()][-1:]
     return json.dumps({"exit": int(code), "rows": collect.rows, "seconds": round(time.time() - started, 2), "summary": tail[0] if tail else ""})
-`;const a="pyodide-314.0.8",d=["iniconfig-2.3.0","packaging-26.1","pluggy-1.6.0","pygments-2.20.0","pytest-9.0.2"];let o=null,l=null;const r=e=>self.postMessage(e);async function h(){r({type:"status",phase:"download"});const e="/runtime/",{loadPyodide:t}=await import(`${e}${a}/pyodide.mjs`),n=await t({indexURL:`${e}${a}/`});r({type:"status",phase:"unpack"});const c=n.runPython("import sysconfig; sysconfig.get_paths()['purelib']"),u=await Promise.all(d.map(async s=>{const i=await fetch(`${e}wheels/${s}-py3-none-any.whl`);if(!i.ok)throw new Error(`Could not load ${s} (${i.status}).`);return i.arrayBuffer()}));for(const s of u)await n.unpackArchive(s,"wheel",{extractDir:c});n.runPython(p),l=n,r({type:"status",phase:"ready"})}self.onmessage=async({data:e})=>{try{if(o||=h(),await o,e.type==="run"){const t=l.globals.get("run"),n=JSON.parse(t(JSON.stringify(e.bundle)));t.destroy?.(),r({type:"result",id:e.id,result:n})}}catch(t){o=null,r({type:"error",id:e.id,message:String(t?.message||t).split(`
+`;const a="pyodide-314.0.8",h=["iniconfig-2.3.0","packaging-26.1","pluggy-1.6.0","pygments-2.20.0","pytest-9.0.2"];let o=null,l=null;const r=e=>self.postMessage(e);async function d(){r({type:"status",phase:"download"});const e="/runtime/",{loadPyodide:t}=await import(`${e}${a}/pyodide.mjs`),n=await t({indexURL:`${e}${a}/`});r({type:"status",phase:"unpack"});const c=n.runPython("import sysconfig; sysconfig.get_paths()['purelib']"),f=await Promise.all(h.map(async s=>{const i=await fetch(`${e}wheels/${s}-py3-none-any.whl`);if(!i.ok)throw new Error(`Could not load ${s} (${i.status}).`);return i.arrayBuffer()}));for(const s of f)await n.unpackArchive(s,"wheel",{extractDir:c});n.runPython(p),l=n,r({type:"status",phase:"ready"})}self.onmessage=async({data:e})=>{try{if(o||=d(),await o,e.type==="run"){const t=l.globals.get("run"),n=JSON.parse(t(JSON.stringify(e.bundle)));t.destroy?.(),r({type:"result",id:e.id,result:n})}}catch(t){o=null,r({type:"error",id:e.id,message:String(t?.message||t).split(`
 `).filter(Boolean).slice(-2).join(" ")})}}})();
