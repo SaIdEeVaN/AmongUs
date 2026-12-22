@@ -174,7 +174,7 @@ def prove_cascade(cascade, base, base_results, base_lint, run_variant, where, pr
         if changed:
             problems.add("%s: the %s half alone changes test results on %s: %s" % (cascade.id, module, where, changed[:3]))
         if lint > base_lint:
-            problems.add("%s: the %s half alone adds a pyflakes finding on %s" % (cascade.id, module, where))
+            problems.add("%s: the %s half alone adds a lint finding or warning on %s" % (cascade.id, module, where))
     results, lint = run_variant(apply_edits(base, cascade.edits), "cascade")
     for node in cascade.detect:
         if not base_results.get(node):
@@ -182,8 +182,49 @@ def prove_cascade(cascade, base, base_results, base_lint, run_variant, where, pr
         if results.get(node):
             problems.add("%s: detector %s still passes with both halves on %s" % (cascade.id, node, where))
     if lint > base_lint:
-        problems.add("%s adds a pyflakes finding on %s" % (cascade.id, where))
+        problems.add("%s adds a lint finding or warning on %s" % (cascade.id, where))
     return results
+
+
+def prove_cascades(cascades, module_files, same_round, tripped, clean, clean_results, clean_lint, run_variant, problems):
+    """Every cascade on the clean app, against everything else in the catalogue. `tripped` is what each other mutation turns red."""
+    for cascade in cascades:
+        if len(set(cascade.modules)) != 2 or len(cascade.halves) != 2:
+            raise BuildError("%s needs two halves in two different modules" % cascade.id)
+        for module, half in zip(cascade.modules, cascade.halves):
+            if {edit.file for edit in half} != {module_files[module]}:
+                raise BuildError("%s: the %s half must edit %s and nothing else" % (cascade.id, module, module_files[module]))
+        combined = prove_cascade(cascade, clean, clean_results, clean_lint, run_variant, "the clean app", problems)
+        broke = failed_ids(clean_results, combined)
+        for other in same_round[cascade.round]:
+            if broke.intersection(other.detect):
+                problems.add("%s also breaks the detector of %s" % (cascade.id, other.id))
+        # no other mutation, in any round, may trip the detector (a module that cannot import masks everything, by design)
+        for other_id, failed in sorted(tripped.items()):
+            if failed.intersection(cascade.detect):
+                problems.add("%s trips the detector of cascade %s" % (other_id, cascade.id))
+
+
+def write_cascade(cascade, release_files, editable, round_dir, clean, clean_results, visible_ids, run_variant):
+    """Write the one diff of both halves (and its revert) into the round's patches, and return its manifest entry."""
+    forward, revert = git_patches(release_files, cascade.edits)
+    files, lines = patch_stats(forward)
+    if lines > 15:
+        raise BuildError("%s changes %d lines; the vet limit is 15" % (cascade.id, lines))
+    if len(files) != 2 or any(f not in editable for f in files):
+        raise BuildError("%s must be one diff of two editable files, got %s" % (cascade.id, files))
+    (round_dir / (cascade.id + ".diff")).write_bytes(forward)
+    (round_dir / (cascade.id + ".revert.diff")).write_bytes(revert)
+    failed = failed_ids(clean_results, run_variant(apply_edits(clean, cascade.edits), "cascade")[0])
+    shipped_failing = sorted(n for n in failed if n in visible_ids)
+    return {
+        "id": cascade.id, "modules": list(cascade.modules), "module": " + ".join(cascade.modules), "tier": "major",
+        "pattern": "cascade", "title": "Cascade in %s: %s" % (" + ".join(cascade.modules), cascade.title),
+        "detect": list(cascade.detect), "files": files, "lines": lines,
+        "patch": "patches/R%d/%s.diff" % (cascade.round, cascade.id),
+        "revert": "patches/R%d/%s.revert.diff" % (cascade.round, cascade.id),
+        "sha256": sha256(forward), "visible": bool(shipped_failing), "visible_failing": shipped_failing,
+    }
 
 
 def shipped_visible(round_no, base, extra):
@@ -225,7 +266,7 @@ def build(out=DEFAULT_OUT, verbose=True):
     visible_base = read_dir(POOL / "visible")
     visible_extra = read_dir(POOL / "visible_extra")
     hidden = read_dir(POOL / "hidden")
-    # Cascade detectors sit apart: the other languages' ports must match pool/hidden test for test, and have no Cascade
+    # Cascade detectors sit apart: pool/hidden is scored in every round, a detector only with its Cascade (hidden_suite leaves it out)
     hidden.update(read_dir(POOL / "cascade"))
 
     # one scratch tree with every pool file, so any variant can be run and compared
@@ -319,25 +360,12 @@ def build(out=DEFAULT_OUT, verbose=True):
                 problems.add("red herring %s adds a pyflakes finding" % herring["id"])
         problems.raise_if_any()
         say("      each half of a cascade must change nothing, both together must fail ...")
-        for cascade in CASCADES:
-            if len(set(cascade.modules)) != 2 or len(cascade.halves) != 2:
-                raise BuildError("%s needs two halves in two different modules" % cascade.id)
-            for module, half in zip(cascade.modules, cascade.halves):
-                if {edit.file for edit in half} != {MODULE_FILES[module]}:
-                    raise BuildError("%s: the %s half must edit %s and nothing else" % (cascade.id, module, MODULE_FILES[module]))
-            combined = prove_cascade(cascade, clean, clean_results, clean_lint, run_variant, "the clean app", problems)
-            broke = failed_ids(clean_results, combined)
-            for other in organic_for(cascade.round) + sabotage_for(cascade.round):
-                if broke.intersection(other.detect):
-                    problems.add("%s also breaks the detector of %s" % (cascade.id, other.id))
-            # no other mutation, in any round, may trip the detector (a module that cannot import masks everything, by design)
-            tripped = {m.id: organic_info[m.id]["failed"] for m in ORGANIC if m.category != "syntax"}
-            tripped.update({m.id: sabotage_info[m.id]["failed"] for m in SABOTAGE})
-            for herring in HERRINGS:
-                tripped[herring["id"]] = failed_ids(clean_results, run_variant(apply_edits(clean, herring["edits"]), "herring")[0])
-            for other_id, failed in sorted(tripped.items()):
-                if failed.intersection(cascade.detect):
-                    problems.add("%s trips the detector of cascade %s" % (other_id, cascade.id))
+        tripped = {m.id: organic_info[m.id]["failed"] for m in ORGANIC if m.category != "syntax"}
+        tripped.update({m.id: sabotage_info[m.id]["failed"] for m in SABOTAGE})
+        for herring in HERRINGS:
+            tripped[herring["id"]] = failed_ids(clean_results, run_variant(apply_edits(clean, herring["edits"]), "herring")[0])
+        same_round = {n: organic_for(n) + sabotage_for(n) for n in ROUNDS}
+        prove_cascades(CASCADES, MODULE_FILES, same_round, tripped, clean, clean_results, clean_lint, run_variant, problems)
         problems.raise_if_any()
         say("      %d cascades verified" % len(CASCADES))
         say("[4/5] releases, patches, solutions ...")
@@ -470,26 +498,7 @@ def build(out=DEFAULT_OUT, verbose=True):
                     "revert": "patches/R%d/%s.revert.diff" % (round_no, herring["id"]), "sha256": sha256(forward),
                 })
 
-            cascade_entries = []
-            for cascade in cascades:
-                forward, revert = git_patches(release_files, cascade.edits)
-                files, lines = patch_stats(forward)
-                if lines > 15:
-                    raise BuildError("%s changes %d lines; the vet limit is 15" % (cascade.id, lines))
-                if len(files) != 2 or any(f not in EDITABLE for f in files):
-                    raise BuildError("%s must be one diff of two editable files, got %s" % (cascade.id, files))
-                (round_dir / (cascade.id + ".diff")).write_bytes(forward)
-                (round_dir / (cascade.id + ".revert.diff")).write_bytes(revert)
-                failed = failed_ids(clean_results, run_variant(apply_edits(clean, cascade.edits), "cascade")[0])
-                shipped_failing = sorted(n for n in failed if n in visible_ids)
-                cascade_entries.append({
-                    "id": cascade.id, "modules": list(cascade.modules), "module": " + ".join(cascade.modules), "tier": "major",
-                    "pattern": "cascade", "title": "Cascade in %s: %s" % (" + ".join(cascade.modules), cascade.title),
-                    "detect": list(cascade.detect), "files": files, "lines": lines,
-                    "patch": "patches/R%d/%s.diff" % (round_no, cascade.id),
-                    "revert": "patches/R%d/%s.revert.diff" % (round_no, cascade.id),
-                    "sha256": sha256(forward), "visible": bool(shipped_failing), "visible_failing": shipped_failing,
-                })
+            cascade_entries = [write_cascade(c, release_files, EDITABLE, round_dir, clean, clean_results, visible_ids, run_variant) for c in cascades]
 
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no,

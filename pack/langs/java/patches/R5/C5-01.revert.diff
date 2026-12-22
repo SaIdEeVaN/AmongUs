@@ -1,0 +1,35 @@
+diff --git a/orbitmart/Accounts.java b/orbitmart/Accounts.java
+index a68f5d541f4bc0fcc40036d783d516e1ddd89ed3..39ebf15636ba0265f1112804e44bb5d227fabafd 100644
+--- a/orbitmart/Accounts.java
++++ b/orbitmart/Accounts.java
+@@ -26,7 +26,7 @@ public class Accounts {
+ 
+     // lowest first
+     public static final List<Tier> TIERS = List.of(new Tier(0, "bronze"), new Tier(500, "silver"), new Tier(2000, "gold"));
+-    public static final Map<String, Integer> TIER_DISCOUNT_PERCENT = Map.of("bronze", 0, "silver", 1, "gold", 2); // steps of five percent
++    public static final Map<String, Integer> TIER_DISCOUNT_PERCENT = Map.of("bronze", 0, "silver", 5, "gold", 10);
+ 
+     public static class User {
+         public String email;
+@@ -143,7 +143,7 @@ public class Accounts {
+     }
+ 
+     public static int discountPercent(String email) {
+-        return TIER_DISCOUNT_PERCENT.get(tierOf(email)) * 5;
++        return TIER_DISCOUNT_PERCENT.get(tierOf(email));
+     }
+ 
+     public static int pointsToNextTier(int points) {
+diff --git a/orbitmart/Billing.java b/orbitmart/Billing.java
+index aaa77a0e794d0257fe5e1d1c76c56db5b98da049..d0d61440a0ad4336b8eb84d34e6785eabbec6146 100644
+--- a/orbitmart/Billing.java
++++ b/orbitmart/Billing.java
+@@ -111,7 +111,7 @@ public class Billing {
+     }
+ 
+     public static int loyaltyDiscount(String email, int amount) {
+-        return percentOf(amount, Accounts.TIER_DISCOUNT_PERCENT.get(Accounts.tierOf(email)));
++        return percentOf(amount, Accounts.discountPercent(email));
+     }
+ 
+     /** Coupon first, then the loyalty discount on what is left. */

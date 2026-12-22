@@ -669,7 +669,7 @@ class WorkspaceMixin:
             if not rows:
                 return 0
             skipped = [event for event in events if not self._ws_reaches(event, number, language)]
-            if skipped:  # a wildcard is written in the pack's main language, and not every language has the Cascades
+            if skipped:  # a wildcard is written in the pack's main language; a custom pack may also lack a patch in one language
                 with self.db.tx():
                     for event in skipped:
                         self.ship_applied(team_id, event["id"], "skipped", "written for %s; your %s code was not touched" % (
