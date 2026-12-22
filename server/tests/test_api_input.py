@@ -3,8 +3,10 @@ import asyncio
 import concurrent.futures
 import csv
 import io
+import threading
 
 import pytest
+from conftest import make_zip
 from fastapi.testclient import TestClient
 
 from amongus import hub as hub_module
@@ -156,3 +158,47 @@ def test_the_socket_takes_a_binary_frame(world):
         socket.send_bytes(b"hi")
         socket.send_text("ping")
         assert socket.receive_json()["t"] == "pong"
+
+
+@pytest.mark.parametrize("damage", [lambda data: b"", lambda data: data[:8192], lambda data: b"junk" * 5000])
+def test_a_damaged_snapshot_is_not_restored(world, damage):
+    world.game.snapshot("s")
+    path = world.game.data_dir / "snapshots" / "s.sqlite"
+    path.write_bytes(damage(path.read_bytes()))
+    assert world.post(world.staff("admin"), "/api/admin/restore", {"name": "s"}).status_code == 409
+    assert world.game.db.scalar("SELECT COUNT(*) FROM teams") == 12
+
+
+def test_a_snapshot_of_a_running_round_comes_back_paused_where_it_was(world):
+    world.start()
+    world.clock.t += 100
+    world.game.snapshot("s")
+    world.clock.t += 1500
+    world.game.restore_snapshot("s")
+    world.game.tick()
+    assert world.game.event()["paused_at"] and world.game.rt() == pytest.approx(100)
+
+
+def test_a_score_in_flight_is_not_given_to_the_upload_that_took_its_id(world):
+    world.start()
+    game = world.game
+    game.snapshot("s")
+    started, release = threading.Event(), threading.Event()
+    real = game.scorer
+
+    def slow(*args, **kwargs):
+        started.set()
+        release.wait(10)
+        return real(*args, **kwargs)
+
+    game.inline_scoring, game.scorer = False, slow
+    first = game.ship_submit("T01", make_zip(passed=[]))
+    assert started.wait(10)
+    game.restore_snapshot("s")
+    game.inline_scoring, game.scorer = True, lambda *a, **k: (_ for _ in ()).throw(RuntimeError("still waiting"))
+    game.enqueue_scoring = lambda submission_id: None
+    second = game.ship_submit("T02", make_zip(visible=False))
+    assert second["id"] == first["id"]
+    release.set()
+    game.pool.shutdown(wait=True)
+    assert game.db.one("SELECT team_id, status, result FROM submissions") == {"team_id": "T02", "status": "queued", "result": None}

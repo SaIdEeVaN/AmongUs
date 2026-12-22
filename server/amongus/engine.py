@@ -12,9 +12,11 @@ import math
 import random
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -67,6 +69,18 @@ def _hash(secret, salt):
 def _session_key(token):
     """Only store the fingerprint of the randomly generated 192-bit bearer token."""
     return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _check_snapshot(connection, name):
+    """Restoring replaces the whole database, so look first: an empty or damaged file would wipe the event."""
+    try:
+        sound = connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok" \
+            and connection.execute("SELECT COUNT(*) FROM event").fetchone()[0] == 1
+        connection.execute("SELECT 1 FROM teams, sessions, audit_log LIMIT 1")
+    except sqlite3.DatabaseError:
+        sound = False
+    if not sound:
+        raise GameError("The snapshot %r is damaged. Nothing was changed." % name, 409)
 
 
 class GameCore:
@@ -732,6 +746,10 @@ class GameCore:
         except Exception as error:  # a scoring crash must never take the server down
             outcome = ("error", None, "%s: %s" % (type(error).__name__, error))
         with self.db.tx():
+            # A snapshot restore while the scorer ran can hand this id to another team's upload: the result is not theirs.
+            now_there = self.db.one("SELECT path, status FROM submissions WHERE id = ?", (submission_id,))
+            if not now_there or now_there["path"] != row["path"] or now_there["status"] not in ("queued", "running"):
+                return
             self.db.execute("UPDATE submissions SET status = ?, result = ?, error = ?, scored_at = ?, duration = ?, runner = ? WHERE id = ?",
                             (outcome[0], outcome[1], outcome[2], self.now(), round(time.time() - started, 2), self.runner_name, submission_id))
             self.db.audit("system", "submission_" + outcome[0], row["team_id"], {"id": submission_id, "round": row["round_no"], "error": outcome[2]})
@@ -773,24 +791,39 @@ class GameCore:
     def snapshot(self, name):
         safe = self._snapshot_name(name) or "event"
         self._prune_sessions()
-        self.db.backup(self.data_dir / "snapshots" / (safe + ".sqlite"))
+        # Written aside and moved into place, so a full disk never leaves half a file under the name. The time goes with it:
+        # a restored round resumes from there.
+        target = self.data_dir / "snapshots" / (safe + ".sqlite")
+        with TemporaryDirectory(prefix=".snapshot-", dir=target.parent) as scratch:
+            copy = Path(scratch) / target.name
+            with self.db.lock:
+                taken = self.now()
+                self.db.backup(copy)
+            with closing(sqlite3.connect(copy)) as connection, connection:
+                connection.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('snapshot_at', ?)", (str(taken),))
+            copy.replace(target)
         self.db.audit("admin", "snapshot", safe)
         return safe
 
     def restore_snapshot(self, name, keep_sessions=False):
         """Put the database back to a saved snapshot (e.g. after the dry round) without restarting."""
-        import sqlite3
         safe = self._snapshot_name(name)
         path = self.data_dir / "snapshots" / (safe + ".sqlite")
         if not path.exists():
             raise GameError("No snapshot called %r." % name, 404)
         source = sqlite3.connect(str(path))
         try:
+            _check_snapshot(source, name)
             with self.db.lock:
                 self._prune_sessions()
                 active = self.db.query("SELECT * FROM sessions")
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
+                # A snapshot of a running round comes back paused at the moment it was taken, like a recovered backup.
+                # Running on from the old start time would fire every transition since, the hard stop included.
+                taken = self.db.scalar("SELECT value FROM settings WHERE key = 'snapshot_at'")
+                self.db.execute("UPDATE event SET paused_at = ? WHERE status = 'running' AND paused_at IS NULL",
+                                (float(taken) if taken else path.stat().st_mtime,))
                 # A restore may retain live sessions, but must never revive a signed-out token.
                 # Manual restores also drop sessions created after the snapshot.
                 saved = {token if token.startswith("sha256:") else _session_key(token)
