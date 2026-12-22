@@ -10,22 +10,40 @@ const BRIEFING = [
   ['users', 'Ejection takes the most votes and at least a third of all valid votes. A tie ejects nobody.'],
 ]
 
-function Countdown({ lobby }) {
-  const now = useNow(500)
+/** What the start card says and offers at this moment of the event. */
+function moment(lobby, ev, rt, now) {
+  const mission = { to: '/mission', label: 'Go to the mission' }
+  const voting = { to: '/voting', label: 'Go to the ballot' }
+  if (lobby.status === 'finished') return { kicker: 'Event finished', title: 'All rounds played', text: 'Watch the stage for the reveal.', action: { to: '/leaderboard', label: 'See the board' } }
+  if (lobby.status === 'running') {
+    const at = { kicker: 'In progress', digits: `ROUND ${lobby.round}` }
+    if (rt < ev.hard_stop) return { ...at, text: 'Open the mission to start coding.', action: mission }
+    if (rt < ev.voting_at) return { ...at, text: 'Hands off the keyboard. Read the clue and discuss.', action: { to: '/clues', label: 'Read the clue' } }
+    if (rt < ev.voting_lock) return { ...at, text: 'Voting is open.', action: voting }
+    return { ...at, text: 'Voting has closed.', action: { to: '/result', label: 'See the result' } }
+  }
+  if (lobby.round > 0) return { kicker: `Round ${lobby.round} is over`, title: 'Break', text: 'The next round starts when the host starts the clock.', action: { to: '/result', label: 'See the last result' } }
+  const role = { label: 'Receive secret role', reveal: true }
   const left = lobby.start_at ? lobby.start_at - now : null
-  if (lobby.status === 'running') return <div className="digits mt-3 text-[2.6rem] leading-none">ROUND {lobby.round}</div>
-  if (left == null) return <div className="title mt-3 text-4xl">{lobby.reveal_open ? 'Roles available' : 'Stand by'}</div>
-  return <div className="digits mt-3 text-[3.2rem] leading-none" aria-live="off">{mmss(Math.max(0, left))}</div>
+  if (left > 0) return { kicker: 'Event starts in', digits: countdown(left), text: 'Be ready when the host starts the clock.', action: role }
+  return { kicker: 'Before the round', title: left == null && lobby.reveal_open ? 'Roles available' : left == null ? 'Stand by' : 'Starting soon', text: lobby.reveal_open ? 'Check your role in private.' : 'Your role unlocks when the host opens the reveal.', action: role }
 }
 
-export default function Lobby({ state }) {
+function countdown(left) {
+  const days = Math.floor(left / 86400), hours = Math.floor(left / 3600) % 24, minutes = Math.floor(left / 60) % 60
+  if (days) return `${days}d ${hours}h`
+  return hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : mmss(left)
+}
+
+export default function Lobby({ state, rt }) {
   const { data: lobby, error } = useLive('/api/lobby')
+  const now = useNow(500)
   if (!lobby) return <main className="p-8 text-muted">{error ? error.message : 'Opening the lobby…'}</main>
   const me = state.team
   const ready = lobby.roster.filter((r) => r.ready).length
   const total = lobby.roster.length
   const pct = total ? Math.round((ready / total) * 100) : 0
-  const running = lobby.status === 'running'
+  const start = moment(lobby, state.event, rt, now)
   return (
     <>
       <Scene variant="lobby" />
@@ -41,16 +59,16 @@ export default function Lobby({ state }) {
         <div className="lobby-grid">
           <aside>
             <section className="lobby-start hull hull-alarm flex flex-col items-center p-5 text-center" aria-label="Start">
-              <div className="kicker !text-coral"><i className="mr-2 inline-block size-1.5 rounded-full bg-red" />{running ? 'In progress' : lobby.start_at ? 'Event starts in' : 'Before the round'}</div>
-              <Countdown lobby={lobby} />
+              <div className="kicker !text-coral"><i className="mr-2 inline-block size-1.5 rounded-full bg-red" />{start.kicker}</div>
+              {start.digits ? <div className="digits mt-3 text-[2.6rem] leading-none">{start.digits}</div> : <div className="title mt-3 text-4xl">{start.title}</div>}
               <p className="m-0 mt-3 text-sm font-semibold text-[#f0c4c8]">
-                {running ? 'Open the mission to start coding.' : lobby.start_at ? 'Be ready when the host starts the clock.' : lobby.reveal_open ? 'Check your role in private.' : 'Your role unlocks when the host opens the reveal.'}
+                {start.text}
               </p>
               <Crew id={me.id} size={96} className="my-4 bob hidden! lg:inline-grid!" />
-              <div className="mt-4 w-full lg:mt-0">
-                {running
-                  ? <Link to="/mission" className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12 no-underline">Go to the mission <Icon name="arrow" size={16} /></Link>
-                  : <button type="button" disabled={!lobby.reveal_open} onClick={() => navigate('/role')} className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12">Receive secret role <Icon name="arrow" size={16} /></button>}
+              <div className="mt-4 flex w-full flex-col gap-2 lg:mt-0">
+                {!start.action.reveal
+                  ? <Link to={start.action.to} className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12 no-underline">{start.action.label} <Icon name="arrow" size={16} /></Link>
+                  : <button type="button" disabled={!lobby.reveal_open} onClick={() => navigate('/role')} className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12">{start.action.label} <Icon name="arrow" size={16} /></button>}
                 {lobby.status === 'setup' && <Link to="/practice" className="btn btn-outline flex w-full items-center justify-center gap-2 !min-h-12 no-underline">Warm up: practice round</Link>}
               </div>
             </section>
@@ -119,7 +137,7 @@ export default function Lobby({ state }) {
                     </li>
                   )
                 })}
-                {lobby.zones.length === 0 && <li className="rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm font-semibold text-muted">Zones are assigned at check-in. {lobby.registered} teams are registered.</li>}
+                {lobby.zones.length === 0 && <li className="rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm font-semibold text-muted">Zones are assigned at check-in. {lobby.registered} {lobby.registered === 1 ? 'team is' : 'teams are'} registered.</li>}
               </ul>
             </section>
           </aside>

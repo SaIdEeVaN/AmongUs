@@ -124,7 +124,7 @@ function Briefing() {
         <div>
           <div className="kicker">Contact</div>
           <h2 className="title">Need help?</h2>
-          <p>On the day, ask your zone moderator or the help desk. Before the event, reply to your registration message.</p>
+          <p>On the day, ask your zone moderator or the help desk. Before the event, contact the organiser who invited you.</p>
         </div>
         <a href="#top" className="btn btn-ghost">Back to top <Icon name="chevron" size={15} /></a>
       </section>

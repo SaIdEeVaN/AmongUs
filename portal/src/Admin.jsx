@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Btn, Card, Chip, Field, Icon, Mono, inputClass, useToast } from './ui.jsx'
-import { StaffGate } from './Staff.jsx'
+import { StaffGate, useAct } from './Staff.jsx'
 import { Crew } from './crew.jsx'
 import Preflight from './Preflight.jsx'
 import './admin.css'
@@ -33,7 +33,7 @@ function StaffFile({ csv, className, children }) {
   }
   return <>
     <button type="button" className={className} onClick={openFile}>{children}</button>
-    {error && <span role="alert" className="text-sm text-red-400">{error}</span>}
+    {error && <span role="alert" className="text-sm text-coral">{error}</span>}
   </>
 }
 
@@ -49,6 +49,7 @@ function Console({ who, out }) {
   const judge = useLive('/api/admin/disputes', { kind: 'staff', interval: 4000, enabled: who.role !== 'mc' })
   const [toast, toastView] = useToast()
   const now = useNow()
+  const act = useAct(toast, () => { overview.reload(); stage.reload(); judge.reload() })
   const data = isAdmin ? overview.data : stage.data
   useEffect(() => { if (data) noteServerTime(data.now) }, [data])
   if (!data) {
@@ -59,9 +60,6 @@ function Console({ who, out }) {
   }
   const ev = data.event
   const rt = roundTime(ev, now)
-  const act = async (path, ok, body, after) => {
-    try { const r = await api(path, { method: 'POST', body: body || {}, kind: 'staff' }); toast(typeof ok === 'function' ? ok(r) : ok); overview.reload(); stage.reload(); judge.reload(); if (after) after(r) } catch (e) { toast(e.message, 'err') }
-  }
   return (
     <main className="staff-console mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -267,6 +265,8 @@ function Setup({ data, act, reload }) {
   const [impostors, setImpostors] = useState('')
   const [detectives, setDetectives] = useState('')
   const [preview, setPreview] = useState(null)
+  const [roles, setRoles] = useState(false)  // hidden by default, like the PINs: this console is often open on a desk in the hall
+  const hidden = (value) => roles ? value : '••••'
   const ready = data.ready
   const rec = data.setup.recommended
   // blank fields mean "the recommended value for this many teams"
@@ -292,8 +292,9 @@ function Setup({ data, act, reload }) {
             <Field label="Role assignment seed (blank = random; the seed is logged and replayable)"><input className={inputClass} value={seed} onChange={(e) => setSeed(e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
               <Btn tone="ghost" disabled={data.teams.length === 0} onClick={() => act('/api/admin/roles/preview', 'Preview ready', config(), setPreview)}>Preview the split</Btn>
-              <Btn disabled={data.event.round > 0 || data.teams.length === 0} onClick={() => act('/api/admin/roles/assign', (r) => `Roles assigned for ${r.teams} teams in ${r.zones} zones (seed ${r.seed})`, { seed: seed || undefined, ...config() }, () => setPreview(null))}>Assign zones and roles</Btn>
+              <Btn disabled={data.event.round > 0 || data.event.reveal_open || data.teams.length === 0} onClick={() => { if (data.roles_sealed && !window.confirm('Roles are already sealed. Assigning again gives every team a new zone and a new role, and the printed role list becomes wrong. Continue?')) return; act('/api/admin/roles/assign', (r) => `Roles assigned for ${r.teams} teams in ${r.zones} zones (seed ${r.seed})`, { seed: seed || undefined, ...config() }, () => setPreview(null)) }}>Assign zones and roles</Btn>
             </div>
+            {data.event.reveal_open && data.event.round === 0 && <div className="text-xs text-amber">The role reveal is open, so roles are locked.</div>}
             {preview && (
               <div className="rounded-xl border border-line bg-panel2 p-3 text-sm">
                 <div className="mb-2 font-semibold">{preview.teams} teams in {preview.zones} zones: {preview.impostors} Impostors and {preview.detectives} Detective{preview.detectives === 1 ? '' : 's'} each, {preview.impostor_total} Impostors in all</div>
@@ -308,16 +309,17 @@ function Setup({ data, act, reload }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <input className={`${inputClass} w-48`} placeholder="Filter teams…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter teams" />
+          <Btn tone="ghost" aria-pressed={roles} onClick={() => setRoles(!roles)}><Icon name={roles ? 'eyeOff' : 'eye'} size={16} />{roles ? 'Hide roles' : 'Show roles'}</Btn>
           <StaffFile className="inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-sm font-semibold text-cyan">Print team cards and ballots</StaffFile>
           {['totals', 'scores', 'votes', 'audit', 'roles'].map((k) => <StaffFile key={k} csv={k} className="inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm text-muted hover:text-ink">{k}.csv</StaffFile>)}
         </div>
         <div className="max-h-96 overflow-auto"><table className="w-full min-w-[720px] border-collapse text-sm">
           <thead className="sticky top-0 bg-panel"><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="p-2">Team</th><th className="p-2">Name</th><th className="p-2">Zone</th><th className="p-2">Tier</th><th className="p-2">Role</th><th className="p-2">PIN</th><th className="p-2">Status</th><th className="p-2">Score</th><th className="p-2">Laptop</th><th className="p-2"></th></tr></thead>
           <tbody>{data.teams.filter((t) => !filter || `${t.id} ${t.name}`.toLowerCase().includes(filter.toLowerCase())).map((t) => (
-            <tr key={t.id} className="border-t border-line"><td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={28} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="p-2">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
-              <td className={`p-2 font-semibold ${t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? t.role : '-'}</td><td className="px-1"><TeamPin key={`${filter}:${t.id}:${t.name}:${t.pin}`} team={t} /></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
+            <tr key={t.id} className="border-t border-line"><td className="p-2"><span className="flex items-center gap-2"><Crew id={t.id} size={28} out={t.status === 'ejected'} /><Mono className="font-bold text-cyan">{t.id}</Mono></span></td><td className="min-w-40 max-w-72 p-2 [overflow-wrap:anywhere]">{t.name}</td><td className="p-2"><Mono>{t.zone ?? '-'}</Mono></td><td className="p-2 text-muted">{t.tier}</td>
+              <td className={`p-2 font-semibold ${!roles ? 'text-muted' : t.role === 'impostor' ? 'text-coral' : t.role === 'detective' ? 'text-violet' : ''}`}>{t.zone ? hidden(t.role) : '-'}</td><td className="px-1"><TeamPin key={`${filter}:${t.id}:${t.name}:${t.pin}`} team={t} /></td><td className="p-2">{t.status}</td><td className="p-2"><Mono>{t.total}</Mono></td>
               <td className="p-2">{t.doctor ? (t.doctor.ok ? <span className="text-mint">ready</span> : <span className="text-coral" title={t.doctor.checks.filter((c) => !c.ok && !c.warn).map((c) => c.name).join(', ')}>FAIL</span>) : <span className="text-muted">not run</span>}</td>
-              <td className="p-2 text-right">{data.event.round === 0 && <button type="button" className="min-h-9 rounded-lg px-2 text-xs text-muted hover:text-coral" onClick={() => { if (window.confirm(`Remove ${t.id} ${t.name}?` + (t.role === 'impostor' || t.role === 'detective' ? ` It is ${t.role === 'impostor' ? 'an Impostor' : 'a Detective'}: its zone will be a seat short.` : ''))) act('/api/admin/teams/remove', (r) => `${r.removed} removed` + (r.warnings.length ? '. ' + r.warnings.join(' ') : ''), { id: t.id }) }}>remove</button>}</td></tr>))}</tbody>
+              <td className="p-2 text-right">{data.event.round === 0 && <button type="button" className="min-h-11 min-w-11 rounded-lg px-2 text-xs text-muted hover:text-coral" onClick={() => { if (window.confirm(`Remove ${t.id} ${t.name}?` + (t.role === 'impostor' || t.role === 'detective' ? ` It is ${t.role === 'impostor' ? 'an Impostor' : 'a Detective'}: its zone will be a seat short.` : ''))) act('/api/admin/teams/remove', (r) => `${r.removed} removed` + (r.warnings.length ? '. ' + r.warnings.join(' ') : ''), { id: t.id }) }}>remove</button>}</td></tr>))}</tbody>
         </table></div>
       </Card>
       <Card title="Server" className="lg:col-span-6">
@@ -335,16 +337,10 @@ function Setup({ data, act, reload }) {
         </div>
         <div className="text-xs text-muted">After the dry round: save a snapshot first, run the dry round, then restore it and seal the role list. Snapshots: {data.snapshots.join(', ') || 'none'}.</div>
       </Card>
-      {data.flagged?.length > 0 && (
-        <Card title="Submissions flagged for judges" tone="alarm" className="lg:col-span-12">
-          <p className="m-0 text-sm text-muted">These uploads added code the release never needed. Review each diff against the round-start release and clear or penalise before any prize is announced.</p>
-          {data.flagged.map((f) => <div key={f.id} className="text-sm"><Mono className="text-cyan">{f.team}</Mono> round {f.round}, submission #{f.id}: <span className="text-coral">{f.flags.join('; ')}</span></div>)}
-        </Card>
-      )}
       <Card title="Prize preview" className="lg:col-span-6">
         <div className="text-sm text-muted">Impostors still active: <Mono className="text-ink">{data.results.impostors_active} of {data.results.impostors_total}</Mono> (S = {Math.round(data.results.survival_share * 100)}%) · {data.results.final ? 'final standings' : 'live preview'}</div>
-        {data.results.prizes.map((p) => <div key={p.place} className="flex justify-between border-b border-line py-1 text-sm"><span>{p.place}. {{ 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }[p.slot] || p.slot}</span><span><Mono className="font-bold text-cyan">{p.team || '-'}</Mono>{p.tie && <span className="ml-2 rounded bg-coral/20 px-1.5 py-0.5 text-xs font-bold text-coral" title="Level on every tie-break. The judges decide.">tie: judges decide</span>} · ₹{p.amount}</span></div>)}
-        <div className="text-xs text-muted">Zone winners: {Object.entries(data.results.zone_winners).map(([z, t]) => `Z${z} ${t}`).join(' · ') || '-'} · Best Detective: {data.results.best_detective || '-'}. Judges verify the top five from the audit log before announcing.</div>
+        {data.results.prizes.map((p) => <div key={p.place} className="flex justify-between border-b border-line py-1 text-sm"><span>{p.place}. {{ 'impostor:1': 'Top Impostor', 'impostor:2': 'Second Impostor', 'crew:1': 'Top Crewmate', 'crew:2': 'Second Crewmate', 'crew:3': 'Third Crewmate' }[p.slot] || p.slot}</span><span><Mono className="font-bold text-cyan">{p.team ? hidden(p.team) : '-'}</Mono>{p.tie && <span className="ml-2 rounded bg-coral/20 px-1.5 py-0.5 text-xs font-bold text-coral" title="Level on every tie-break. The judges decide.">tie: judges decide</span>} · ₹{p.amount}</span></div>)}
+        <div className="text-xs text-muted">Zone winners: {Object.entries(data.results.zone_winners).map(([z, t]) => `Z${z} ${t}`).join(' · ') || '-'} · Best Detective: {data.results.best_detective ? hidden(data.results.best_detective) : '-'}. Judges verify the top five from the audit log before announcing.</div>
       </Card>
     </div>
   )
@@ -355,6 +351,7 @@ function Judges({ data, act, teams }) {
   const [ov, setOv] = useState({ round: '1', team: '', test: '', pass: true, reason: '' })
   const [rulings, setRulings] = useState({})
   const [audit, setAudit] = useState(null)
+  const [auditError, setAuditError] = useState('')
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card title="Score adjustment">
@@ -365,7 +362,7 @@ function Judges({ data, act, teams }) {
           <Field label="Reason (required)"><input className={inputClass} value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} /></Field>
         </div>
         <datalist id="team-list">{(teams || []).map((t) => <option key={t.id} value={t.id} />)}</datalist>
-        <Btn tone="ghost" onClick={() => act('/api/admin/adjust', 'Recorded', { team: adj.team, points: Number(adj.points), reason: adj.reason, category: adj.category })}>Record</Btn>
+        <Btn tone="ghost" disabled={!adj.team || !adj.points || !adj.reason.trim()} onClick={() => act('/api/admin/adjust', 'Recorded', { team: adj.team, points: Number(adj.points), reason: adj.reason, category: adj.category }, () => setAdj({ ...adj, team: '', points: '', reason: '' }))}>Record</Btn>
         <div className="text-xs text-muted">Published ladder: warning, then a 20-point penalty, then disqualification. Every entry carries your name and reason.</div>
       </Card>
       <Card title="Override a flaky hidden test">
@@ -378,14 +375,21 @@ function Judges({ data, act, teams }) {
         <Field label="Logged reason (required)"><input className={inputClass} value={ov.reason} onChange={(e) => setOv({ ...ov, reason: e.target.value })} /></Field>
         <Btn tone="ghost" onClick={() => act('/api/admin/override', 'Override applied and the round re-scored', { round: Number(ov.round), team: ov.team || null, test: ov.test, pass: ov.pass, reason: ov.reason })}>Apply and re-score</Btn>
       </Card>
+      {data?.flagged?.length > 0 && (
+        <Card title="Submissions flagged for judges" tone="alarm" className="lg:col-span-2">
+          <p className="m-0 text-sm text-muted">These uploads added code the release never needed. Review each diff against the round-start release and clear or penalise before any prize is announced.</p>
+          {data.flagged.map((f) => <div key={f.id} className="text-sm"><Mono className="text-cyan">{f.team}</Mono> round {f.round}, submission #{f.id}: <span className="text-coral">{f.flags.join('; ')}</span></div>)}
+        </Card>
+      )}
       <Card id="late-uploads" title="Disputes and late uploads" className="lg:col-span-2">
-        {(data?.late || []).map((l) => <div key={l.id} className="flex flex-wrap items-center gap-3 text-sm"><span className="flex-1">Late upload #{l.id} from <Mono className="text-cyan">{l.team_id}</Mono> (round {l.round_no})</span><Btn tone="ghost" onClick={() => act(`/api/admin/submission/${l.id}/accept`, 'Accepted and queued for scoring')}>Accept</Btn></div>)}
+        {(data?.late || []).map((l) => <div key={l.id} className="flex flex-wrap items-center gap-3 text-sm"><span className="flex-1">{l.status === 'error' ? 'Upload the sandbox crashed on' : 'Late upload'} #{l.id} from <Mono className="text-cyan">{l.team_id}</Mono> (round {l.round_no})</span><Btn tone="ghost" onClick={() => act(`/api/admin/submission/${l.id}/accept`, l.status === 'error' ? 'Queued to be scored again' : 'Accepted and queued for scoring')}>{l.status === 'error' ? 'Score again' : 'Accept'}</Btn></div>)}
         {(data?.disputes || []).length === 0 && <p className="m-0 text-sm text-muted">No disputes logged.</p>}
         {(data?.disputes || []).map((d) => (
           <div key={d.id} className="flex flex-wrap items-center gap-2 border-b border-line pb-2 text-sm"><span className="min-w-60 flex-1">#{d.id} <Mono className="text-cyan">{d.team_id || '-'}</Mono> zone {d.zone ?? '-'}: {d.text}</span>
             {d.status === 'ruled' ? <span className="text-mint">Ruled: {d.ruling}</span> : <><input className={`${inputClass} w-64`} placeholder="Ruling (final)" value={rulings[d.id] || ''} onChange={(e) => setRulings({ ...rulings, [d.id]: e.target.value })} aria-label="Ruling" /><Btn tone="ghost" onClick={() => act(`/api/staff/dispute/${d.id}/rule`, 'Ruling recorded', { ruling: rulings[d.id] || '' })}>Rule</Btn></>}</div>))}
       </Card>
-      <Card title="Audit log" className="lg:col-span-2" aside={<Btn tone="ghost" onClick={async () => setAudit((await api('/api/admin/audit?limit=120', { kind: 'staff' })).rows)}>Load latest 120</Btn>}>
+      <Card title="Audit log" className="lg:col-span-2" aside={<Btn tone="ghost" onClick={async () => { setAuditError(''); try { setAudit((await api('/api/admin/audit?limit=120', { kind: 'staff' })).rows) } catch (e) { setAuditError(e.message) } }}>Load latest 120</Btn>}>
+        {auditError && <p role="alert" className="m-0 text-sm text-coral">Could not load the audit log: {auditError}</p>}
         {audit && <div className="max-h-72 overflow-auto font-mono text-xs leading-6 text-[#BFD0F5]">{audit.map((r) => <div key={r.id}><span className="text-muted">{new Date(r.ts * 1000).toLocaleTimeString()}</span> {r.actor} <span className="text-cyan">{r.kind}</span> {r.subject || ''} {r.data ? <span className="text-muted">{r.data}</span> : null}</div>)}</div>}
         {!audit && <p className="m-0 text-sm text-muted">Append-only: the database refuses edits and deletes. Judges verify the top five scores from here before the announcement.</p>}
       </Card>

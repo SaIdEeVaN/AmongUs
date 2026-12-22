@@ -343,6 +343,8 @@ class GameCore:
         ev = self.event()
         if ev["round_no"] > 0:
             raise GameError("Roles are locked once round 1 has started.")
+        if ev["reveal_open"]:  # a team may already have read its role: a second draw would leave it playing the wrong one
+            raise GameError("The role reveal is open, so teams may already know their roles. They cannot be assigned again.")
         teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
         if not teams:
             raise GameError("Add teams first.")

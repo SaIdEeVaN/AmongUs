@@ -426,7 +426,7 @@ def build_router(game):
 
     @router.get("/admin/disputes")
     def admin_disputes(s=Depends(judge_or_admin)):
-        return {"disputes": game.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 60"),
+        return {"disputes": game.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 60"), "flagged": game.flagged_submissions(),
                 "late": game.uploads_to_review()}
 
     @router.get("/admin/results")

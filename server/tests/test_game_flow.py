@@ -10,6 +10,7 @@ import pytest
 from conftest import World, make_zip
 
 from amongus import config
+from amongus.engine import GameError
 
 
 # ----------------------------------------------------------------------------- setup and roles
@@ -59,8 +60,30 @@ def test_role_pages_answer_403_to_teams_without_that_role(world):
 
 def test_roles_lock_once_round_one_starts(world):
     world.start()
-    with pytest.raises(Exception):
+    with pytest.raises(GameError, match="round 1 has started"):
         world.game.assign_roles(seed="again", zones=1)
+
+
+def test_roles_can_be_drawn_again_only_until_the_reveal_opens(bare):
+    admin = bare.staff("admin")
+    drawn = lambda: [tuple(r.values()) for r in bare.game.db.query("SELECT id, zone, role, ally FROM teams ORDER BY id")]
+    assert bare.post(admin, "/api/admin/roles/assign", {"seed": "first", "zones": 1}).status_code == 200
+    first = drawn()
+    assert bare.post(admin, "/api/admin/roles/assign", {"seed": "second", "zones": 1}).status_code == 200
+    second = drawn()
+    assert second != first
+    bare.game.open_reveal()
+    refused = bare.post(admin, "/api/admin/roles/assign", {"seed": "first", "zones": 1})
+    assert refused.status_code == 400 and "reveal is open" in refused.json()["error"]
+    assert drawn() == second and bare.game.event()["seed"] == "second"
+
+
+def test_judges_see_flagged_submissions_and_the_console_lists_the_zones_in_use(world, monkeypatch):
+    flagged = [{"id": 7, "team": "T03", "round": 1, "flags": ["imports os"]}]
+    monkeypatch.setattr(world.game, "flagged_submissions", lambda: flagged)
+    assert world.get(world.staff("judge1"), "/api/admin/disputes").json()["flagged"] == flagged
+    assert world.get(world.team("T01"), "/api/admin/disputes").status_code == 403
+    assert world.get(world.staff("mod1"), "/api/mod/overview").json()["zones"] == [1]
 
 
 # ----------------------------------------------------------------------------- the round clock

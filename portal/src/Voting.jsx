@@ -100,7 +100,7 @@ function Ballot({ state, open, lockAt, toast }) {
       {open && (
         <>
           <details className="hull group scroll-mb-52 p-4">
-            <summary className="flex cursor-pointer list-none items-center gap-2 font-display font-bold text-cyan">
+            <summary className="flex cursor-pointer min-h-11 list-none items-center gap-2 font-display font-bold text-cyan">
               <Icon name="eye" size={18} />Evidence <span className="text-sm text-muted">Optional · +5 pts</span>
               <Icon name="chevron" className="ml-auto rotate-180 group-open:rotate-0" />
             </summary>
@@ -160,7 +160,7 @@ export default function Voting({ state, rt, toast }) {
           </div>
           {!!turnout.eligible && <div className="taskbar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Turnout"><i style={{ width: `${pct}%` }} /></div>}
           <details className="group text-sm text-muted">
-            <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-ink">
+            <summary className="flex cursor-pointer min-h-11 list-none items-center gap-2 font-bold text-ink">
               Voting rules <Icon name="chevron" size={16} className="rotate-180 group-open:rotate-0" />
               {open && <span className="ml-auto text-xs text-muted">Edit until {mmss(lockAt)}</span>}
             </summary>
