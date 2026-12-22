@@ -39,7 +39,7 @@ def fake_scorer(pack):
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
             verdict = json.loads(archive.read("result.json")) if "result.json" in archive.namelist() else {}
         info = pack.round(round_no)
-        known = list(info["hidden_suite"]) + list(info["visible_ids"])
+        known = pack.suite(round_no) + list(info["visible_ids"])
         passed = set(verdict.get("passed", []))
         if verdict.get("visible", True):
             passed |= set(info["visible_ids"])

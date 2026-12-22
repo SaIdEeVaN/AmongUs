@@ -6,8 +6,7 @@ What is still open. Delete this file when the list is empty. The `handoff/*` bra
 
 ## Left to do
 
-1. **Cascade** (`handoff/cascade`): the two patches exist in Python only. Missing: delivery as a linked pair, 1.5x scoring, the evidence vote,
-   the Impostor menu, tests and docs, and the Java, C++ and C ports (or a skip for those teams).
+1. **Cascade ports.** Cascade is on `main` for Python teams; teams in Java, C++ and C are skipped. Porting the two pairs is the owner's choice.
 2. **TypeScript prototype** (`handoff/prototype-frontend`, `handoff/prototype-backend`): run its own build and tests, check that it makes no outside
    request. It stays separate and unwired. Leave the `shyam` branch alone.
 3. **Smaller findings, not started:** the tamper scan misses some cases; one laptop can queue any number of uploads and Reactor checks;
@@ -18,4 +17,3 @@ What is still open. Delete this file when the list is empty. The `handoff/*` bra
 
 - Scores stay hidden on the board and projector until the finale.
 - Fix the prototype but keep it separate.
-- Build Cascade as the playbook words it: two linked patches in different modules that only fail together, 1.5x, rounds 4 and 5.

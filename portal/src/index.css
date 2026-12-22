@@ -7,6 +7,8 @@
 @import "./navigation.css";
 @import "./landing.css";
 @import "./lobby.css";
+/* The committed build is not a source: scanning it would make each build depend on the last one. */
+@source not "../dist";
 
 /* The look: a dark spaceship at night. Glass panels with thin cyan borders and corner studs, red CTAs, cyan outlines,
    italic comic titles (Bangers), cinematic SVG scenes behind the content (art.jsx). All artwork is drawn in this repo;

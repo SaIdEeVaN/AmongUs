@@ -31,7 +31,7 @@ def test_the_cpp_pack_has_the_same_rounds_bugs_patches_and_tests_as_python():
         for kind in ("organic", "sabotage"):
             assert [(e["id"], e["detect"], e["visible"], e["module"]) for e in a[kind]] == \
                    [(e["id"], e["detect"], e["visible"], e["module"]) for e in b[kind]], (number, kind)
-        assert set(cpp.allowlist_for(number)) == set(python.allowlist_for(number))
+        assert set(cpp.allowlist_for(number)) == set(python.allowlist_for(number)) - {c["id"] for c in python.cascades(number)}  # Python only
         for entry in b["sabotage"]:
             assert all(f.endswith(".cpp") for f in entry["files"]), entry["id"]  # headers only declare
 

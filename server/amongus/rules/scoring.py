@@ -140,7 +140,8 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
             crew = [team for team in crew if team.id in sabotage.reached or not passes(team, sabotage.detect)]
         saboteur = teams.get(sabotage.team)
         if saboteur is not None and not saboteur.ghost:
-            share = max(config.MIN_SURVIVAL_SHARE, survival_share(sabotage, crew))
+            hit_nobody = not crew and zone_crew.get(sabotage.zone)  # the patch reached no code at all: that is no survival
+            share = config.MIN_SURVIVAL_SHARE if hit_nobody else max(config.MIN_SURVIVAL_SHARE, survival_share(sabotage, crew))
             add(sabotage.team, "sabotage", config.TIER_POINTS[sabotage.tier] * share * sabotage.points_scale, sabotage.id)
         fixed = [t for t in crew if passes(t, sabotage.detect)]
         order = {team_id: index for index, team_id in enumerate(sabotage.fixers)}
@@ -170,7 +171,7 @@ def score_round(round_no, teams, organic, sabotages, reactors=(), votes=(), doub
         if voter is None or voter.ghost or voter.role not in CREW or vote.target not in impostor_ids:
             continue
         add(voter_id, "vote_impostor", config.VOTE_IMPOSTOR_POINTS, vote.target)
-        matched = any(s.team == vote.target and s.module == vote.module and s.window == vote.window
+        matched = any(s.team == vote.target and vote.module in s.module.split(" + ") and s.window == vote.window
                       and s.kind != "red_herring" for s in sabotages)
         if matched:
             add(voter_id, "vote_evidence", config.VOTE_EVIDENCE_BONUS, vote.target)

@@ -90,12 +90,12 @@ class ActionsMixin:
         elif cooldown:
             why = "Cooling down."
         menu = []
-        for entry in self.pack.menu(number):
+        for entry in self.pack.menu(number) + self.pack.cascades(number):
             locked = None
             if entry["tier"] == "critical" and (number not in config.REACTOR_ROUNDS or reactor_used):
                 locked = "Reactor Meltdown can be used once per team, in rounds 3 to 5."
             menu.append({"id": entry["id"], "tier": entry["tier"], "module": entry["module"], "title": entry["title"],
-                         "points": config.TIER_POINTS[entry["tier"]], "heat": config.TIER_HEAT[entry["tier"]],
+                         "points": config.TIER_POINTS[entry["tier"]] * (config.CASCADE_SCALE if entry.get("modules") else 1), "cascade": bool(entry.get("modules")), "heat": config.TIER_HEAT[entry["tier"]],
                          "visible": entry["visible"], "locked": locked})
         events = self.db.query("SELECT id, kind, patch_id, tier, status, window, module, title, release_rt, heat FROM sabotage_events WHERE round_no = ? AND team_id = ? ORDER BY id", (number, team_id))
         heat = self.heat_totals(number).get(team_id, 0)
@@ -158,7 +158,7 @@ class ActionsMixin:
             else:
                 tier = entry["tier"]
                 event = dict(kind="sabotage", tier=tier, heat=config.TIER_HEAT[tier], detect=dumps(entry["detect"]),
-                             visible_from_round=number, budget_cost=1)
+                             visible_from_round=number, budget_cost=1, points_scale=config.CASCADE_SCALE if kind_name == "cascade" else 1.0)
                 if tier == "critical":
                     if number not in config.REACTOR_ROUNDS and not last_stand:
                         raise GameError("Reactor Meltdown unlocks in round 3.", 409)
@@ -275,8 +275,8 @@ class ActionsMixin:
             raise GameError("Pick one of: " + ", ".join(MODULES))
         if self._uses(team_id, "detective", number):
             raise GameError("You have already asked this round.", 409)
-        yes = bool(self.db.scalar("SELECT COUNT(*) FROM sabotage_events WHERE zone = ? AND status = 'released' AND kind != 'red_herring' AND module = ? AND COALESCE(visible_from_round, round_no) = ?",
-                                  (team["zone"], module, number), default=0))  # a vent counts in the round after it dropped, as in the clue
+        yes = bool(self.db.scalar("SELECT COUNT(*) FROM sabotage_events WHERE zone = ? AND status = 'released' AND kind != 'red_herring' AND ' + ' || module || ' + ' LIKE ? AND COALESCE(visible_from_round, round_no) = ?",
+                                  (team["zone"], "% + " + module + " + %", number), default=0))  # a vent counts in the round after it dropped, as in the clue
         self._use(team_id, "detective", number, {"module": module, "answer": yes})
         self.db.audit(team_id, "detective_question", module, {"answer": yes})
         self.touch()
@@ -706,7 +706,7 @@ class ActionsMixin:
         if not str(reason).strip():
             raise GameError("A reason is required.")
         info = self.pack.round(round_no)
-        if not info or test_id not in (*info["hidden_suite"], *info["visible_ids"]):
+        if not info or test_id not in (*self.pack.suite(round_no), *info["visible_ids"]):
             raise GameError("Round %d has no test called %s." % (round_no, test_id))  # a typo would be logged as a ruling and change nothing
         if team_id:
             self.team(team_id)

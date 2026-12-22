@@ -644,11 +644,18 @@ class WorkspaceMixin:
                 print("workspace patch error:", repr(error))
         return landed
 
+    def _ws_reaches(self, event, number, language):
+        """Can this patch land in code of this language?"""
+        lang_pack = self._ws_lang_pack(language)
+        return lang_pack is self.pack or (not event["diff"] and lang_pack.find(number, event["patch_id"])[0] is not None)
+
     def _event_diff(self, event, number, language=None):
         """A pack patch in the team's language (every language has the same patch ids). A free-form wildcard has only the text its
         Impostor wrote, in the pack's main language."""
         if event["diff"]:
             return event["diff"]
+        if not self._ws_reaches(event, number, language):
+            language = self.pack.language  # what the patch was, for the team that it could not touch
         return self._ws_lang_pack(language).patch_bytes(number, event["patch_id"]).decode("utf-8")
 
     def _ws_apply_team(self, team_id, number):
@@ -662,8 +669,8 @@ class WorkspaceMixin:
             rows = {row["path"]: row for row in self.db.query("SELECT path, content, version FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
             if not rows:
                 return 0
-            skipped = [event for event in events if event["diff"] and language != self.pack.language]
-            if skipped:  # a wildcard is written in the pack's main language: it cannot land in code in another one
+            skipped = [event for event in events if not self._ws_reaches(event, number, language)]
+            if skipped:  # a wildcard is written in the pack's main language, and not every language has the Cascades
                 with self.db.tx():
                     for event in skipped:
                         self.ship_applied(team_id, event["id"], "skipped", "written for %s; your %s code was not touched" % (

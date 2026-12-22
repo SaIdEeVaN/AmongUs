@@ -296,6 +296,6 @@ submission; a full lite event through the finale.
 
 ## Not built (the playbook's own "cut first" list)
 
-Encrypted pre-staging of the next release (releases unlock at the start of each round instead), the Cascade
-linked-patch mechanic, and per-zone leaderboards beyond the top five on the projector. See `docs/DECISIONS.md`
+Encrypted pre-staging of the next release (releases unlock at the start of each round instead)
+and per-zone leaderboards beyond the top five on the projector. See `docs/DECISIONS.md`
 for every interpretation made and the questions that still need an organizer's answer.

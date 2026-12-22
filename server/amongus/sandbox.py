@@ -291,10 +291,9 @@ def pytest_targets(ids):
     return [*sorted({test.split("::")[0] for test in ids}), "-k", " or ".join(names)]
 
 
-def run_suite(runner, tree, info):
+def run_suite(runner, tree, ids):
     """One pytest run of the round's visible and hidden tests. When the run dies without a result (a loop at import time, a killed
     process), every test file runs alone, so only the files that touch the broken module fail."""
-    ids = list(info["hidden_suite"]) + list(info["visible_ids"])
     results = runner.run(tree, pytest_targets(ids), timeout=config.PYTEST_TIMEOUT)
     if not results:
         for name in sorted({test.split("::")[0] for test in ids}):
@@ -468,7 +467,7 @@ def make_scorer(pack, runner, runs=None):
 
     def compiled(lang_pack, round_no, zip_bytes, only):
         info = lang_pack.round(round_no)
-        hidden = info["hidden_suite"]
+        hidden = lang_pack.suite(round_no)
         with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
             tree = Path(temp)
             build_tree(lang_pack, round_no, zip_bytes, tree)
@@ -492,7 +491,7 @@ def make_scorer(pack, runner, runs=None):
         if language and language != pack.language:
             return compiled(pack.lang(language), round_no, zip_bytes, only)
         info = pack.round(round_no)
-        hidden = info["hidden_suite"]
+        hidden = pack.suite(round_no)
         with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
             tree = Path(temp)
             build_tree(pack, round_no, zip_bytes, tree)
@@ -501,7 +500,7 @@ def make_scorer(pack, runner, runs=None):
             while len(collected) < repeat:
                 started = time.monotonic()
                 _drop_report(tree)
-                collected.append(runner.run(tree, pytest_targets(known)) if only is not None else run_suite(runner, tree, info))
+                collected.append(runner.run(tree, pytest_targets(known)) if only is not None else run_suite(runner, tree, known))
                 if time.monotonic() - started > config.SANDBOX_TIMEOUT:  # endless loops do not fail by luck, and other teams are waiting
                     repeat = len(collected)
             median = median_results(collected, known)
@@ -554,6 +553,7 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
     survival share, so a patch nobody can detect is refused (it would be free points).
     """
     info = pack.round(round_no)
+    suite = list(info["hidden_suite"]) + list(info["visible_ids"])  # no cascade detector: a language without cascades has none
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME")}
     env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
 
@@ -573,7 +573,7 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
         check = git(["apply", "--check", "-"], tree, stdin=diff_text.encode("utf-8"))
         if check.returncode != 0:
             return {"ok": False, "reasons": ["the patch does not apply to the clean release: " + check.stderr.decode("utf-8", "replace").strip()[:160]], "detectors": []}
-        before = run_suite(runner, tree, info)
+        before = run_suite(runner, tree, suite)
         release = {name: (tree / name).read_bytes() for name in pack.editable}
         git(["apply", "-"], tree, stdin=diff_text.encode("utf-8"))
         for name in pack.editable:
@@ -584,7 +584,7 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
             except SyntaxError as error:
                 return {"ok": False, "reasons": ["the patch breaks %s: %s" % (name, error.msg)], "detectors": []}
         _drop_report(tree)
-        after = run_suite(runner, tree, info)
+        after = run_suite(runner, tree, suite)
     detectors = sorted(test for test, ok in before.items() if ok and not after.get(test, False))
     if not detectors:
         return {"ok": False, "reasons": ["no test can see the change, so it cannot be scored"], "detectors": []}
@@ -606,7 +606,7 @@ def make_lite_scorer(pack):
         raw = read_member(archive, "result.json")
         verdict = json.loads(raw) if raw else {}
         info = pack.round(round_no)
-        known = list(only) if only is not None else list(info["hidden_suite"]) + list(info["visible_ids"])
+        known = list(only) if only is not None else pack.suite(round_no) + list(info["visible_ids"])
         passed = set(verdict.get("passed", []))
         if verdict.get("visible", True):
             passed |= set(info["visible_ids"])

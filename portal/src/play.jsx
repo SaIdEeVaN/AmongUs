@@ -44,8 +44,8 @@ export function Sabotage({ state, toast }) {
       <div className="flex flex-col gap-2">
         {data.menu?.map((m) => (
           <div key={m.id} className={`flex flex-wrap items-center gap-3 rounded-xl border bg-panel2 px-3 py-2.5 ${m.tier === 'critical' ? 'border-coral' : 'border-line'}`}>
-            <Chip tone={tierTone[m.tier]} className="!rounded-md !px-2 !py-1 uppercase">{m.tier}</Chip>
-            <div className="min-w-48 flex-1 text-sm font-medium">{m.title}<div className="text-xs font-normal text-muted">{m.module} · +{m.points} pts · heat {m.heat}{m.visible ? ' · visible in ship test' : ''}</div></div>
+            <Chip tone={tierTone[m.tier]} className="!rounded-md !px-2 !py-1 uppercase">{m.cascade ? 'cascade' : m.tier}</Chip>
+            <div className="min-w-48 flex-1 text-sm font-medium">{m.title}<div className="text-xs font-normal text-muted">{m.module} · +{m.points} pts · heat {m.heat}{m.cascade ? ' · linked pair: undoing either half fixes it · Python teams only' : ''}{m.visible ? ' · visible in ship test' : ''}</div></div>
             <Btn tone={m.tier === 'critical' ? 'danger' : 'primary'} disabled={!data.open || !!m.locked} title={m.locked || ''}
               onClick={() => act(() => post('/api/role/sabotage', { patch: m.id, vent }), `${m.id} queued for ${data.next_window?.label || 'the next drop'}`)}>
               {m.tier === 'critical' ? 'Trigger meltdown' : data.next_window ? `Queue for ${mmss(data.next_window.at)}` : 'Closed'}

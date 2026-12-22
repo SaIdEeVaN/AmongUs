@@ -55,7 +55,6 @@ class LiteTeam:
         self.reactor_due = self.rng.uniform(30, 150)
 
     def verdict(self):
-        info = self.g.pack.round(self.round)
         broken, visible_red = set(), False
         for bug_id, bug in self.organic.items():
             if bug_id not in self.solved:
@@ -64,7 +63,7 @@ class LiteTeam:
         for entry in self.live.values():
             broken |= set(entry["detect"])
             visible_red = visible_red or entry["visible"]
-        return {"passed": [t for t in info["hidden_suite"] if t not in broken], "visible": not visible_red}
+        return {"passed": [t for t in self.g.pack.suite(self.round) if t not in broken], "visible": not visible_red}
 
     def modules(self):
         report = {m: {"passed": 3, "failed": 0} for m in MODULES}

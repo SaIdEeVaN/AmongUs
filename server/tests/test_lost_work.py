@@ -50,14 +50,14 @@ def test_an_endless_loop_costs_only_the_tests_that_reach_it(score):
 
 
 def test_a_run_that_dies_is_retried_file_by_file(tmp_path):
-    info = {"hidden_suite": ["hidden/test_a.py::test_one", "hidden/test_b.py::test_two"], "visible_ids": []}
+    ids = ["hidden/test_a.py::test_one", "hidden/test_b.py::test_two"]
 
     class Dies:
         def run(self, tree, targets, timeout=None):
             files = [t for t in targets if t.endswith(".py")]
             return {"hidden/test_b.py::test_two": True} if files == ["hidden/test_b.py"] else {}
 
-    assert sandbox.run_suite(Dies(), tmp_path, info) == {"hidden/test_b.py::test_two": True}
+    assert sandbox.run_suite(Dies(), tmp_path, ids) == {"hidden/test_b.py::test_two": True}
 
 
 # ------------------------------------------------------------------ which upload counts

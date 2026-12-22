@@ -79,6 +79,7 @@ BIG_ZONE = 16  # from this many teams in a zone the recommended Impostor count g
 TIER_POINTS = {"minor": 10, "major": 20, "critical": 35}
 TIER_HEAT = {"minor": 1, "major": 2, "critical": 3}
 SABOTAGE_BUDGET = 2  # per round
+CASCADE_SCALE = 1.5  # a Cascade pays half as much again as a single patch of its tier
 SABOTAGE_COOLDOWN = 360  # 6 minutes
 WILDCARD_TIER = "major"
 WILDCARD_MAX_LINES = 15

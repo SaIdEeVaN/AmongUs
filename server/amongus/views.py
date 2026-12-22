@@ -255,6 +255,7 @@ class ViewsMixin:
         number = ev["round_no"] if ev["status"] == "finished" else self.pack.last_round()  # an event may end early
         totals = {r["id"]: r for r in self.standings()}
         last = self._finals(number)
+        suite = set(self.pack.round(number)["hidden_suite"])  # not the cascade detectors, which only Python teams have
         hints = {r["team_id"]: r["n"] for r in self.db.query("SELECT team_id, COUNT(*) AS n FROM tokens WHERE kind = 'hint' GROUP BY team_id")}
         sabotage = {r["team_id"]: r["total"] for r in self.db.query(
             "SELECT team_id, SUM(points) AS total FROM scores WHERE category = 'sabotage' GROUP BY team_id")}
@@ -262,7 +263,7 @@ class ViewsMixin:
         impostor_total = impostor_active = 0
         for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL ORDER BY id"):
             final = last.get(t["id"])
-            passed = len([p for p in (final["result"].get("passed", []) if final else []) if p.startswith("hidden/")])
+            passed = len([p for p in (final["result"].get("passed", []) if final else []) if p in suite])
             survived = (t["ejected_round"] - 1) if t["ejected_round"] else ev["round_no"]
             teams.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "role": t["role"], "status": t["status"],
                           "total": totals.get(t["id"], {}).get("total", 0), "hidden_passed_r5": passed,
