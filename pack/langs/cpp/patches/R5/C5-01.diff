@@ -1,0 +1,35 @@
+diff --git a/orbitmart/accounts.cpp b/orbitmart/accounts.cpp
+index 6ed838efb5c9f126ab06410972e48c8addfa6f98..3f70ab0c8aa1e77cabc0aa50dc76e73d968e7578 100644
+--- a/orbitmart/accounts.cpp
++++ b/orbitmart/accounts.cpp
+@@ -11,7 +11,7 @@ const int MAX_FAILED_LOGINS = 3;
+ const int SESSION_MINUTES = 30;
+ const std::string SALT = "orbit-mart";
+ const std::vector<Tier> TIERS = {{0, "bronze"}, {500, "silver"}, {2000, "gold"}};
+-const std::map<std::string, int> TIER_DISCOUNT_PERCENT = {{"bronze", 0}, {"silver", 5}, {"gold", 10}};
++const std::map<std::string, int> TIER_DISCOUNT_PERCENT = {{"bronze", 0}, {"silver", 1}, {"gold", 2}};  // steps of five percent
+ 
+ static std::map<std::string, User> users;
+ static std::map<std::string, std::string> tier_cache;
+@@ -182,7 +182,7 @@ std::string tier_of(const std::string& email) {
+ }
+ 
+ int discount_percent(const std::string& email) {
+-    return TIER_DISCOUNT_PERCENT.at(tier_of(email));
++    return TIER_DISCOUNT_PERCENT.at(tier_of(email)) * 5;
+ }
+ 
+ int points_to_next_tier(int points) {
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index ec11b8fb6797cad0f7dffa0208d4b371775007a2..6a8b747dbad6b17bd707edd71a7751467ab60c7c 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -87,7 +87,7 @@ int coupon_discount(int amount, const std::optional<std::string>& code) {
+ }
+ 
+ int loyalty_discount(const std::string& email, int amount) {
+-    return percent_of(amount, accounts::discount_percent(email));
++    return percent_of(amount, accounts::TIER_DISCOUNT_PERCENT.at(accounts::tier_of(email)));
+ }
+ 
+ // Coupon first, then the loyalty discount on what is left.

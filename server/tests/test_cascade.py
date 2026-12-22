@@ -1,7 +1,8 @@
-"""Cascade: one patch, two modules, harmless apart and broken together; Python teams only."""
+"""Cascade: one patch, two modules, harmless apart and broken together, in every language."""
 import pytest
 
 from amongus import config
+from amongus.pack import Pack
 from amongus.rules import scoring
 from conftest import make_zip
 from test_game_flow import an_impostor, deliver
@@ -66,11 +67,28 @@ def test_the_detective_hears_yes_for_either_module(world):
     assert world.game.use_detective(detective, entry["modules"][1])["answer"] is True
 
 
-def test_a_java_team_is_skipped_and_can_still_open_its_workspace(world):
-    _imp, entry = queue(world)
+@pytest.mark.parametrize("language", ["java", "cpp", "c"])
+@pytest.mark.parametrize("round_no", [4, 5])
+def test_a_team_in_another_language_gets_both_halves(world, language, round_no):
+    _imp, entry = queue(world, round_no)
+    team = crew(world)[0]
+    if language not in world.pack.languages():
+        pytest.skip("no %s pack" % language)
+    assert world.post(world.team(team), "/api/workspace/open", {"language": language}).status_code == 200
+    world.game.ws_tick()
+    assert world.game.db.one("SELECT status FROM deliveries WHERE team_id = ?", (team,))["status"] == "applied"
+    changed = {f["path"] for f in view(world, team)["files"] if f["origin"] == "patch"}
+    theirs = next(e for e in world.pack.lang(language).cascades(round_no) if e["id"] == entry["id"])
+    assert changed == set(theirs["files"]) and len(changed) == 2
+
+
+def test_a_language_pack_without_the_pair_is_skipped(world, monkeypatch):
+    _imp, _entry = queue(world)
     team = crew(world)[0]
     if "java" not in world.pack.languages():
         pytest.skip("no Java pack")
+    real = Pack.cascades
+    monkeypatch.setattr(Pack, "cascades", lambda self, number: [] if self.language == "java" else real(self, number))  # a custom or older pack
     assert world.post(world.team(team), "/api/workspace/open", {"language": "java"}).status_code == 200
     world.game.ws_tick()
     row = world.game.db.one("SELECT status FROM deliveries WHERE team_id = ?", (team,))

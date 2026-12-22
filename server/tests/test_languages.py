@@ -34,7 +34,9 @@ def test_the_java_pack_has_the_same_rounds_bugs_patches_and_tests_as_python():
             assert [(e["id"], e["detect"], e["visible"], e["module"]) for e in a[kind]] == \
                    [(e["id"], e["detect"], e["visible"], e["module"]) for e in b[kind]], (number, kind)
         assert [e["id"] for e in a["herring"]] == [e["id"] for e in b["herring"]]
-        assert set(java.allowlist_for(number)) == set(python.allowlist_for(number)) - {c["id"] for c in python.cascades(number)}  # Python only
+        assert set(java.allowlist_for(number)) == set(python.allowlist_for(number))
+        assert [(e["id"], e["modules"], e["detect"], e["visible"]) for e in java.cascades(number)] == \
+               [(e["id"], e["modules"], e["detect"], e["visible"]) for e in python.cascades(number)], number
 
 
 def test_every_canonical_test_id_has_a_java_name_and_back():

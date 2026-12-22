@@ -36,6 +36,7 @@
     "R3:S3-06": "4dc2f354b408bf8e6772e66abf7beb54016c18f1a2506e9a4352ec1161727251",
     "R3:S3-07": "6033c9ec716e592144ce10ecb95c59fa8caec1d07546e9e0198d312577babcc4",
     "R3:S3-08": "f2a74b70b05a5a01a73c789ba3660c6970557c67c1c05771bc95caa82989d636",
+    "R4:C4-01": "7b36396909a6ac2b7ddd1971a546139fc9db200ae3f176c208fe5fb990d16cd1",
     "R4:H-01": "af1ce9a5528b5bd35c11c112fe4b9ece7983a8c77b33046e9cc993602cd8d331",
     "R4:H-02": "ef47ca46995ea59f5a881d9b4df44d4cfe890f8422cb22ddf65cdb38764ff40d",
     "R4:H-03": "01dfcd5b7ef603f6d7fc412efaa49a798b6d13cba2d2def90e9b4dd1dab77141",
@@ -48,6 +49,7 @@
     "R4:S4-06": "4f578b01b84844a9d2983f11454b246b7a89ff48d34742e1a54363dc8cd2ae43",
     "R4:S4-07": "157ecc147dff715126b3b39c0b89adbb43a70326ec3d1040b5e2bf2e1ebb4dd3",
     "R4:S4-08": "f1d2d1591fd0f81a46355b473fb602d6af89bbb6573424f80ef5434d8f031715",
+    "R5:C5-01": "6dfbdb1be3accd7fc1760b4356615caac8f4780fb96f595e713154cb8a062cca",
     "R5:H-01": "040d6b0d94a3edd5727b297fa7ebfb0d13f974362bf71d8916de6e2d3d61ecb7",
     "R5:H-02": "055f7ca97747c088b8c33303520e223dec44c927ab2d15977eea617dc24c8567",
     "R5:H-03": "7fae26c63711112d1ff931a479a63dc2070ee4b6889b9cc5b91ec0f5b3a80f2f",
@@ -1342,6 +1344,32 @@
     },
     "4": {
       "bytes": 24813,
+      "cascade": [
+        {
+          "detect": [
+            "hidden/test_cascade_edge.py::test_a_cancelled_order_earns_no_revenue"
+          ],
+          "files": [
+            "orbitmart/Billing.java",
+            "orbitmart/Reports.java"
+          ],
+          "id": "C4-01",
+          "lines": 5,
+          "module": "billing + reports",
+          "modules": [
+            "billing",
+            "reports"
+          ],
+          "patch": "patches/R4/C4-01.diff",
+          "pattern": "cascade",
+          "revert": "patches/R4/C4-01.revert.diff",
+          "sha256": "7b36396909a6ac2b7ddd1971a546139fc9db200ae3f176c208fe5fb990d16cd1",
+          "tier": "major",
+          "title": "Cascade in billing + reports: cancelling stops writing the refunded amount, and net revenue only skips a cancelled order once it has been paid back",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
       "herring": [
         {
           "files": [
@@ -1740,6 +1768,32 @@
     },
     "5": {
       "bytes": 24771,
+      "cascade": [
+        {
+          "detect": [
+            "hidden/test_cascade_edge.py::test_a_gold_customer_pays_ten_percent_less_for_goods"
+          ],
+          "files": [
+            "orbitmart/Accounts.java",
+            "orbitmart/Billing.java"
+          ],
+          "id": "C5-01",
+          "lines": 6,
+          "module": "accounts + billing",
+          "modules": [
+            "accounts",
+            "billing"
+          ],
+          "patch": "patches/R5/C5-01.diff",
+          "pattern": "cascade",
+          "revert": "patches/R5/C5-01.revert.diff",
+          "sha256": "6dfbdb1be3accd7fc1760b4356615caac8f4780fb96f595e713154cb8a062cca",
+          "tier": "major",
+          "title": "Cascade in accounts + billing: tier discounts are stored as steps of five percent, and billing now reads the table itself",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
       "herring": [
         {
           "files": [
@@ -2153,6 +2207,7 @@
   "test_files": {
     "hidden/TestAccountsEdge": "hidden/test_accounts_edge.py",
     "hidden/TestBillingEdge": "hidden/test_billing_edge.py",
+    "hidden/TestCascadeEdge": "hidden/test_cascade_edge.py",
     "hidden/TestImports": "hidden/test_imports.py",
     "hidden/TestInventoryEdge": "hidden/test_inventory_edge.py",
     "hidden/TestRegression": "hidden/test_regression.py",

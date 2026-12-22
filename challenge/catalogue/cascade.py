@@ -1,12 +1,13 @@
-"""Cascade: two linked edits in two different modules that only fail together (rounds 4 and 5, Python pack only).
+"""Cascade: two linked edits in two different modules that only fail together (rounds 4 and 5).
 
 Each half is a refactor that is harmless while the other module is as it was. Both together break a behaviour, which the
 detector in pool/cascade/ pins. challenge/build.py and verify.py prove all of that: each half alone changes no test result
 and adds no lint finding, both together turn the detector red, and nothing else in the catalogue touches the detector.
 Because neither half fails on its own, a team that undoes either one has fixed it.
 
-The detectors live in pool/cascade/, not pool/hidden/: the Java, C++ and C ports must match pool/hidden/ test for test, and
-they have no Cascade.
+The detectors live in pool/cascade/, not pool/hidden/: `hidden_suite` leaves them out, so the finale tie-break does not count them.
+Java, C++ and C have the same pairs: their edits are in challenge/langs/<language>/catalogue.py under the same ids, their
+detectors in that folder's pool/cascade/, and challenge/build_lang.py proves them the same way.
 """
 from dataclasses import dataclass
 

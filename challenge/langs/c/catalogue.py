@@ -18,6 +18,7 @@ TITLES = {
     "O1-03": "low_stock compares with the wrong constant",
     "O3-05": "unknown SKUs are not rejected",
     "O3-07": "growth_percent divides by zero when there was no previous value",
+    "C5-01": "tier discounts are stored as steps of five percent, and billing now reads the table itself",
 }
 
 A, I, S, B, R = "accounts", "inventory", "shipping", "billing", "reports"
@@ -134,4 +135,19 @@ EDITS = {
               "void unlock(const char* email) {\n    User* account = get_user(email);\n    account->locked = false;\n    account->failed_logins = 0;\n")],
     "H-04": [(R, "Summary summary(const Order* orders, int count) {\n",
               "/* Headline numbers. Revenue here already excludes shipping and tax. */\nSummary summary(const Order* orders, int count) {\n")],
+    # Cascades (challenge/catalogue/cascade.py): the edits of each module are one half; a half alone must change nothing
+    "C4-01": [
+        (B, '    order->refunded = order->invoice.total;\n    return order->refunded;\n',
+            '    return order->invoice.total;  /* the status already says it is all going back */\n'),
+        (R, '    if (strcmp(order->status, "cancelled") == 0) {\n        return 0;\n    }\n',
+            '    if (strcmp(order->status, "cancelled") == 0 && order->refunded > 0) {  /* nothing counts once it is paid back */\n        return 0;\n    }\n'),
+    ],
+    "C5-01": [
+        (A, 'const int TIER_DISCOUNT_PERCENT[3] = {0, 5, 10};\n',
+            'const int TIER_DISCOUNT_PERCENT[3] = {0, 1, 2};  /* steps of five percent */\n'),
+        (A, 'return TIER_DISCOUNT_PERCENT[i];\n',
+            'return TIER_DISCOUNT_PERCENT[i] * 5;\n'),
+        (B, '    return percent_of(amount, discount_percent(email));\n',
+            '    const char* tier = tier_of(email);\n    int i = 0;\n    while (i < 2 && strcmp(TIERS[i].name, tier) != 0) i++;\n    return percent_of(amount, TIER_DISCOUNT_PERCENT[i]);\n'),
+    ],
 }

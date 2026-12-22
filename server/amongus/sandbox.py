@@ -564,7 +564,7 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
     survival share, so a patch nobody can detect is refused (it would be free points).
     """
     info = pack.round(round_no)
-    suite = list(info["hidden_suite"]) + list(info["visible_ids"])  # no cascade detector: a language without cascades has none
+    suite = list(info["hidden_suite"]) + list(info["visible_ids"])  # no cascade detector: those belong to the Cascades
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME")}
     env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
 
