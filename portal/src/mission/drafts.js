@@ -33,10 +33,22 @@ export function writeDrafts(storage, scope, files) {
   } catch { return false }
 }
 
-export function checkDraft(file, draft) {
+// Copies this screen has sent and not yet had an answer for: the save on the way out of a tab, or one whose reply was lost.
+// Kept for the page's lifetime, so it survives moving to another screen and back.
+const unanswered = new Map()
+export function noteSent(scope, path, content) {
+  const key = scope + '\n' + path
+  unanswered.set(key, [...(unanswered.get(key) || []).slice(-3), content])
+}
+export function forgetSent(scope, path) { unanswered.delete(scope + '\n' + path) }
+export const sentByUs = (scope, path, content) => !!unanswered.get(scope + '\n' + path)?.includes(content)
+
+/** 'saved', 'dirty' (still to send), 'ours' (the server moved to a copy this screen sent: adopt its version) or 'conflict'. */
+export function checkDraft(file, draft, ours = false) {
   if (!draft || draft.content === file.content) return 'saved'
   // A snapshot can bring back a version number. Compare its server timestamp too.
-  return draft.version === file.version && draft.updated_at === file.updated_at ? 'dirty' : 'conflict'
+  if (draft.version === file.version && draft.updated_at === file.updated_at) return 'dirty'
+  return ours ? 'ours' : 'conflict'
 }
 
 export function confirmDraftDiscard() {

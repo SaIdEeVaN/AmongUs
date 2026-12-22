@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, session } from '../api.js'
 import { getPreview } from '../preview.js'
-import { checkDraft, readDrafts, writeDrafts } from './drafts.js'
+import { checkDraft, forgetSent, noteSent, readDrafts, sentByUs, writeDrafts } from './drafts.js'
 import { onRunnerPhase, runTests, runnerPhase, warm } from './runner.js'
 import { runCompiled } from './queue.js'
 import { summarize } from './results.js'
@@ -140,8 +140,12 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       const draft = stored || (Object.hasOwn(pending, file.path)
         ? { content: pending[file.path], version: versions.current[file.path], updated_at: timestamps.current[file.path] }
         : null)
-      const state = checkDraft(file, draft)
-      if (state === 'saved') {
+      const state = checkDraft(file, draft, sentByUs(current.scope, file.path, file.content))
+      if (state === 'ours') {
+        versions.current[file.path] = file.version
+        timestamps.current[file.path] = file.updated_at
+        pending = { ...pending, [file.path]: draft.content }
+      } else if (state === 'saved') {
         versions.current[file.path] = file.version
         timestamps.current[file.path] = file.updated_at
         if (Object.hasOwn(pending, file.path)) pending = omit(pending, file.path)
@@ -236,9 +240,11 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
         if (!current()) return
         if (sent === undefined || conflictRef.current?.path === path) continue
         try {
+          noteSent(savingWorkspace?.scope, path, sent)
           const reply = await api('/api/workspace/file', { method: 'PUT', body: { round, language: currentLanguage.current, path, content: sent, base_version: versions.current[path],
             opened_at: savingWorkspace?.openedAt, base_updated_at: timestamps.current[path] } })
           if (!current()) return
+          forgetSent(savingWorkspace?.scope, path)
           ++loading.current  // a GET started before this save cannot replace it
           versions.current[path] = reply.version
           timestamps.current[path] = reply.updated_at ?? reply.saved_at
@@ -246,7 +252,15 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
           if (draftsRef.current[path] === sent) commitDrafts(omit(draftsRef.current, path))  // typed more meanwhile? it stays a draft
         } catch (error) {
           if (!current()) return
-          if (error.status === 409 && error.data?.current) {
+          const theirs = error.status === 409 && error.data?.current
+          if (theirs && (theirs.content === draftsRef.current[path] || sentByUs(savingWorkspace?.scope, path, theirs.content))) {
+            // the server holds a copy this screen sent without hearing back: not a teammate, not a patch. Carry on from it.
+            forgetSent(savingWorkspace?.scope, path)
+            versions.current[path] = theirs.version
+            timestamps.current[path] = theirs.updated_at
+            setView((v) => v && ({ ...v, can_switch: false, files: v.files.map((f) => (f.path === path ? { ...f, ...theirs, changed: true } : f)) }))
+            commitDrafts(theirs.content === draftsRef.current[path] ? omit(draftsRef.current, path) : draftsRef.current)  // anything newer goes on the next pass
+          } else if (theirs) {
             setDecision({ path, server: error.data.current })
             break
           } else if (error.status === 423) { state = 'locked'; break }
@@ -292,6 +306,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       if (!stillSignedIn()) return
       for (const [path, content] of Object.entries(draftsRef.current)) {
         if (conflictRef.current?.path === path) continue
+        noteSent(workspace.current?.scope, path, content)
         fetch('/api/workspace/file', {
           method: 'PUT', keepalive: true,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearer.current}` },

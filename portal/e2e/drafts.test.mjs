@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkDraft, readDrafts, writeDrafts } from '../src/mission/drafts.js'
+import { checkDraft, forgetSent, noteSent, readDrafts, sentByUs, writeDrafts } from '../src/mission/drafts.js'
 
 function tab() {
   const records = new Map()
@@ -44,4 +44,15 @@ test('blocked storage does not interrupt editing', () => {
   const blocked = { getItem() { throw new Error('storage blocked') }, setItem() { throw new Error('storage blocked') } }
   assert.deepEqual(readDrafts(blocked, scope), {})
   assert.equal(writeDrafts(blocked, scope, { 'orbitmart/reports.py': draft }), false)
+})
+
+test('a copy this screen sent without hearing back is not a conflict, a teammate\'s still is', () => {
+  noteSent(scope, 'a.py', 'sent on the way out')
+  const server = { content: 'sent on the way out', version: 4, updated_at: 203 }
+  const newer = { ...draft, content: 'sent on the way out, and more' }
+  assert.equal(checkDraft(server, newer, sentByUs(scope, 'a.py', server.content)), 'ours')
+  assert.equal(checkDraft({ ...server, content: 'a teammate' }, newer, sentByUs(scope, 'a.py', 'a teammate')), 'conflict')
+  assert.equal(sentByUs('another workspace', 'a.py', server.content), false)
+  forgetSent(scope, 'a.py')
+  assert.equal(sentByUs(scope, 'a.py', server.content), false)
 })
