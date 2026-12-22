@@ -53,6 +53,24 @@ def staff_accounts(secret_staff):
     return accounts
 
 
+def lock_data_dir(data_dir):
+    """One server per data folder: a second one would run the same clock and release every patch twice. The operating system
+    drops the lock when the process ends, however it ends. Returns the open file that holds it."""
+    held = open(Path(data_dir) / "server.lock", "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            held.seek(0)
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        held.close()
+        raise RuntimeError("Another server is already running on %s. Stop it first, or choose another --data folder." % data_dir) from None
+    return held
+
+
 def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True, lite=None):
     data_dir = Path(data_dir or config.env("DATA", REPO / "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -88,6 +106,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     @asynccontextmanager
     async def lifespan(app):
         tasks = []
+        lock = lock_data_dir(data_dir) if start_loops else None  # before the queue is picked up
         if start_loops:
             game.recover_queue()
             tasks.append(asyncio.create_task(tick_loop()))
@@ -99,6 +118,8 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
         game.ws_shutdown()
+        if lock:
+            lock.close()
 
     nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
 

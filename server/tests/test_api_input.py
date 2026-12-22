@@ -6,11 +6,12 @@ import io
 import threading
 
 import pytest
-from conftest import make_zip
+from conftest import PACK, make_zip
 from fastapi.testclient import TestClient
 
 from amongus import hub as hub_module
 from amongus.guard import MAX_BODY_BYTES, client_address
+from amongus.main import create_app
 
 
 def raw(world, who, path, text):
@@ -202,3 +203,16 @@ def test_a_score_in_flight_is_not_given_to_the_upload_that_took_its_id(world):
     release.set()
     game.pool.shutdown(wait=True)
     assert game.db.one("SELECT team_id, status, result FROM submissions") == {"team_id": "T02", "status": "queued", "result": None}
+
+
+def test_a_second_server_on_one_data_folder_does_not_start(tmp_path):
+    def app():
+        return create_app(data_dir=tmp_path, pack_dir=PACK, demo=False, scorer=lambda *a, **k: {})
+
+    with TestClient(app()):
+        with pytest.raises(RuntimeError, match="already running"):
+            with TestClient(app()):
+                pass
+        app()  # opening the folder without serving it (seed, export) still works
+    with TestClient(app()):
+        pass  # and the lock goes with the server

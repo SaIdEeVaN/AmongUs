@@ -193,7 +193,7 @@ projector. After round 5 start the reveal wall. Use *Announcement* for anything 
 for scoring or a late-upload ruling. Keep it private.
 
 1. Stop the primary or confirm it is offline. Keep its data for review.
-2. On the standby, use the same content pack and the separately protected `secrets.json` from the primary. Choose a
+2. Run one server per data folder: a second one on the same folder refuses to start. On the standby, use the same content pack and the separately protected `secrets.json` from the primary. Choose a
    new data directory whose parent already exists.
 3. Prepare and start the copy.
 

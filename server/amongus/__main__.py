@@ -138,6 +138,8 @@ def demo(args):
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
+        if not thread.is_alive():
+            raise SystemExit("The server did not start.")
         time.sleep(0.1)
     sys.path.insert(0, str(REPO))
     if lite:
