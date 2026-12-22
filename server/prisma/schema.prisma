@@ -147,7 +147,7 @@ model Moderator {
   userId       String   @unique
   displayName  String
   badgeCode    String   @unique
-  assignedZone ZoneCode?
+  assignedZone ZoneCode? // null = not assigned yet: no zone data at all, never every zone
   createdAt    DateTime @default(now())
 
   user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -179,14 +179,15 @@ model Event {
   secondPrizeInr       Int         @default(3000)
   thirdPrizeInr        Int         @default(2000)
 
-  // Configurable Role Mix & Scoring Weights
-  crewmatesPerZone     Int         @default(8)
-  impostorsPerZone     Int         @default(4)
-  fixPoints            Int         @default(80)
-  sabotagePoints       Int         @default(100)
-  correctVotePoints    Int         @default(60)
-  survivalBonus        Int         @default(50)
-  crewmateRoundBonus   Int         @default(20)
+  // Role mix of a full 12-team zone and scoring weights. The numbers come from server/amongus/config.py, which is the
+  // reference: change them there first. The Detective counts as a Crewmate here (SecretRole has no third value).
+  crewmatesPerZone   Int @default(9)
+  impostorsPerZone   Int @default(3)
+  fixPoints          Int @default(10) // per severity point of the bug
+  sabotagePoints     Int @default(20) // a major sabotage; a minor one is 10 and a critical one 35
+  correctVotePoints  Int @default(20)
+  survivalBonus      Int @default(20) // an Impostor team that survives the round
+  crewmateRoundBonus Int @default(5) // a Crewmate team that survives the round
 
   activeRoundNumber    Int         @default(1)
   winnerAnnounced      Boolean     @default(false)
@@ -324,7 +325,7 @@ model Round {
   description   String
   codingMinutes Int         @default(22)
   clueMinutes   Int         @default(3)
-  votingMinutes Int         @default(5)
+  votingMinutes Int         @default(5) // 25:00 to 30:00: discussion, the vote (27:30 to 29:00) and the tally
   status        RoundStatus @default(UPCOMING)
   startedAt     DateTime?
   endedAt       DateTime?

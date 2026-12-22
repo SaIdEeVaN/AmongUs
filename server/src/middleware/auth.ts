@@ -1,9 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import { AccountRole, ZoneCode } from '@prisma/client';
-import { verifyAuthToken } from '../security/jwt.js';
+import { resolveSession } from '../security/session.js';
 import { AppError } from './errorHandler.js';
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     next(new AppError(401, 'UNAUTHORIZED', 'Missing or invalid Authorization Bearer token'));
@@ -12,16 +12,14 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
 
   const token = header.slice('Bearer '.length).trim();
   try {
-    const claims = verifyAuthToken(token);
-    req.auth = {
-      userId: claims.sub,
-      accountRole: claims.accountRole,
-      teamId: claims.teamId,
-      zoneCode: claims.zoneCode,
-    };
+    const session = await resolveSession(token);
+    if (!session) {
+      throw new AppError(401, 'INVALID_TOKEN', 'Authentication token is expired or invalid');
+    }
+    req.auth = session;
     next();
-  } catch {
-    next(new AppError(401, 'INVALID_TOKEN', 'Authentication token is expired or invalid'));
+  } catch (err) {
+    next(err);
   }
 }
 
@@ -44,7 +42,7 @@ export function requireRole(...allowedRoles: AccountRole[]) {
 /**
  * Enforces strict server-side zone isolation:
  * - ADMIN may inspect any zone
- * - MODERATOR and PARTICIPANT may only access their assigned zone
+ * - MODERATOR and PARTICIPANT may only access their assigned zone; a moderator without one is refused
  */
 export function requireZoneAccess(paramKey = 'zoneCode') {
   return (req: Request, _res: Response, next: NextFunction): void => {
