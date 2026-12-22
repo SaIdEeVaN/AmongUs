@@ -120,7 +120,7 @@ function RoundWorkspace({ state, rt, toast }) {
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
   const enabled = !!state.workspace?.enabled
-  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, rt, hardStop: ev.hard_stop, toast })
+  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, teamLanguage: state.workspace?.language, rt, hardStop: ev.hard_stop, toast })
   const phase = useRunnerPhase()
   useWarmRunner(enabled && running && ws.open && !ws.onServer)  // Python boots in the browser; Java runs on the server
   const [activePath, setActivePath] = useState(null)

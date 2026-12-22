@@ -41,7 +41,7 @@ export function useWarmRunner(enabled) {
   useEffect(() => { if (enabled) warm() }, [enabled])
 }
 
-export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop, toast }) {
+export function useWorkspace({ team, enabled, running, round, rev, teamLanguage, rt, hardStop, toast }) {
   const [view, setView] = useState(null)          // the server's last answer for GET /api/workspace
   const [loadError, setLoadError] = useState('')
   const [drafts, setDrafts] = useState({})        // path -> text typed and not yet confirmed saved
@@ -52,6 +52,14 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   const [acked, setAcked] = useState(() => { try { return new Set(JSON.parse(sessionStorage.getItem(`ws.ack.${round}`) || '[]')) } catch { return new Set() } })
 
   const [setAside, setSetAside] = useState(null)  // { path, content }: the copy a conflict choice dropped, until the team is sure
+  // it outlives a reload and a visit to another screen, like the drafts do
+  const keepAside = useCallback((next) => {
+    setSetAside(next)
+    try {
+      if (next) tabStorage()?.setItem('ws.aside', JSON.stringify({ ...next, scope: workspace.current?.scope }))
+      else tabStorage()?.removeItem('ws.aside')
+    } catch { /* private mode or full: it stays on this screen */ }
+  }, [])
   const draftsRef = useRef({})
   const conflictRef = useRef(null)
   const versions = useRef({})                      // path -> the version the server last confirmed to this screen
@@ -111,6 +119,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     const changedLanguage = currentLanguage.current !== next.language
     if (workspaceChanged || changedLanguage || next.rev !== revSeen.current) invalidateRun()
     let pending = draftsRef.current
+    if (changedLanguage && currentLanguage.current && Object.keys(pending).length) toast('A teammate changed the language. What you had typed but not saved in the old one was not kept.', 'err', 'NEW LANGUAGE')
     let restored = {}
     if (workspaceChanged || changedLanguage) {
       pending = {}
@@ -125,7 +134,9 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       setTotal(0)
       setRun({ state: 'idle' })
       setRecovered(false)
-      setSetAside(null)
+      let kept = null
+      try { kept = JSON.parse(tabStorage()?.getItem('ws.aside')) } catch { /* nothing kept */ }
+      setSetAside(kept && kept.scope === current?.scope ? { path: kept.path, content: kept.content } : null)
     }
     setView(next)
     if (!next.open) {
@@ -170,7 +181,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     } else if (workspaceChanged || hadDrafts || Object.keys(restored).length) {
       setSave({ state: 'saved', at: serverNow() * 1000 })
     }
-  }, [team, round, invalidateRun, commitDrafts, setDecision])
+  }, [team, round, invalidateRun, commitDrafts, setDecision, toast])
 
   const reload = useCallback(async () => {
     if (!enabled) return null
@@ -214,6 +225,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   }, [view?.open, round, language])
   // the team state carries a revision number: a patch landed (or a teammate saved) when it is not the one this screen knows
   useEffect(() => { if (view?.open && rev && rev !== revSeen.current) reload() }, [rev, view?.open, reload])
+  useEffect(() => { if (view?.open && teamLanguage && teamLanguage !== view.language) reload() }, [teamLanguage, view?.open, reload])
 
   // a patch that landed: say so once, loudly
   useEffect(() => {
@@ -266,7 +278,10 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
             setDecision({ path, server: error.data.current })
             break
           } else if (error.status === 423) { state = 'locked'; break }
-          else throw error
+          else {
+            if (error.status === 409) reload()  // the round or the language moved on under this screen
+            throw error
+          }
         }
       }
       revSeen.current = sumVersions(versions.current)
@@ -279,7 +294,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       setSave({ state: 'error', at: serverNow() * 1000, message: error.message, retry })
       if (retry) timer.current = setTimeout(flush, Math.max(4000, (error.data?.retry_in || 0) * 1000))
     }
-  }, [round, commitDrafts, setDecision])
+  }, [round, commitDrafts, setDecision, reload])
 
   // Run and Submit must wait for an in-flight autosave before they can use the saved revision.
   const flush = useCallback(async () => {
@@ -350,7 +365,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (!current) return
     const { path, server } = current
     const mine = draftsRef.current[path]
-    if (mine !== undefined && mine !== server.content) setSetAside({ path, content: choice === 'server' ? mine : server.content })
+    if (mine !== undefined && mine !== server.content) keepAside({ path, content: choice === 'server' ? mine : server.content })
     versions.current[path] = server.version
     timestamps.current[path] = server.updated_at
     if (choice === 'server') {
@@ -367,9 +382,11 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
 
   const restoreSetAside = useCallback(() => {
     if (!setAside) return
-    edit(setAside.path, setAside.content)
-    setSetAside(null)
-  }, [setAside, edit])
+    const { path, content } = setAside
+    const now = draftsRef.current[path] ?? view?.files.find((f) => f.path === path)?.content
+    keepAside(now === undefined ? null : { path, content: now })  // a swap: what was on screen can be brought back the same way
+    edit(path, content)
+  }, [setAside, view?.files, edit, keepAside])
 
   // ----------------------------------------------------------------------------------------------- run, submit
   const files = useMemo(() => (view?.files || []).map((f) => ({ ...f, content: drafts[f.path] ?? f.content, dirty: drafts[f.path] !== undefined })), [view?.files, drafts])
@@ -399,6 +416,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
         raw = await runTests({ files: bundle })
       }
       signal.throwIfAborted()
+      if (raw.superseded) return
       if (raw.timedOut) return setRun({ state: 'timeout', at: serverNow() * 1000 })
       const summary = summarize(raw.rows, tests)
       setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: serverNow() * 1000 })
@@ -460,7 +478,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
   return {
     enabled, open: !!view?.open, loaded: view !== null, loadError, files, patches: view?.patches || [], newPatches, ack,
     locked: !!view?.locked, submission: view?.submission || null, uploads: view ? view.uploads !== false : true,
-    save, drafts, backedUp, recovered, conflict, resolveConflict, setAside, restoreSetAside, forgetSetAside: () => setSetAside(null), edit, flush, openWorkspace: open, reload,
+    save, drafts, backedUp, recovered, conflict, resolveConflict, setAside, restoreSetAside, forgetSetAside: () => keepAside(null), edit, flush, openWorkspace: open, reload,
     run, runCode, submit, submitting, total: run.total || total,
     language, languages: view?.languages || [{ id: 'python', label: 'Python' }], canSwitch: !!view?.can_switch && !Object.keys(drafts).length && run.state !== 'running',
     onServer, codeRuns: view ? view.code_runs !== false : true,

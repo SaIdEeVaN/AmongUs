@@ -130,7 +130,8 @@ class WorkspaceMixin:
         if not self.workspace_enabled:
             return {"enabled": False, "open": False, "rev": 0}
         rev = self.db.scalar("SELECT SUM(version) FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number), default=0) if number else 0
-        return {"enabled": True, "open": bool(rev), "rev": rev}
+        # the language too: a fresh Java copy has the same version sum as the Python one, and a teammate's screen has to notice the change
+        return {"enabled": True, "open": bool(rev), "rev": rev, "language": self.ws_language(team_id, number) if rev else None}
 
     def _ws_locked(self, ev):
         return ev["status"] != "running" or self.rt(ev) >= config.HARD_STOP + config.WEB_SAVE_GRACE

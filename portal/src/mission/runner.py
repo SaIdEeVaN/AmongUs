@@ -107,5 +107,10 @@ def run(bundle_json):
     collect, printed, started = Collect(), io.StringIO(), time.time()
     with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
         code = pytest.main(["-p", "no:cacheprovider", "--continue-on-collection-errors", "-q", "--no-header", "-rN", "tests"], plugins=[collect])
+    if not collect.rows:  # pytest gave up before the first test, which is what sys.exit() at the top of a module does to it
+        for name in bundle["files"]:
+            if name.startswith("tests/test_") and name.endswith(".py"):
+                collect.rows.append({"id": name, "outcome": "collect-error", "where": "", "ms": 0,
+                                     "message": "The tests could not start: your code stopped Python while loading, for example with sys.exit(). Take that line out."})
     tail = [line for line in printed.getvalue().splitlines() if line.strip()][-1:]
     return json.dumps({"exit": int(code), "rows": collect.rows, "seconds": round(time.time() - started, 2), "summary": tail[0] if tail else ""})

@@ -22,14 +22,15 @@ function start() {
   worker.onmessage = ({ data }) => {
     if (data.type === 'status') return setPhase(data.phase === 'ready' ? 'ready' : 'starting')
     const booting = data.type === 'error' && phase !== 'ready'
+    const failed = booting && new Error('Python did not load in this browser. Check the connection, then press Run code again.')
     const job = waiting.get(data.id)
     if (job) {
       waiting.delete(data.id)
       clearTimeout(job.timer)
       if (data.type === 'result') job.resolve(data.result)
-      else job.reject(new Error(booting ? 'Python did not load in this browser. Check the connection, then press Run code again.' : data.message))
+      else job.reject(failed || new Error(data.message))
     }
-    if (booting) stop()  // a failed import stays failed inside this worker: the next try needs a fresh one
+    if (booting) stop(failed)  // a failed import stays failed inside this worker: the next try needs a fresh one
   }
   worker.onerror = (event) => {
     const error = new Error(event.message || 'The test runner stopped.')
@@ -40,11 +41,11 @@ function start() {
   return worker
 }
 
-/** Throw the worker away, with whatever it was still doing. */
-function stop() {
+/** Throw the worker away, with whatever it was still doing: out of date, or failed with `error`. */
+function stop(error) {
   worker?.terminate()
   worker = null
-  for (const [id, job] of waiting) { clearTimeout(job.timer); waiting.delete(id); job.resolve({ superseded: true, rows: [] }) }
+  for (const [id, job] of waiting) { clearTimeout(job.timer); waiting.delete(id); error ? job.reject(error) : job.resolve({ superseded: true, rows: [] }) }
   setPhase('idle')
 }
 

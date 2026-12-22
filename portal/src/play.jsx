@@ -110,7 +110,9 @@ export function Detective({ toast }) {
 // ----------------------------------------------------------------------------------------------- tools
 export function ToolsTab({ state, toast, onDone, files = FILES, current, save }) {
   const [scan, setScan] = useState(null)
-  const [hint, setHint] = useState(null)
+  const hintKey = `tools.hint.${state.team.id}.${state.event.round}`
+  const [hint, setHintState] = useState(() => { try { return sessionStorage.getItem(hintKey) } catch { return null } })
+  const setHint = (module) => { setHintState(module); try { sessionStorage.setItem(hintKey, module) } catch { /* private mode */ } }
   const [picked, setPicked] = useState(null)
   // follow the file on screen until the team picks one; a Java, C++ or C team's files are not the Python ones
   const file = [picked, current, files[0]].find((f) => files.includes(f))
