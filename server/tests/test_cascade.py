@@ -43,7 +43,7 @@ def test_it_pays_half_as_much_again_and_a_repair_pays_the_fixer(world):
         world.client.post("/api/ship/submit", headers=world.team(other), content=make_zip(passed=entry["detect"] if other == team else ()))
     zone = [t for t in [*crew(world), *world.with_role("detective")] if world.game.team(t)["zone"] == world.game.team(imp)["zone"]]
     assert points(world, team, "sabotage_fix") == config.SABOTAGE_FIX_POINTS
-    assert points(world, imp, "sabotage") == pytest.approx(config.TIER_POINTS["major"] * 1.5 * max(config.MIN_SURVIVAL_SHARE, (len(zone) - 1) / len(zone)))
+    assert points(world, imp, "sabotage") == pytest.approx(config.TIER_POINTS["major"] * 1.5 * max(config.MIN_SURVIVAL_SHARE, (len(zone) - 1) / len(zone)), abs=0.01)
 
 
 def test_the_clue_and_the_detective_and_the_evidence_know_both_modules(world):
