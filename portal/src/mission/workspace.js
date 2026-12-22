@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { api, session } from '../api.js'
+import { api, serverNow, session } from '../api.js'
 import { getPreview } from '../preview.js'
 import { checkDraft, forgetSent, noteSent, readDrafts, sentByUs, writeDrafts } from './drafts.js'
 import { onRunnerPhase, runTests, runnerPhase, warm } from './runner.js'
@@ -168,7 +168,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (Object.keys(pending).length) {
       setSave({ state: decision ? 'conflict' : next.locked ? 'locked' : 'dirty', at: 0 })
     } else if (workspaceChanged || hadDrafts || Object.keys(restored).length) {
-      setSave({ state: 'saved', at: Date.now() })
+      setSave({ state: 'saved', at: serverNow() * 1000 })
     }
   }, [team, round, invalidateRun, commitDrafts, setDecision])
 
@@ -272,11 +272,11 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
       revSeen.current = sumVersions(versions.current)
       const left = Object.keys(draftsRef.current).filter((p) => conflictRef.current?.path !== p).length
       if (left && state === 'saved') { state = 'dirty'; timer.current = setTimeout(flush, AUTOSAVE_MS) }  // typed while the save was on its way
-      setSave({ state: conflictRef.current ? 'conflict' : state, at: Date.now() })
+      setSave({ state: conflictRef.current ? 'conflict' : state, at: serverNow() * 1000 })
     } catch (error) {
       if (!current()) return
       const retry = !error.status || error.status >= 500 || error.status === 429
-      setSave({ state: 'error', at: Date.now(), message: error.message, retry })
+      setSave({ state: 'error', at: serverNow() * 1000, message: error.message, retry })
       if (retry) timer.current = setTimeout(flush, Math.max(4000, (error.data?.retry_in || 0) * 1000))
     }
   }, [round, commitDrafts, setDecision])
@@ -356,7 +356,7 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (choice === 'server') {
       commitDrafts(omit(draftsRef.current, path))
       setView((v) => v && ({ ...v, files: v.files.map((f) => (f.path === path ? { ...f, ...server } : f)) }))
-      if (!Object.keys(draftsRef.current).length) setSave({ state: 'saved', at: Date.now() })
+      if (!Object.keys(draftsRef.current).length) setSave({ state: 'saved', at: serverNow() * 1000 })
     }
     setDecision(null)
     if (choice === 'mine') {
@@ -399,9 +399,9 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
         raw = await runTests({ files: bundle })
       }
       signal.throwIfAborted()
-      if (raw.timedOut) return setRun({ state: 'timeout', at: Date.now() })
+      if (raw.timedOut) return setRun({ state: 'timeout', at: serverNow() * 1000 })
       const summary = summarize(raw.rows, tests)
-      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: Date.now() })
+      setRun({ state: 'done', ...summary, seconds: raw.seconds, line: raw.summary, compile: raw.compile || [], at: serverNow() * 1000 })
       if (options?.report !== false && Date.now() - lastReport.current > 3000) {
         lastReport.current = Date.now()
         api('/api/workspace/test-report', { method: 'POST', body: { modules: summary.modules } }).catch(() => {})

@@ -13,7 +13,7 @@ export function ReactorBanner({ r, rt, mine }) {
         <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-red/70 text-red shadow-[0_0_24px_rgba(255,59,59,.4)]"><Icon name="alert" size={26} /></span>
         <div className="min-w-48 flex-1">
           <div className="title text-3xl"><span className="skew">REACTOR MELTDOWN, ZONE {r.zone}{mine ? ' (YOURS)' : ''}</span></div>
-          <div className="text-sm font-bold text-[#f6d0d4]">{mine ? <>One new hidden test must pass. Run <Mono>ship reactor</Mono> when you think it is fixed. First three fixers earn +10.</> : 'Another zone is fighting a meltdown. Stay on your own code.'}</div>
+          <div className="text-sm font-bold text-[#f6d0d4]">{mine ? <>One new hidden test must pass. When you think it is fixed, press Check the fix on the Mission screen, or run <Mono>ship reactor</Mono> on a laptop. First three fixers earn +10.</> : 'Another zone is fighting a meltdown. Stay on your own code.'}</div>
         </div>
         <div className="screen px-4 py-1"><span className="digits text-4xl">{mmss(r.ends_rt - rt)}</span></div>
       </section>
@@ -108,17 +108,26 @@ export function Detective({ toast }) {
 }
 
 // ----------------------------------------------------------------------------------------------- tools
-export function ToolsTab({ state, toast, onDone }) {
+export function ToolsTab({ state, toast, onDone, files = FILES, current, save }) {
   const [scan, setScan] = useState(null)
-  const [file, setFile] = useState(FILES[3])
+  const [hint, setHint] = useState(null)
+  const [picked, setPicked] = useState(null)
+  // follow the file on screen until the team picks one; a Java, C++ or C team's files are not the Python ones
+  const file = [picked, current, files[0]].find((f) => files.includes(f))
   const [text, setText] = useState('')
   const run = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok(r)); onDone?.(); return r } catch (e) { toast(e.message, 'err') } }
   const used = state.tools
+  const revert = async () => {
+    const name = file.split('/').pop()
+    if (!window.confirm(`Put ${name} back to how this round started? Your team's edits to it are lost, and you only get one Revert Token all game.`)) return
+    if (save && !await save()) return toast('Your latest edits are not saved yet. Settle that first, then spend the token.', 'err')
+    await run(() => api('/api/tools/revert', { method: 'POST', body: { file } }), (r) => (r.restored ? `Token spent. ${r.file} is back to its round-start version.` : `Token spent. Now run: ship revert ${r.file}`))
+  }
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <Card title="Ship Scan" aside={<Chip tone="muted">once per round</Chip>}>
         <p className="m-0 text-sm text-muted">Share of Crewmate teams in your zone whose latest <Mono>ship test</Mono> run is all green, per module. A sabotage shows as a dip with no author.</p>
-        <Btn onClick={async () => setScan(await run(() => api('/api/tools/scan')))} disabled={used.scan && !scan}>{used.scan ? 'Show last scan' : 'Run scan'}</Btn>
+        <Btn onClick={async () => setScan(await run(() => api('/api/tools/scan')))} >{used.scan ? 'Show last scan' : 'Run scan'}</Btn>
         {scan && <div className="flex flex-col gap-2">{scan.bars.map((b) => (
           <div key={b.module} className="flex items-center gap-3 text-sm"><span className="w-20 text-muted">{b.module}</span>
             <div className="h-3 flex-1 overflow-hidden rounded-full bg-line"><div className={`h-full ${b.share == null ? '' : b.share < 0.7 ? 'bg-coral' : 'bg-mint'}`} style={{ width: `${(b.share || 0) * 100}%` }} /></div>
@@ -127,12 +136,13 @@ export function ToolsTab({ state, toast, onDone }) {
       </Card>
       <Card title="Hint Token" aside={<Chip tone="amber">costs 5 pts</Chip>}>
         <p className="m-0 text-sm text-muted">Names a module that holds an organic bug. Keeps beginners in the game. One per round.</p>
-        <Btn tone="ghost" disabled={used.hint} onClick={() => run(() => api('/api/tools/hint', { method: 'POST' }), (r) => `Look in the ${r.module} module (-${r.cost})`)}>{used.hint ? 'Used this round' : 'Use a Hint Token'}</Btn>
+        {hint && <p className="m-0 text-sm font-bold text-amber" role="status">Look in the {hint} module.</p>}
+        <Btn tone="ghost" disabled={used.hint} onClick={async () => { const r = await run(() => api('/api/tools/hint', { method: 'POST' }), (r) => `Look in the ${r.module} module (-${r.cost})`); if (r) setHint(r.module) }}>{used.hint ? 'Used this round' : 'Use a Hint Token'}</Btn>
       </Card>
       <Card title="Revert Token" aside={<Chip tone="muted">once per game</Chip>}>
         <p className="m-0 text-sm text-muted">Restores one file to its round-start version. It undoes sabotage in that file and your own edits to it. In the browser workspace the file is restored for you; on a laptop run <Mono>ship revert FILE</Mono>.</p>
-        <select className={inputClass} value={file} onChange={(e) => setFile(e.target.value)} aria-label="File to revert">{FILES.map((f) => <option key={f}>{f}</option>)}</select>
-        <Btn tone="ghost" disabled={used.revert} onClick={() => run(() => api('/api/tools/revert', { method: 'POST', body: { file } }), (r) => (r.restored ? `Token spent. ${r.file} is back to its round-start version.` : `Token spent. Now run: ship revert ${r.file}`))}>{used.revert ? 'Spent' : 'Spend my Revert Token'}</Btn>
+        <select className={inputClass} value={file} onChange={(e) => setPicked(e.target.value)} aria-label="File to revert">{files.map((f) => <option key={f}>{f}</option>)}</select>
+        <Btn tone="ghost" disabled={used.revert} onClick={revert}>{used.revert ? 'Spent' : 'Spend my Revert Token'}</Btn>
       </Card>
       <Card title="Emergency buzzer" aside={<Chip tone="muted">one press per game</Chip>}>
         <p className="m-0 text-sm text-muted">Calls a 60-second standing huddle in your zone. The clock keeps running; your moderator announces only the number of drops so far.</p>

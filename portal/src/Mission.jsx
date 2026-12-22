@@ -244,7 +244,7 @@ function RoundWorkspace({ state, rt, toast }) {
               {meltdown && browser && !locked && (
                 <section className="hull hull-alarm alarm flex flex-wrap items-center gap-3 px-4 py-3 max-lg:order-1" aria-label="Reactor meltdown">
                   <Icon name="alert" size={20} className="text-coral" /><span className="min-w-0 flex-1 text-sm font-bold text-[#f6d0d4]">Reactor meltdown in your zone: fix it, run the tests, then check it.</span>
-                  <ReactorCheck toast={toast} />
+                  <ReactorCheck toast={toast} save={ws.flush} />
                 </section>
               )}
               {browser ? (
@@ -362,18 +362,19 @@ function RoundWorkspace({ state, rt, toast }) {
 
         <section aria-label="Ship tools" className="flex flex-col gap-3">
           <div className="kicker">Ship tools</div>
-          <ToolsTab state={state} toast={toast} onDone={ws.reload} />
+          <ToolsTab state={state} toast={toast} onDone={ws.reload} files={browser ? files.map((f) => f.path) : undefined} current={browser ? active?.path : undefined} save={browser ? ws.flush : undefined} />
         </section>
       </div>
     </>
   )
 }
 
-function ReactorCheck({ toast }) {
+function ReactorCheck({ toast, save }) {
   const [busy, setBusy] = useState(false)
   const check = async () => {
     setBusy(true)
     try {
+      if (!await save()) throw new Error('Your latest edits are not saved yet. Settle that first, then check again.')  // the server checks its own copy
       const reply = await api('/api/workspace/reactor', { method: 'POST' })
       toast(reply.fixed ? 'The reactor is stable. Nice fix.' : 'Not fixed yet: one more hidden test must pass.', reply.fixed ? 'ok' : 'err', reply.fixed ? 'MELTDOWN STOPPED' : 'STILL CRITICAL')
     } catch (error) { toast(error.message, 'err') } finally { setBusy(false) }
