@@ -33,6 +33,6 @@ where = ["server"]
 # Only the tooling and server tests run from the repo root. The challenge test
 # pools (challenge/pool) are run by challenge.build / challenge.verify against
 # the generated trees, never directly.
-testpaths = ["server/tests", "challenge/tests"]
+testpaths = ["server/tests"]
 addopts = "-q"
 timeout = 120

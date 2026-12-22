@@ -26,7 +26,7 @@ valid votes**, not a majority; a tie ejects nobody. Every number lives in `serve
 - **Finished work goes straight to `main` of `origin`, in small slices, after `git fetch`** (other sessions push there too). That is the
   owner's standing rule and this file records it, so a harness-assigned branch name such as `claude/...` is not a reason to push
   elsewhere; only an instruction from the user in the current session overrides it. Never force-push. No PR unless asked. Delete no
-  branch you did not create (the two other branches in `git branch -r` are kept on purpose).
+  branch you did not create (the other branches in `git branch -r` are kept on purpose).
 - **Hidden tests never leave the scorer.** A browser gets only the visible tests, `conftest.py` and `pytest.ini` (`ws_kit`).
 - **Roles are secret until the finale.** No team-facing read model, the lobby, the public board or the projector may carry a role, or
   anything that spells one out. `test_game_flow.py` and `test_lobby.py` pin this: extend them whenever you add a field to a view.
@@ -41,9 +41,9 @@ Without it, call `.venv/bin/python`: the system Python has no fastapi. The `node
 
 ```bash
 make setup                  # venv, server deps, portal deps   (Windows: run the commands in the Makefile directly)
-python -m pytest            # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
+python -m pytest            # 350+ tests in about 5 minutes; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
 make ui                     # rebuild portal/dist, then commit it (see Gotchas)
-make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
+make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/ (CI fails if the committed pack differs)
 make pack-java              # python -m challenge.build_lang java: rebuild and prove pack/langs/java (needs a JDK, about 3 minutes)
 make pack-cpp               # the same for pack/langs/cpp (needs g++, about 9 minutes)
 make pack-c                 # the same for pack/langs/c (needs gcc, about 2 minutes)
@@ -129,6 +129,8 @@ server/amongus/   the game server: FastAPI + SQLite, three runtime dependencies 
   views.py        read models (team, board, projector, moderator, admin): decides what each viewer may see
   lobby.py        registration (with an optional event code), lobby, ballot
   workspace.py    the browser workspace: files, versions, patch application, submit, the hard-stop upload
+  preflight.py    the admin's check before round 1, with a scorer self-test; report.py is each team's report after the finale
+  recovery.py     portable backups and `amongus recover`; rules/ holds the pure rules (votes, prizes, clues, scoring, roles, vetting)
   patching.py     `git apply --3way` on a throw-away repo; mirrors ship/ship.py:apply_patch
   sandbox.py      runners (Docker is the only security boundary; Local; lite), the scorer, and Java compile-and-run
   langs.py        other languages: test id translation, the Java judge command and limits
@@ -188,11 +190,12 @@ event-draft.pdf   an early draft of the rules (majority vote). The spec is docs/
 | `demo --lite` | in-process bots | nothing | the hosted showcase and screen tours |
 
 `AMONGUS_RUNNER=auto` (the default) uses Docker when it is there and **silently falls back to the local runner**, which is not a security
-boundary, so a real event sets `docker` explicitly. `/api/health` reports the runner that is live.
+boundary, so a real event sets `docker` explicitly: then the server refuses to start without the image, and a failed `docker run` is a
+scoring error, never a zero. `/api/health` reports the runner that is live.
 
 All variables are `AMONGUS_*`: `DATA` `PACK` `UI` `RUNNER` (`auto` `docker` `local`) `RUNS` `WORKERS` `SANDBOX_IMAGE` `STANDBY_DIR`
 `STAFF_PASSWORD` `LITE` `DEMO` `PUBLIC` `UPLOADS` `WORKSPACE` (`0` is off) `REGISTRATION_CODE` `VIEW_CACHE` `NUDGE_GAP` `GUARD` (`0` is
-off) `RATE` `BURST` `IP_RATE` `IP_BURST` `AUTH_FAILS` `WS_PER_IP` `TRUST_PROXY` `MAX_CONNECTIONS`; the ship CLI reads `SHIP_HOME`.
+off) `RATE` `BURST` `IP_RATE` `IP_BURST` `AUTH_FAILS` `WS_PER_IP` `TRUST_PROXY` `MAX_CONNECTIONS` `COMPILE_WORKERS` `SESSION_HOURS`; the ship CLI reads `SHIP_HOME`.
 `TRUST_PROXY=N` only behind N proxies that write `X-Forwarded-For`: on a LAN any laptop could claim any address. A demo server uses a
 well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expose and never put real data on one.
 
@@ -200,7 +203,7 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 
 - **pytest `addopts` already holds `-q`.** A second `-q` hides the final "N passed" line. Run plain `pytest` or trust the exit code.
 - CI runs the server tests on **Python 3.11 and 3.12** while a local venv may be newer, so use no newer syntax.
-- **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI only *warns* when it is stale. Run `make ui`
+- **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI **fails** when it is stale. Run `make ui`
   and commit it with the change. Build without `VITE_PREVIEW`: it turns on the screen tour, which only a showcase server may offer
   (`health.demo` gates it at runtime).
 - CI cancels a run that is still going when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure, but a run
@@ -246,10 +249,9 @@ outside a live round. Those accounts also hold unrelated projects: touch only th
 
 ## What is proven, and what is not
 
-CI runs seven jobs: server tests on 3.11 and 3.12, the Docker sandbox, the content pack, the portal build, a 170-player load smoke, and the
-browser job (smoke, runner and mission). A fresh `main` should be green on all of them. Not proven: a real LAN with 70 physical laptops,
-the browser-to-Docker submit path end to end (the Docker sandbox has its own job, and `mission.mjs` scores with the local runner), and
-any browser but Chromium.
+CI runs ten jobs: server tests on 3.11 and 3.12, the Docker sandbox (a skipped test fails it) with `mission.mjs` scored in Docker, the
+content pack once per language, the portal build, a 170-player load smoke, and the browser job (smoke, runner and mission). A fresh `main` should be green on all of them. Not proven: a real LAN with 70 physical laptops,
+Windows as the server, and any browser but Chromium.
 
 ## Current handoff
 

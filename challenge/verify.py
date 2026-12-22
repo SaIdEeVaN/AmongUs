@@ -12,6 +12,7 @@ For every round:
 """
 import argparse
 import json
+import os
 import random
 import re
 import shutil
@@ -141,6 +142,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
     say = print if verbose else (lambda *a, **k: None)
     manifest = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
     hidden_files = {path.name: path.read_text(encoding="utf-8") for path in (pack / "hidden").glob("*.py")}
+    say("Verifying %s" % pack.resolve())
     failures = []
     rng = random.Random(seed)
     work = Path(tempfile.mkdtemp(prefix="amongus-verify-"))
@@ -248,7 +250,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Verify the Orbit Mart content pack")
-    parser.add_argument("--pack", default=str(DEFAULT_OUT))
+    parser.add_argument("--pack", default=os.environ.get("AMONGUS_PACK") or str(DEFAULT_OUT), help="default: AMONGUS_PACK, or the sample pack")
     parser.add_argument("--rounds", default="")
     parser.add_argument("--copies", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)
