@@ -347,6 +347,15 @@ class Ship:
         return None
 
     # --- watch loop
+    def reload_login(self):
+        """After a server failover every laptop runs `ship login` again. A watch that is already running picks up that new sign-in."""
+        try:
+            fresh = json.loads(self.config_path.read_text())
+        except (OSError, ValueError):
+            return
+        if fresh.get("team") == self.config.get("team"):
+            self.config.update({key: fresh[key] for key in ("server", "token") if key in fresh})
+
     def watch(self, root=None, log=print, once=False, stop=lambda: False):
         self.refresh()
         submitted = set()
@@ -377,6 +386,7 @@ class Ship:
                     self.flush_outbox(workdir)
             except ShipError as error:
                 log("[%s] %s" % (time.strftime("%H:%M:%S"), error))
+                self.reload_login()
             if once:
                 return
             delay = self.server_config.get("poll", 10)

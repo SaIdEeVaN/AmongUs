@@ -24,7 +24,7 @@ pack-c:           ## regenerate and prove the C pack in pack/langs/c (needs gcc,
 	$(PY) -m challenge.build_lang c
 
 verify:           ## prove every patch applies to a clean release and 10 edited copies
-	$(PY) -m challenge.verify
+	$(PY) -m challenge.verify --pack pack
 
 test:             ## unit tests: rules, API, tooling
 	$(PY) -m pytest
@@ -47,5 +47,5 @@ demo-fast:        ## the same, 20x speed (a round in 90 seconds) for a quick tou
 sandbox-image:    ## build the scoring sandbox image, once, for AMONGUS_RUNNER=docker
 	docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .
 
-clean:
-	rm -rf data pack/_work challenge/_work .pytest_cache
+clean:            ## scratch only: event data in data/ is never touched
+	rm -rf pack/_work challenge/_work .pytest_cache

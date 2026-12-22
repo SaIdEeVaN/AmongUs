@@ -1,7 +1,6 @@
 """python -m amongus serve | rehearse | seed | demo | credentials | export | recover"""
 import argparse
 import os
-import socket
 import sys
 import threading
 import time
@@ -22,21 +21,22 @@ SERVER_LIMITS = {
 }
 
 
-def lan_address():
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(("10.255.255.255", 1))
-            return probe.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-
-
 def build_app(args, demo=False):
     from .main import create_app
     return create_app(data_dir=args.data, pack_dir=args.pack, demo=demo)
 
 
+def check_sandbox():
+    """Stop before anything opens if the organizer asked for the Docker sandbox and it is not there."""
+    from .sandbox import SandboxUnavailable, require_runner
+    try:
+        require_runner()
+    except SandboxUnavailable as error:
+        raise SystemExit("The server did not start. %s" % error) from None
+
+
 def banner(app, port, demo=False):
+    from .api import lan_address
     secrets = app.state.secrets["staff"]
     host = lan_address()
     print("\n  Among Us Live Event server")
@@ -57,6 +57,7 @@ def banner(app, port, demo=False):
 
 def serve(args):
     import uvicorn
+    check_sandbox()
     app = build_app(args)
     banner(app, args.port)
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning", timeout_keep_alive=65, **SERVER_LIMITS)
@@ -68,6 +69,7 @@ def rehearse(args):
     to rehearsal.json in the data folder, which is git-ignored: a rehearsal is not an event, so printing roles here is fine."""
     import json
     import uvicorn
+    check_sandbox()
     app = build_app(args)
     game = app.state.game
     if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
@@ -92,12 +94,25 @@ def rehearse(args):
 
 def seed(args):
     from .demo import import_csv, seed_demo
+    from .engine import GameError
     app = build_app(args)
     game = app.state.game
     if args.csv:
-        made = import_csv(game, args.csv)
-        info = game.assign_roles(seed=args.seed)
-        print("imported %d teams; roles assigned (seed %s). Print the cards from /admin." % (len(made), info["seed"]))
+        try:
+            made, known = import_csv(game, args.csv)
+        except (GameError, OSError) as error:
+            raise SystemExit("Nothing was imported. %s" % error) from None
+        print("imported %d teams%s" % (len(made), " (%s)" % ", ".join(row[0] for row in made) if made else ""))
+        if known:
+            print("skipped %d already in the event: %s" % (len(known), ", ".join(known)))
+        if game.event()["roles_sealed"]:  # assigning again would reshuffle a role list that may already be printed
+            print("Roles were already assigned and did not change; new teams joined the smallest zone as Crew. Print their cards from /admin.")
+            return
+        try:
+            info = game.assign_roles(seed=args.seed)
+        except GameError as error:
+            raise SystemExit("The teams are saved, but roles are not assigned yet. %s" % error) from None
+        print("roles assigned (seed %s). Do not press 'Assign zones and roles' again. Print the cards from /admin." % info["seed"])
     else:
         info = seed_demo(game, args.teams, args.seed or "demo")
         print("seeded %d demo teams, %d zones" % (info["teams"], info["zones"]))
@@ -110,6 +125,8 @@ def demo(args):
     from .demo import seed_demo
     from .main import create_app
     lite = bool(args.lite)
+    if not lite:
+        check_sandbox()
     app = create_app(data_dir=args.data, pack_dir=args.pack, demo=True, lite=lite or None)
     game = app.state.game
     if not game.db.scalar("SELECT COUNT(*) FROM teams", default=0):
@@ -170,7 +187,10 @@ def credentials(args):
 
 def export(args):
     app = build_app(args)
-    sys.stdout.write(app.state.game.export_csv(args.kind) or "unknown export\n")
+    text = app.state.game.export_csv(args.kind)
+    if text is None:
+        raise SystemExit("Unknown export %r. Choose scores, totals, votes, audit, roles or registrations." % args.kind)
+    sys.stdout.write(text)
 
 
 def recover(args):
@@ -213,7 +233,7 @@ def main(argv=None):
     d = sub.add_parser("seed", help="add demo teams or import a CSV, then assign roles")
     common(d)
     d.add_argument("--teams", type=int, default=60)
-    d.add_argument("--csv")
+    d.add_argument("--csv", help="columns: name, member1, member2, contact, tier; adds teams after the highest existing code")
     d.add_argument("--seed")
     d.set_defaults(func=seed)
     m = sub.add_parser("demo", help="server + 60 bot teams on one machine")
@@ -229,7 +249,7 @@ def main(argv=None):
     c = sub.add_parser("credentials", help="print staff passwords")
     common(c)
     c.set_defaults(func=credentials)
-    e = sub.add_parser("export", help="CSV export: scores totals votes audit roles")
+    e = sub.add_parser("export", help="CSV export: scores totals votes audit roles registrations")
     common(e)
     e.add_argument("kind")
     e.set_defaults(func=export)

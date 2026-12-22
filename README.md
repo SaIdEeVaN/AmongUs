@@ -10,8 +10,7 @@ https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
 The same interface is also served from Vercel at https://amongus-titanium.vercel.app: static files there, with `/api`
-proxied to the server above (see [Hosting the interface on Vercel](#hosting-the-interface-on-vercel-optional)), so it
-shares the same wake-up delay.
+proxied to a second showcase server on Railway (see [Hosting the interface on Vercel](#hosting-the-interface-on-vercel-optional)).
 
 **Design:** the Claude Design canvas for the interface is
 https://claude.ai/artifact/LinWYHrTzKRRjrWF6ZAgNP (private to the owner).
@@ -225,29 +224,31 @@ or a container host. What Vercel can serve is the **interface**: `portal/` build
 live-update socket straight at it.
 
 1. Create a Vercel project from this repository with **Root Directory** `portal` (framework: Vite).
-2. Set the environment variable `VITE_WS_ORIGIN`, for the hosted demo `wss://amongus-live-demo.onrender.com`.
-3. Edit the rewrite destination in `portal/vercel.json` if your game server is somewhere else.
+2. Set the rewrite destination in `portal/vercel.json` to your game server.
+3. Set the environment variable `VITE_WS_ORIGIN` to `wss://` plus the **same** host. If the two differ, live updates come from one server
+   and data from another.
 
 At a real event none of this applies: the game server hands out the same interface on the LAN, with no internet.
 
 ## Running a real event
 
 1. Build your **own** content pack in a private repository or folder (see the warning below) and point
-   `AMONGUS_PACK` at it. `python -m challenge.build --out DIR` regenerates the sample; `python -m challenge.verify`
+   `AMONGUS_PACK` at it. The [runbook](docs/RUNBOOK.md) (section 2a) has the steps, one build per language; `python -m challenge.verify --pack DIR`
    proves every patch applies to a clean release and to randomly edited copies.
 2. Build the sandbox image once: `docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .`
-   (or `docker save` it on a machine with internet and `docker load` it on the organizer laptop).
+   (or `docker save` it on a machine with internet and `docker load` it on the organizer laptop). The standby needs it too.
 3. Teams register at `/register` (open it in `/admin`, *Registration and schedule*, and close it at T-7), or load
-   `python -m amongus seed --csv teams.csv`, or paste teams in `/admin`. Then **Assign zones and roles**. Contact details are
+   `python -m amongus seed --csv teams.csv` (which also assigns the roles), or paste teams in `/admin`. Then **Assign zones and roles** once. Contact details are
    admin-only (`registrations.csv`). Print the team cards and paper ballots from `/admin`. Optionally set the *scheduled start* there:
-   the lobby counts down to it (a hint; the MC still starts the clock).
+   the lobby counts down to it (a hint; the admin still starts the clock).
 4. Run `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop. Set `AMONGUS_STANDBY_DIR` for
    portable backups and rehearse the recovery steps in the [runbook](docs/RUNBOOK.md).
 5. Follow `docs/RUNBOOK.md`.
 
-Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`, `docker`, `local`),
+Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_UI` (the built portal), `AMONGUS_SANDBOX_IMAGE`,
+`AMONGUS_SESSION_HOURS` (how long a sign-in lasts, default 12), `AMONGUS_WORKERS` and `AMONGUS_COMPILE_WORKERS` (see *Sizing*), `AMONGUS_RUNNER` (`auto`, `docker`, `local`),
 `AMONGUS_RUNS` (runs per submission, default 3), `AMONGUS_STANDBY_DIR`, `AMONGUS_STAFF_PASSWORD`,
-`AMONGUS_UPLOADS`, `AMONGUS_LITE`, `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
+`AMONGUS_UPLOADS`, `AMONGUS_LITE` and `AMONGUS_DEMO` (`1` for a showcase, never an event), `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
 `AMONGUS_REGISTRATION_CODE` (registration by invitation: the form asks for it), `AMONGUS_PUBLIC` (`1` on a public address: no uploads
 unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_VIEW_CACHE` (seconds a read model is shared, default 1, 0 is off),
 `AMONGUS_NUDGE_GAP` (seconds between live-update nudges, default 1.5), and the abuse limits under *Security and secrets*.
@@ -255,10 +256,10 @@ unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_
 ## Tests
 
 ```bash
-python -m pytest               # 230+ server, rules, sandbox and end-to-end tests
-(cd portal && node e2e/smoke.mjs)   # a browser against a running showcase: register, sign in, every screen, the tour, a phone width (CI runs it)
+python -m pytest               # 350+ server, rules, sandbox and end-to-end tests
+(cd portal && BASE_URL=http://127.0.0.1:8000 node e2e/smoke.mjs)   # a browser against a running showcase: register, sign in, every screen, the tour, a phone width (CI runs it)
 (cd portal && node e2e/runner.mjs)  # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
-(cd portal && BASE_URL=http://127.0.0.1:8210 ROSTER=data/rehearsal.json node e2e/mission.mjs)  # a real rehearsal event: edit, run, sabotage, submit, scored
+(cd portal && BASE_URL=http://127.0.0.1:8210 ROSTER=../data/rehearsal.json node e2e/mission.mjs)  # a real rehearsal event: edit, run, sabotage, submit, scored
 python -m challenge.build      # rebuilds the pack and proves every mutation against the test pools
 python -m challenge.verify     # every patch applies, flips its detector and reverts, on 50 edited copies
 ```

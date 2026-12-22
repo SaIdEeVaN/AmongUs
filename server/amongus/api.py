@@ -1,5 +1,6 @@
 """HTTP routes. Thin: every rule lives in the game object."""
 import gzip
+import socket
 import threading
 from pathlib import Path
 
@@ -10,6 +11,24 @@ from starlette.concurrency import run_in_threadpool
 from . import config
 from .engine import GameError, number_in
 from .guard import client_address
+
+
+def lan_address():
+    """This machine's address on the venue network."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("10.255.255.255", 1))
+            return probe.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def team_url(request):
+    """The address to print on team cards. An admin on the server laptop often has localhost open, which no team laptop can use."""
+    url = request.base_url
+    if url.hostname in ("localhost", "127.0.0.1", "::1"):
+        url = url.replace(hostname=lan_address())
+    return str(url).rstrip("/")
 
 
 def build_router(game):
@@ -452,7 +471,7 @@ def build_router(game):
 
     @router.get("/admin/cards")
     def admin_cards(request: Request, s=Depends(admin_only)):
-        return HTMLResponse(game.cards_html(str(request.base_url).rstrip("/")))
+        return HTMLResponse(game.cards_html(team_url(request)))
 
     return router
 

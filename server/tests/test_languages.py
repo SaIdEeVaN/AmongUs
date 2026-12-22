@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from conftest import PACK
 
-from amongus import config, langs, patching, sandbox  # noqa: E402
+from amongus import config, patching, sandbox  # noqa: E402
 from amongus.main import create_app  # noqa: E402
 from amongus.pack import Pack  # noqa: E402
 from amongus.rules import scoring  # noqa: E402

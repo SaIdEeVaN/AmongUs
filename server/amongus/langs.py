@@ -130,10 +130,6 @@ class Translator:
             name = "%s__%s" % (base, param)
         return native_file + "::" + name
 
-    def native_targets(self, canon_targets):
-        """'tests' and 'hidden' stay folders; a canonical test id becomes the language's own id."""
-        return [t if "::" not in t and not t.endswith(".py") else (self.native(t) or t) for t in canon_targets]
-
 
 def read_results(path, translator, runs=1):
     """The judge's JSON -> ({canonical id: passed}, raw). A test that ran in a majority of runs passes."""

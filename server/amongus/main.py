@@ -205,6 +205,8 @@ class GuardMiddleware:
 
 def app_from_env():
     """uvicorn amongus.main:app_from_env --factory"""
+    if config.env("LITE") != "1":
+        sandbox.require_runner()
     return create_app()
 
 

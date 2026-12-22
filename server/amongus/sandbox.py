@@ -315,6 +315,10 @@ class LocalRunner:
         return len([line for line in (done.stdout + done.stderr).splitlines() if line.strip()])
 
 
+class SandboxUnavailable(RuntimeError):
+    """Docker could not start the sandbox. That is the organizer's problem to fix, never a team's score of zero."""
+
+
 class DockerRunner:
     """Production runner: no network, 256 MB, 1 CPU, 128 pids, read-only code mount."""
 
@@ -336,10 +340,15 @@ class DockerRunner:
             command += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
         command += ["-v", "%s:/work" % tree, "-w", "/work", self.image, *inner]
         try:
-            return subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
+            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "kill", name], capture_output=True)
             return None
+        except OSError as error:
+            raise SandboxUnavailable("Docker could not be started: %s" % error) from error
+        if done.returncode == 125:  # docker itself failed (no image, daemon down): the tests never ran, so there is no result to record
+            raise SandboxUnavailable("the sandbox did not start: %s" % (done.stderr.strip()[:300] or "docker run failed"))
+        return done
 
     def run(self, tree, targets, timeout=None):
         timeout = timeout or config.SANDBOX_TIMEOUT
@@ -394,6 +403,15 @@ def _has_timeout_plugin():
         except ImportError:
             _TIMEOUT_PLUGIN.append(False)
     return _TIMEOUT_PLUGIN[0]
+
+
+def require_runner():
+    """Called before a server opens its doors. AMONGUS_RUNNER=docker without the image would otherwise look healthy until scoring."""
+    if config.env("RUNNER", "auto").lower() == "docker" and not DockerRunner.available():
+        raise SandboxUnavailable(
+            "AMONGUS_RUNNER=docker, but Docker has no image %s (or Docker is not running). Build it with "
+            "'docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .', or load a saved copy with 'docker load -i amongus-sandbox.tar'."
+            % config.env("SANDBOX_IMAGE", "amongus-sandbox:latest"))
 
 
 def select_runner(mode=None):

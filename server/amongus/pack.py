@@ -53,11 +53,6 @@ class Pack:
     def kit_dir(self):
         return self.path / "kit"
 
-    def module_path(self, module):
-        """orbitmart/<module>.py, or the language's own file for that module."""
-        mapping = self.manifest.get("modules")
-        return mapping[module] if mapping else "orbitmart/%s.py" % module
-
     def rounds(self):
         return sorted(int(key) for key in self.manifest["rounds"])
 

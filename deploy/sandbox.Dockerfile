@@ -13,7 +13,8 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends g++ \
  && rm -rf /var/lib/apt/lists/* \
  && g++ --version
-RUN pip install --no-cache-dir pytest pytest-timeout pyflakes
+# Pinned to what CI proved, so rebuilding the image before an event cannot change a verdict.
+RUN pip install --no-cache-dir pytest==9.2.0 pytest-timeout==2.4.0 pyflakes==4.1.0
 COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
 ENV JAVA_HOME=/opt/java/openjdk PATH=/opt/java/openjdk/bin:$PATH
 COPY challenge/langs/java/testkit /opt/amongus/javakit-src/testkit
