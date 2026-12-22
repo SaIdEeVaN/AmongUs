@@ -117,7 +117,7 @@ function Main({ data, now }) {
                 <div className="text-[20px] font-extrabold uppercase tracking-widest text-muted">Zone {z}</div>
                 <div className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${biggest}, minmax(0, 1fr))` }}>
                   {list.map((t) => {
-                    const out = t.status === 'ejected'
+                    const out = t.status !== 'active'
                     return (
                       <div key={t.id} className={`flex min-h-0 min-w-0 items-center gap-2 overflow-hidden ${out ? 'opacity-50' : ''}`}>
                         <Mono className={`shrink-0 text-[20px] font-bold ${out ? 'line-through' : 'text-cyan'}`}>{t.id}</Mono>
@@ -184,7 +184,7 @@ function RevealWall({ teams, t }) {
             {teams.filter((x) => x.zone === z).map((team) => {
               const shown = t > teams.indexOf(team) * STEP
               const [rim, fill, name] = ROLE[team.role] || ROLE.crewmate
-              const out = team.status === 'ejected'
+              const out = team.status !== 'active'
               const tag = `${name}${out ? ` · R${team.ejected_round}` : ''}`
               const tile = { background: shown ? fill : '#171d30', boxShadow: shown ? `inset 0 0 0 3px ${rim}, 0 4px 0 #04050c` : '0 4px 0 #04050c' }
               if (dense) {

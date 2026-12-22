@@ -23,7 +23,7 @@ class ActionsMixin:
     def _in_play(self, team_id):
         team = self.team(team_id)
         if team["status"] != "active":
-            raise GameError("Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
+            raise GameError("This team has been withdrawn." if team["status"] == "withdrawn" else "Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
         return team
 
     def _uses(self, team_id, kind, round_no=None):
@@ -46,8 +46,8 @@ class ActionsMixin:
         self.db.audit(team_id, "role_reveal")
         ally = None
         if team["role"] == "impostor" and team["ally"]:
-            other = self.team(team["ally"])
-            ally = {"id": other["id"], "name": other["name"]}
+            other = self._ally_of(team)
+            ally = {"id": other["id"], "name": other["name"]} if other else None
         return {"role": team["role"], "ally": ally}
 
     def open_reveal(self, actor="admin"):
@@ -355,12 +355,24 @@ class ActionsMixin:
         self.touch()
         return {"huddle_seconds": config.BUZZER_HUDDLE}
 
+    def _ally_of(self, team):
+        """The next Impostor along the ally ring that is still in the event."""
+        seen, step = {team["id"]}, team["ally"]
+        while step and step not in seen:
+            seen.add(step)
+            other = self.team(step)
+            if other["status"] != "withdrawn":
+                return other
+            step = other["ally"]
+        return None
+
     # ------------------------------------------------------------------------------------ talk
     @atomic
     def send_backchannel(self, team_id, text):
         team = self._in_play(team_id)
         ev, _rt = self._running()
-        if team["role"] != "impostor" or not team["ally"]:
+        other = self._ally_of(team) if team["role"] == "impostor" else None
+        if not other:
             raise GameError("No access.", 403)
         number = ev["round_no"]
         sent = self.db.scalar("SELECT COUNT(*) FROM backchannel WHERE round_no = ? AND from_team = ?", (number, team_id), default=0)
@@ -369,8 +381,8 @@ class ActionsMixin:
         text = " ".join(str(text).split())[:140]
         if not text:
             raise GameError("Write a message.")
-        self.db.execute("INSERT INTO backchannel (round_no, from_team, to_team, text, at) VALUES (?, ?, ?, ?, ?)", (number, team_id, team["ally"], text, self.now()))
-        self.db.audit(team_id, "backchannel", team["ally"])
+        self.db.execute("INSERT INTO backchannel (round_no, from_team, to_team, text, at) VALUES (?, ?, ?, ?, ?)", (number, team_id, other["id"], text, self.now()))
+        self.db.audit(team_id, "backchannel", other["id"])
         self.touch()
         return {"left": config.BACKCHANNEL_PER_ROUND - sent - 1}
 

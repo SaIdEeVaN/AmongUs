@@ -439,6 +439,14 @@ def build_router(game):
             made.append({"id": team_id, "pin": pin, "zone": game.team(team_id)["zone"]})
         return {"teams": made}
 
+    @router.post("/admin/teams/withdraw")
+    def admin_withdraw(body: dict = Body(...), s=Depends(admin_only)):
+        return game.withdraw_team(body.get("id"), body.get("reason"), s["subject"])
+
+    @router.post("/admin/teams/reinstate")
+    def admin_reinstate(body: dict = Body(...), s=Depends(admin_only)):
+        return game.reinstate_team(body.get("id"), s["subject"])
+
     @router.post("/admin/teams/remove")
     def admin_remove_team(body: dict = Body(...), s=Depends(admin_only)):
         return game.remove_team(body.get("id"), s["subject"])

@@ -133,7 +133,7 @@ class ViewsMixin:
                                   (number, *eligible), default=0) if eligible else 0
             voting = {"open": running and config.VOTING_AT <= rt < config.VOTING_LOCK and team["status"] == "active",
                       "mine": mine, "candidates": candidates, "modules": list(MODULES),
-                      "ghosts": [card(t) for t in zone_rows if t["status"] != "active"],
+                      "ghosts": [card(t) for t in zone_rows if t["status"] == "ejected"],
                       "turnout": {"cast": cast, "eligible": len(eligible)},
                       "windows": [{"id": i, "label": window_label(i)} for i in (1, 2, 3)]}
             ejection = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone))
@@ -271,7 +271,7 @@ class ViewsMixin:
             "SELECT team_id, SUM(points) AS total FROM scores WHERE category = 'sabotage' GROUP BY team_id")}
         teams = []
         impostor_total = impostor_active = 0
-        for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL ORDER BY id"):
+        for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL AND status != 'withdrawn' ORDER BY id"):
             final = last.get(t["id"])
             passed = len([p for p in (final["result"].get("passed", []) if final else []) if p in suite])
             survived = (t["ejected_round"] - 1) if t["ejected_round"] else ev["round_no"]

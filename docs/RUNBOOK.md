@@ -264,8 +264,10 @@ database each time: it can show the product, it cannot hold an event.
 
 ## 7. Penalty ladder and disputes
 
-Warning, then a 20-point penalty (judges: *Score adjustment*, kind *Penalty*), then disqualification. There is no button for a disqualification: a judge records it as a *Penalty* that
-takes the team's points away, and the MC leaves the team out of the prizes. A team tells
+Warning, then a 20-point penalty (judges: *Score adjustment*, kind *Penalty*), then disqualification. To disqualify a team, or to take out one that has gone home, the admin presses *withdraw*
+on its row in `/admin` and gives the reason. From that round it cannot sign in, vote, score or win; finished rounds stay in the ledger. *Reinstate* undoes it, but the team signs in again and
+any sabotage it had queued is gone.
+A team tells
 its moderator; the moderator logs it in `/mod`; the judges rule from the audit log in the first minutes of the next
 round. The ruling is final.
 

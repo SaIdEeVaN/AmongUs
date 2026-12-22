@@ -74,6 +74,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
           {rows.map((r) => {
             const mine = r.id === me
             const active = r.status === 'active'
+            const word = active ? 'Active' : r.status === 'withdrawn' ? 'Withdrawn' : 'Ejected'
             return (
               <tr key={r.id} ref={mine ? myRow : null} tabIndex={mine ? -1 : undefined} aria-current={mine || undefined} className={`scroll-mt-12 border-t border-white/10 focus-visible:-outline-offset-2 ${mine ? 'bg-cyan/10' : ''}`}>
                 {revealed && <td className="p-2 font-mono font-bold text-muted">#{r.rank}</td>}
@@ -85,7 +86,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
                       {mine && <span className="mr-2 text-xs text-mint">You</span>}
                       <span className="block font-bold [overflow-wrap:anywhere] sm:inline">{r.name}</span>
                       <div className="mt-1 text-xs font-semibold text-muted lg:hidden">
-                        Zone {r.zone} · <span className={active ? 'text-mint' : 'text-coral'}>{active ? 'Active' : 'Ejected'}</span>
+                        Zone {r.zone} · <span className={active ? 'text-mint' : 'text-coral'}>{word}</span>
                         {revealed && <><span className="block capitalize text-ink">{r.role}</span>Fixes {r.fixes} · Sabotage {r.sabotage} · Votes {r.votes}</>}
                       </div>
                     </div>
@@ -101,7 +102,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
                   </>
                 )}
                 {revealed && <td className="p-2 text-right font-mono font-bold">{r.total}</td>}
-                <td className="hidden p-2 lg:table-cell"><Chip tone={active ? 'mint' : 'coral'}>{active ? 'Active' : 'Ejected'}</Chip></td>
+                <td className="hidden p-2 lg:table-cell"><Chip tone={active ? 'mint' : 'coral'}>{word}</Chip></td>
               </tr>
             )
           })}

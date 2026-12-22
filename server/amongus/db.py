@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL DEFAULT '[]', contact TEXT NOT NULL DEFAULT '',
   tier TEXT NOT NULL DEFAULT 'intermediate', zone INTEGER, pin TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'crewmate', ally TEXT, status TEXT NOT NULL DEFAULT 'active',
-  ejected_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
+  ejected_round INTEGER, withdrawn_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
 );
 CREATE TABLE IF NOT EXISTS staff (
   username TEXT PRIMARY KEY, role TEXT NOT NULL, zone INTEGER, pw_hash TEXT NOT NULL, salt TEXT NOT NULL
@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS workspace_files (
 
 
 ADDED_COLUMNS = (
+    ("teams", "withdrawn_round", "INTEGER"),
     ("submissions", "source", "TEXT NOT NULL DEFAULT 'laptop'"),
     ("event", "finale_paused_at", "REAL"),
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),

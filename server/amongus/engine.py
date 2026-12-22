@@ -203,6 +203,8 @@ class GameCore:
                 raise GameError("Wrong team code or PIN.", 401)
             self._succeeded(key, attempt)
             self._succeeded(everywhere, total)
+            if team["status"] == "withdrawn":
+                raise GameError("This team has been withdrawn from the event. Ask a moderator.", 403)
             return self._open_team_session(team)
 
     def _open_team_session(self, team):
@@ -323,6 +325,47 @@ class GameCore:
         self._write_sealed()
         self.touch()
         return {"removed": team_id, "warnings": warnings}
+
+    def withdraw_team(self, team_id, reason="", actor="admin"):
+        """Take a team out once the event is running: it left, or the judges disqualified it. From this round on it has no
+        ballot, no patches, no points and no prize. What it earned in finished rounds stays in the ledger."""
+        with self.db.tx():
+            ev = self.event()
+            if ev["round_no"] < 1:
+                raise GameError("Before round 1, remove the team instead.", 409)
+            if ev["finale_at"]:
+                raise GameError("The finale has started.", 409)
+            team = self.team(str(team_id or "").strip().upper())
+            if team["status"] == "withdrawn":
+                raise GameError("That team is already withdrawn.", 409)
+            number = ev["round_no"] if ev["status"] == "running" else ev["round_no"] + 1
+            self.db.execute("UPDATE teams SET status = 'withdrawn', withdrawn_round = ? WHERE id = ?", (number, team["id"]))
+            self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team["id"],))
+            self.db.execute("UPDATE sabotage_events SET status = 'rejected' WHERE team_id = ? AND status IN ('pending_approval', 'queued')", (team["id"],))
+            self.db.execute("UPDATE ejections SET status = 'none', team_id = NULL WHERE team_id = ? AND status = 'pending'", (team["id"],))
+            self.db.audit(actor, "team_withdrawn", team["id"], {"round": number, "reason": str(reason or "")[:200]})
+        self.recompute_scores(ev["round_no"])
+        self.touch()
+        warnings = []
+        if team["role"] in ("impostor", "detective"):
+            warnings.append("Zone %s is now one %s short." % (team["zone"], team["role"].title()))
+        return {"withdrawn": team["id"], "warnings": warnings}
+
+    def reinstate_team(self, team_id, actor="admin"):
+        """Undo a withdrawal. The team signs in again; patches it had queued are not restored."""
+        with self.db.tx():
+            if self.event()["finale_at"]:
+                raise GameError("The finale has started.", 409)
+            team = self.team(str(team_id or "").strip().upper())
+            if team["status"] != "withdrawn":
+                raise GameError("That team is not withdrawn.", 409)
+            self.db.execute("UPDATE teams SET status = ?, withdrawn_round = NULL WHERE id = ?",
+                            ("ejected" if team["ejected_round"] else "active", team["id"]))
+            self.db.audit(actor, "team_reinstated", team["id"])
+        for number in range(team["withdrawn_round"], self.event()["round_no"] + 1):
+            self.recompute_scores(number)
+        self.touch()
+        return {"reinstated": team["id"]}
 
     # ------------------------------------------------------------------------------------ zones and roles
     def recommended_setup(self, count=None, zones=None):
@@ -636,10 +679,11 @@ class GameCore:
         self.db.audit("system", "hard_stop", str(number))
 
     def _tally(self, number):
+        gone = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE status = 'withdrawn'")}
         for zone in [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")]:
             voters = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active'", (zone,))}
             ballots = [(v["voter"], v["target"]) for v in self.db.query("SELECT voter, target FROM votes WHERE round_no = ? AND zone = ?", (number, zone))
-                       if v["voter"] in voters]
+                       if v["voter"] in voters and v["target"] not in gone]
             result = voting.tally(ballots)
             status = "pending" if result.ejected else "none"
             self.db.execute("INSERT OR REPLACE INTO ejections (round_no, zone, team_id, status, tally, at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -699,7 +743,11 @@ class GameCore:
         finals = self._finals(round_no)
         overrides = self.db.query("SELECT * FROM overrides WHERE round_no = ?", (round_no,))
         facts = {}
+        gone = set()
         for team in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL"):
+            if team["withdrawn_round"] is not None and team["withdrawn_round"] <= round_no:
+                gone.add(team["id"])
+                continue
             final = finals.get(team["id"])
             passed = visible = lint = None
             if final:
@@ -712,7 +760,7 @@ class GameCore:
             ejected = team["ejected_round"]
             facts[team["id"]] = scoring.TeamFacts(
                 id=team["id"], zone=team["zone"], role=team["role"],
-                ghost=team["status"] == "ejected" and ejected is not None and ejected < round_no,
+                ghost=ejected is not None and ejected < round_no,
                 ejected_now=ejected == round_no,
                 passed=frozenset(passed) if passed is not None else None,
                 visible_green=bool(visible), lint_clean=bool(lint))
@@ -731,7 +779,7 @@ class GameCore:
                 immune=tuple(r["team_id"] for r in self.db.query("SELECT team_id FROM deliveries WHERE event_id = ? AND status = 'skipped'", (event["id"],)))))
             if event["kind"] == "reactor":
                 limit = event["release_rt"] + config.REACTOR_COUNTDOWN
-                passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit))]
+                passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit)) if p["team_id"] not in gone]
                 reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, bug=event["patch_id"], exempt=tuple(r["team_id"] for r in self.db.query(
                     "SELECT team_id FROM deliveries WHERE event_id = ? AND status IN ('conflict', 'rejected') AND resolved_by IS NULL", (event["id"],))), meltdown_over=bool(event["settled"]) or rt_now >= limit))
         votes = [scoring.VoteFacts(v["voter"], v["target"], v["module"] or "", v["window"] or 0)

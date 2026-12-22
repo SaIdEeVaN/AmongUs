@@ -177,7 +177,7 @@ class LobbyMixin:
             z["teams"] += 1
             z["ready"] += 1 if _ready(r) else 0
         roster = [{"id": r["id"], "name": r["name"], "members": _first_names(r["members"]), "ready": _ready(r),
-                   "out": r["status"] == "ejected", "you": r["id"] == team_id} for r in rows if me["zone"] and r["zone"] == me["zone"]]
+                   "out": r["status"] != "active", "you": r["id"] == team_id} for r in rows if me["zone"] and r["zone"] == me["zone"]]
         moderator = self.db.scalar("SELECT username FROM staff WHERE role = 'moderator' AND zone = ?", (me["zone"],)) if me["zone"] else None
         mine = self.db.one("SELECT college FROM registrations WHERE team_id = ?", (team_id,)) or {}
         return {"now": self.now(), "you": team_id, "zone": me["zone"], "zone_name": zone_name(me["zone"]), "moderator": moderator,
