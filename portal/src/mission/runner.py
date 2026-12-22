@@ -48,6 +48,17 @@ def _collection_error(text):
 
 
 def _failure(report):
+    where, why = _crash(report)
+    if not where.startswith(("orbitmart/", "tests/")):  # it blew up inside a library: point at the line of ours that called it
+        ours = [f for f in FRAME.findall(str(getattr(report, "longrepr", "") or "")) if f[0].startswith("orbitmart/")]
+        if ours:
+            where = "%s:%s" % ours[-1]
+    if "reading from stdin" in why:
+        why = "input() cannot be used here: the tests have no keyboard. Take that line out."
+    return where, why
+
+
+def _crash(report):
     crash = getattr(getattr(report, "longrepr", None), "reprcrash", None)
     if crash is not None and getattr(crash, "message", None):
         path = str(getattr(crash, "path", "")).replace(ROOT + "/", "")
