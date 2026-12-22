@@ -302,3 +302,7 @@ Questions for the next session
 - Should any screen or rule from the TypeScript prototype move into `portal/`, or should the prototype leave `main` (it stays on the
   `shyam` branch either way)?
 - Do the organizers own the contact address on the prototype's landing page (`src/pages/LandingPage.tsx`), or should it be removed?
+
+Still open after the 22 December audits (owner's call): `/admin/results` shows the MC and moderators likely Impostor winners
+before the finale; team PINs are 4 digits and the per-team lockout lets an outsider lock a team out; restoring a snapshot rolls
+PINs back; a code conflict still open at the hard stop uploads the server's copy, not what is on screen.
