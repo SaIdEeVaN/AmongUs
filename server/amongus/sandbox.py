@@ -106,18 +106,23 @@ SUSPECT_MODULES = {
     "urllib", "http", "requests", "sqlite3", "faulthandler", "traceback", "site", "runpy", "code", "pty", "fcntl",
 }
 SUSPECT_CALLS = {"open", "exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint", "input", "exit", "quit"}
-SUSPECT_DUNDERS = {"__subclasses__", "__globals__", "__builtins__", "__bases__", "__mro__", "__code__", "__closure__", "__getattribute__", "__loader__"}
+SUSPECT_DUNDERS = {"__subclasses__", "__globals__", "__builtins__", "__bases__", "__mro__", "__code__", "__closure__", "__getattribute__", "__loader__", "__dict__", "__import__"}
 
 
 def _signals(source):
     import ast
     tree = ast.parse(source)
     imports, calls, dunders = set(), set(), set()
+    own = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} | {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imports |= {alias.name.split(".")[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             imports.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Name) and node.id in SUSPECT_DUNDERS:
+            dunders.add(node.id)
+        elif isinstance(node, ast.Name) and node.id not in own:  # any mention, not only a call: `run = eval` hides the call
+            calls.add(node.id)
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             calls.add(node.func.id)
         elif isinstance(node, ast.Attribute) and node.attr in SUSPECT_DUNDERS:

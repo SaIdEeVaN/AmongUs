@@ -98,9 +98,14 @@ def recover_event(backup, destination, secrets_file, pack, *, now, keep_sessions
         stage = Path(temporary) / "event"
         stage.mkdir(mode=0o700)
         recovered = stage / "event.sqlite"
-        with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as source:
-            with closing(sqlite3.connect(recovered)) as connection:
-                source.backup(connection)
+        try:
+            with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as source:
+                with closing(sqlite3.connect(recovered)) as connection:
+                    source.backup(connection)
+                    if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise sqlite3.DatabaseError("integrity check failed")
+        except sqlite3.DatabaseError as error:
+            raise RecoveryError("The backup file is damaged or missing. Use the other copy: the standby folder's or the primary's backups folder.") from error
 
         with closing(sqlite3.connect(recovered)) as connection:
             connection.row_factory = sqlite3.Row

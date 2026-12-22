@@ -121,6 +121,7 @@ PRIZES = (5000, 3000, 2000)  # rupees
 RUNS_PER_SUBMISSION = 3  # the median of three runs ignores flaky results
 SANDBOX_WORKERS = 4  # fallback when the CPU count is unknown; see workers()
 SANDBOX_TIMEOUT = 20
+UPLOADS_WAITING = 3  # uploads one team may have waiting for the scorer; its automatic final one is always taken
 PYTEST_TIMEOUT = 45  # one pytest run of a whole Python submission: room for every test that calls an endless loop to be stopped on its own
 PYTEST_TEST_TIMEOUT = 2  # seconds for one test; an honest one takes milliseconds
 PYTEST_FILE_TIMEOUT = 8  # when a run dies without a result, each test file is tried alone for this long

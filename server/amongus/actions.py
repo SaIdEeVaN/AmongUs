@@ -615,6 +615,8 @@ class ActionsMixin:
         if kind == "final" and not workspace_round and language is None and self.ws_edited(team_id, number):
             self.db.audit(team_id, "laptop_final_ignored", str(number))  # a forgotten `ship watch`: its old copy must not replace the team's work
             return {"id": 0, "status": "not used: your team works in the browser this round", "late": False}
+        if kind != "final" and not trusted and self.db.scalar("SELECT COUNT(*) FROM submissions WHERE team_id = ? AND status IN ('queued', 'running')", (team_id,), default=0) >= config.UPLOADS_WAITING:
+            raise GameError("Your last %d uploads are still being scored. Wait for one to finish, then upload again." % config.UPLOADS_WAITING, 429)
         sha = hashlib.sha256(data).hexdigest()
         folder = self.data_dir / "submissions" / ("R%d" % number) / team_id
         folder.mkdir(parents=True, exist_ok=True)

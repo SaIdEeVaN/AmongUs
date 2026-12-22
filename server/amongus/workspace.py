@@ -173,10 +173,9 @@ class WorkspaceMixin:
         if language not in self.pack.languages():
             raise GameError("This server has no %s version of the code." % langs.label(language), 404)
         if self.ws_active(team_id, number) and self.ws_language(team_id, number) != language:
-            row = self.db.one("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
-            if row and row["saves"]:
-                raise GameError("Your team already edited this round's %s code. You can pick another language next round." % langs.label(self.ws_language(team_id, number)), 409)
-            with self.db.tx():
+            with self.db.tx():  # the check and the delete are one step: a teammate's first save cannot land in between and be lost
+                if self.ws_edited(team_id, number):
+                    raise GameError("Your team already edited this round's %s code. You can pick another language next round." % langs.label(self.ws_language(team_id, number)), 409)
                 self.db.execute("DELETE FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))
                 self.db.execute("DELETE FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
                 self.db.audit(team_id, "workspace_language", str(number), {"language": language})

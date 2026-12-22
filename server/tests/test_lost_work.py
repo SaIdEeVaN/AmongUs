@@ -124,6 +124,36 @@ def test_restoring_a_snapshot_scores_what_was_waiting_in_it(world):
     assert latest(world, team)["status"] == "scored"
 
 
+def test_a_team_cannot_flood_the_scorer_but_its_final_upload_is_taken(world, monkeypatch):
+    monkeypatch.setattr(world.game, "enqueue_scoring", lambda submission_id: None)  # a busy scorer
+    world.start()
+    team = crew(world)[0]
+    send = lambda n, kind: world.client.post("/api/ship/submit?kind=" + kind, headers=world.team(team), content=make_zip(passed=[str(n)])).status_code
+    assert [send(n, "manual") for n in range(config.UPLOADS_WAITING + 1)] == [200] * config.UPLOADS_WAITING + [429]
+    assert send(99, "final") == 200
+
+
+@pytest.mark.parametrize("code, flagged", [("run = eval\nrun('1')\n", True), ("x = __builtins__\n", True), ("def f(input):\n    return input\n", False)])
+def test_the_tamper_scan_sees_through_a_second_name(code, flagged):
+    assert bool(sandbox._signals(code)) is flagged
+
+
+def test_a_damaged_backup_is_refused(tmp_path, world):
+    from amongus.recovery import RecoveryError, recover_event, write_backup
+    good = tmp_path / "good.sqlite"
+    write_backup(world.game, good)
+    data = bytearray(good.read_bytes())
+    for page in range(8 * 4096, len(data) - 4096, 4096):
+        data[page:page + 64] = b"\xff" * 64
+    bad = tmp_path / "bad.sqlite"
+    bad.write_bytes(bytes(data))
+    secrets = tmp_path / "secrets.json"
+    secrets.write_text('{"hmac_key": "%s", "staff": {"a": "b"}}' % world.game.hmac_key)
+    recover_event(good, tmp_path / "fine", secrets, world.pack, now=world.game.now)
+    with pytest.raises(RecoveryError, match="damaged"):
+        recover_event(bad, tmp_path / "new", secrets, world.pack, now=world.game.now)
+
+
 # ------------------------------------------------------------------ the laptop client
 @pytest.fixture
 def laptop(tmp_path, monkeypatch):
