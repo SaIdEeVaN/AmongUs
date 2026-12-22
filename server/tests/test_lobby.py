@@ -49,7 +49,7 @@ def test_registration_is_closed_on_a_real_event_until_the_admin_opens_it(bare):
 def test_a_registered_team_gets_a_code_a_pin_and_a_session(bare):
     bare.game.set_registration(True)
     reply = bare.client.post("/api/register", json=FORM).json()
-    assert reply["team"]["id"] == "T13" and len(reply["pin"]) == 4 and reply["team"]["name"] == "SCI-Fi"
+    assert reply["team"]["id"] == "T13" and len(reply["pin"]) == 6 and reply["team"]["name"] == "SCI-Fi"
     signed_in = bare.client.get("/api/state", headers={"Authorization": "Bearer " + reply["token"]})
     assert signed_in.status_code == 200
     assert bare.client.post("/api/login", json={"code": "T13", "pin": reply["pin"]}).status_code == 200

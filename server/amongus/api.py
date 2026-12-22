@@ -104,8 +104,8 @@ def build_router(game):
         return {"ok": True}
 
     @router.post("/login")
-    def login(body: dict = Body(...)):
-        token, team = game.login_team(body.get("code"), body.get("pin"))
+    def login(request: Request, body: dict = Body(...)):
+        token, team = game.login_team(body.get("code"), body.get("pin"), client=client_address(request.scope))
         return {"token": token, "team": team}
 
     @router.post("/register")
@@ -461,6 +461,9 @@ def build_router(game):
 
     @router.get("/admin/results")
     def admin_results(s=Depends(any_staff)):
+        # who is likely to win names the Impostors: before the finale only the admin and the judges, who set the prizes, see it
+        if s["role"] not in ("admin", "judge") and not game.event()["finale_at"]:
+            raise GameError("Results open with the finale.", 403)
         return game.results()
 
     @router.post("/admin/registration")

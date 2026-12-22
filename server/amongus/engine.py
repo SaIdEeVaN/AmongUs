@@ -172,14 +172,14 @@ class GameCore:
                     self.db.execute("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", (username,))
                     self.db.audit("system", "staff_password_changed", username)
 
-    def _attempt(self, key):
+    def _attempt(self, key, limit=8):
         """Count a sign-in before it is checked, so that guesses sent all at once cannot all get in under the limit.
         A sign-in that works is taken off the count again."""
         with self._guard:
             stamp = self.now()
             recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
             self._failures[key] = recent
-            if len(recent) >= 8:
+            if len(recent) >= limit:
                 raise GameError("Too many attempts. Wait a minute.", 429)
             recent.append(stamp)
         return stamp
@@ -190,15 +190,19 @@ class GameCore:
             if stamp in recent:
                 recent.remove(stamp)
 
-    def login_team(self, code, pin):
+    def login_team(self, code, pin, client=""):
         code = str(code or "").strip().upper()
-        key = "team:" + code[:32]
+        # Eight tries a minute from one device, so a stranger guessing cannot lock a team out of its own account; the team-wide
+        # ceiling still stops guesses spread over many addresses.
+        key, everywhere = "team:%s:%s" % (code[:32], client), "team:" + code[:32]
         attempt = self._attempt(key)
+        total = self._attempt(everywhere, limit=60)
         with self.db.lock:  # issue the session before a concurrent PIN change can revoke it
             team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
             if not team or str(team["pin"]) != str(pin or "").strip():
                 raise GameError("Wrong team code or PIN.", 401)
             self._succeeded(key, attempt)
+            self._succeeded(everywhere, total)
             return self._open_team_session(team)
 
     def _open_team_session(self, team):
@@ -268,7 +272,7 @@ class GameCore:
             existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
             if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
                 raise GameError("At most %d teams (codes T01 to T%d)." % (config.MAX_TEAMS, config.MAX_TEAMS))
-            pin = str(pin) if pin else (existing["pin"] if existing else "%04d" % random.SystemRandom().randrange(10000))
+            pin = str(pin) if pin else (existing["pin"] if existing else "%06d" % random.SystemRandom().randrange(1000000))
             if existing:
                 if existing["pin"] != pin:
                     self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team_id,))
@@ -831,6 +835,7 @@ class GameCore:
                 self._prune_sessions()
                 active = self.db.query("SELECT * FROM sessions")
                 staff = self.db.query("SELECT username, role, zone, pw_hash, salt FROM staff")  # a rotated password stays rotated
+                pins = self.db.query("SELECT id, name, pin FROM teams")  # so does a changed PIN: the team holds the new card
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
                 # A snapshot of a running round comes back paused at the moment it was taken, like a recovered backup.
@@ -843,6 +848,8 @@ class GameCore:
                 saved = {token if token.startswith("sha256:") else _session_key(token)
                          for (token,) in self.db.conn.execute("SELECT token FROM sessions")}
                 with self.db.tx():
+                    for row in pins:
+                        self.db.execute("UPDATE teams SET pin = ? WHERE id = ? AND name = ?", (row["pin"], row["id"], row["name"]))
                     for row in staff:
                         self.db.execute("INSERT OR REPLACE INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
                                         (row["username"], row["role"], row["zone"], row["pw_hash"], row["salt"]))

@@ -380,6 +380,12 @@ export function useWorkspace({ team, enabled, running, round, rev, teamLanguage,
     } else reload().then((next) => { if (next && !conflictRef.current) flush() })
   }, [flush, reload, commitDrafts, setDecision])
 
+  // A conflict nobody answered by the hard stop: upload what is on the team's screen. Not when the other side is a patch,
+  // or waiting out the clock would be a way to drop a sabotage.
+  useEffect(() => {
+    if (nearStop && conflictRef.current && conflictRef.current.server.origin !== 'patch') resolveConflict('mine')
+  }, [nearStop, conflict, resolveConflict])
+
   const restoreSetAside = useCallback(() => {
     if (!setAside) return
     const { path, content } = setAside

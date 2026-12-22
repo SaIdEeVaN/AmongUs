@@ -290,7 +290,7 @@ class WorkspaceMixin:
                 raise GameError("Open your workspace first.", 409)
             browser = "base_updated_at" in expected
             if row["version"] != base_version or (browser and row["updated_at"] != expected["base_updated_at"]):
-                current_file = {"path": path, "content": row["content"], "version": row["version"]}
+                current_file = {"path": path, "content": row["content"], "version": row["version"], "origin": row["origin"]}
                 if browser:
                     current_file["updated_at"] = row["updated_at"]
                 raise GameError("This file changed while you were editing it: a patch landed or another screen saved it.", 409,
