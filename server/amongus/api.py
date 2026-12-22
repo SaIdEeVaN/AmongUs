@@ -130,6 +130,10 @@ def build_router(game):
         # Two members of a team, and every refetch after a nudge, share one build of the team's state.
         return JSONResponse(views.get(("state", s["subject"]), lambda: game.team_state(s["subject"])))
 
+    @router.get("/evidence")
+    def evidence(s=Depends(team_session)):
+        return game.vote_evidence(s["subject"])
+
     @router.get("/uploads")
     def uploads(s=Depends(team_session)):
         return {"rows": game.upload_history(s["subject"])}

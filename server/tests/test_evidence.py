@@ -1,0 +1,21 @@
+"""The evidence board holds only what the team was already shown, and never who sent a patch."""
+
+
+def test_a_crew_sees_the_patch_that_reached_it_without_its_sender_and_its_own_vote(world):
+    imp = world.with_role("impostor")[0]
+    crew, other = world.with_role("crewmate")[:2]
+    world.start()
+    assert world.post(world.team(imp), "/api/role/sabotage", {"patch": "S1-01"}).status_code == 200
+    world.at(241)
+    patch = world.get(world.team(crew), "/api/ship/pending").json()["patches"][0]
+    empty = world.get(world.team(crew), "/api/evidence").json()
+    assert empty["patches"] == []  # released, but not yet in this team's code
+    world.post(world.team(crew), "/api/ship/applied", {"event": patch["id"], "status": "applied"})
+    world.at(1660)
+    world.post(world.team(crew), "/api/vote", {"target": imp})
+    reply = world.get(world.team(crew), "/api/evidence")
+    body = reply.json()
+    assert body["patches"] == [{"round": 1, "window": 1, "when": "between minute 0 and minute 4", "modules": ["billing"], "merged": True}]
+    assert [v["target"] for v in body["votes"]] == [imp]
+    assert "US tax" not in reply.text and "S1-01" not in reply.text
+    assert world.get(world.team(other), "/api/evidence").json()["votes"] == []

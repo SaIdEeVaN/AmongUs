@@ -7,6 +7,7 @@ import html
 import io
 
 from . import config
+from .patching import patch_paths
 from .clock import mmss, phase_at, window_label
 from .db import loads
 from .engine import MODULES
@@ -407,6 +408,24 @@ class ViewsMixin:
             out.append({**row, "late": bool(row["late"]), "accepted": bool(row["accepted"]), "hidden_passed": passed,
                         "counts": counting.get(row["round_no"]) == row["id"]})
         return out
+
+    def vote_evidence(self, team_id):
+        """What a team can lay beside its ballot: the patches that reached its own code, its zone's approved clues and its own
+        votes. Nothing it has not already been shown: no sender, no patch title, no kind."""
+        team = self.team(team_id)
+        patches = []
+        for row in self.db.query("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, d.status FROM deliveries d JOIN sabotage_events e "
+                                 "ON e.id = d.event_id WHERE d.team_id = ? AND d.status != 'skipped' ORDER BY e.round_no DESC, e.window, e.id", (team_id,)):
+            diff = row["diff"]
+            if not diff:  # a catalogue patch: the pack holds its text, and a linked pair touches two modules
+                diff = self.pack.patch_bytes(row["round_no"], row["patch_id"]).decode("utf-8")
+            modules = sorted({path.rsplit("/", 1)[-1].split(".")[0] for path in patch_paths(diff)}) or [row["module"]]
+            patches.append({"round": row["round_no"], "window": row["window"], "when": window_label(row["window"]) if row["window"] else "",
+                            "modules": modules, "merged": row["status"] == "applied"})
+        clues = self.db.query("SELECT round_no AS round, text FROM clues WHERE zone = ? AND status = 'approved' ORDER BY round_no DESC", (team["zone"],))
+        votes = [{"round": v["round_no"], "target": v["target"], "name": self.team(v["target"])["name"] if v["target"] else "Skip"}
+                 for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
+        return {"patches": patches, "clues": clues, "votes": votes}
 
     def uploads_to_review(self):
         """Late uploads a judge may accept, and a team's latest upload when the scorer crashed on it, to be scored again."""
