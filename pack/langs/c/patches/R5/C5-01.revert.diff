@@ -1,0 +1,38 @@
+diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
+index f6da7e93f80fb265210207f0c742c1ed03e5752d..6aa28785442688c665385879272b8488de72f5ae 100644
+--- a/orbitmart/accounts.c
++++ b/orbitmart/accounts.c
+@@ -9,7 +9,7 @@ const int MAX_FAILED_LOGINS = 3;
+ const int SESSION_MINUTES = 30;
+ const char* const SALT = "orbit-mart";
+ const Tier TIERS[3] = {{0, "bronze"}, {500, "silver"}, {2000, "gold"}};
+-const int TIER_DISCOUNT_PERCENT[3] = {0, 1, 2};  /* steps of five percent */
++const int TIER_DISCOUNT_PERCENT[3] = {0, 5, 10};
+ 
+ #define MAX_USERS 64
+ 
+@@ -184,7 +184,7 @@ const char* tier_of(const char* email) {
+ int discount_percent(const char* email) {
+     const char* tier = tier_of(email);
+     for (int i = 0; i < 3; i++) {
+-        if (strcmp(TIERS[i].name, tier) == 0) return TIER_DISCOUNT_PERCENT[i] * 5;
++        if (strcmp(TIERS[i].name, tier) == 0) return TIER_DISCOUNT_PERCENT[i];
+     }
+     return 0;
+ }
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 0137ad7bd935e1c38da71ca3a1deae9b4420fa29..2ff2e44144af1bdf20dd18f0c59dd7bba66eaa2c 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -99,10 +99,7 @@ int coupon_discount(int amount, const char* code) {
+ }
+ 
+ int loyalty_discount(const char* email, int amount) {
+-    const char* tier = tier_of(email);
+-    int i = 0;
+-    while (i < 2 && strcmp(TIERS[i].name, tier) != 0) i++;
+-    return percent_of(amount, TIER_DISCOUNT_PERCENT[i]);
++    return percent_of(amount, discount_percent(email));
+ }
+ 
+ /* Coupon first, then the loyalty discount on what is left. */

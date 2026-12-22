@@ -1,5 +1,5 @@
 diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
-index fd5ec4dead138edbdf02bf9eeb031aa6dfdd0361..b62ebd9f96613d6aa5fc684bbab6fbfc8b4a791f 100644
+index bfce9c6e70efb7f660bab888876e3b5b78d10a9e..6dc58e90ec6075e80948828880fbd68026242ce9 100644
 --- a/orbitmart/accounts.c
 +++ b/orbitmart/accounts.c
 @@ -169,6 +169,7 @@ int add_points(const char* email, int points) {

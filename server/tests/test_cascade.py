@@ -67,7 +67,7 @@ def test_the_detective_hears_yes_for_either_module(world):
     assert world.game.use_detective(detective, entry["modules"][1])["answer"] is True
 
 
-@pytest.mark.parametrize("language", ["java"])
+@pytest.mark.parametrize("language", ["java", "c"])
 @pytest.mark.parametrize("round_no", [4, 5])
 def test_a_team_in_another_language_gets_both_halves(world, language, round_no):
     _imp, entry = queue(world, round_no)

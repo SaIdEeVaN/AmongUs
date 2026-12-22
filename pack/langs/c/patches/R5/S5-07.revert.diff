@@ -1,5 +1,5 @@
 diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
-index 3931dc5b75271e68cd18d6d016e74db568f7227c..686220233e64fec2aaca474254fef4fb7e5be966 100644
+index 219e21af51ff3703996b4f9602427de1b96164db..6aa28785442688c665385879272b8488de72f5ae 100644
 --- a/orbitmart/accounts.c
 +++ b/orbitmart/accounts.c
 @@ -200,7 +200,7 @@ int points_to_next_tier(int points) {
