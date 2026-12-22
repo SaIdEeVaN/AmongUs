@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkDraft, forgetSent, noteSent, readDrafts, sentByUs, writeDrafts } from '../src/mission/drafts.js'
+import { lineChanges } from '../src/mission/diff.js'
 
 function tab() {
   const records = new Map()
@@ -55,4 +56,15 @@ test('a copy this screen sent without hearing back is not a conflict, a teammate
   assert.equal(sentByUs('another workspace', 'a.py', server.content), false)
   forgetSent(scope, 'a.py')
   assert.equal(sentByUs(scope, 'a.py', server.content), false)
+})
+
+test('an outside change is applied as whole-line edits that rebuild the new text and leave other lines alone', () => {
+  const apply = (text, changes) => changes.reduceRight((out, c) => out.slice(0, c.from) + c.insert + out.slice(c.to), text)
+  const before = '# mine\none\ntwo\nthree\nfour\n'
+  for (const after of ['# theirs\n# mine\none\ntwo\nthree\nfour\n# end\n', '# mine\none\nTWO\nthree\nFOUR', '', before, 'one\nfour\n', 'x']) {
+    assert.equal(apply(before, lineChanges(before, after)), after)
+    assert.equal(apply(after, lineChanges(after, before)), before)
+  }
+  const changes = lineChanges(before, '# mine\nONE\ntwo\nthree\nFOUR\n')
+  assert.deepEqual(changes.map((c) => before.slice(c.from, c.to)), ['one\n', 'four\n'])
 })

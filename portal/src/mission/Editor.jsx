@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, temporarilySetTab
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { python } from '@codemirror/lang-python'
 import { languageFor } from './clike.js'
+import { lineChanges } from './diff.js'
 import { tags as t } from '@lezer/highlight'
 
 // The code editor of the Mission console: CodeMirror 6 in the ship's colours, for Python or Java (by the file's extension). Loaded on demand (the other screens never pay for it).
@@ -150,23 +151,9 @@ const Editor = forwardRef(function Editor({ path, value, readOnly, patchedLines,
   useEffect(() => {
     const v = view.current
     if (!v || v.state.doc.toString() === value) return
-    // Change only the stretch that differs, so the cursor stays on the line it was on. Kept out of the undo history: Ctrl+Z takes back
-    // what was typed here, never a teammate's save or a patch.
-    const old = v.state.doc.toString()
-    let from = 0
-    while (from < old.length && old[from] === value[from]) from++
-    let tail = 0
-    while (tail < old.length - from && tail < value.length - from && old[old.length - 1 - tail] === value[value.length - 1 - tail]) tail++
-    const head = v.state.selection.main.head
-    const inside = head > from && head < old.length - tail
-    const line = v.state.doc.lineAt(head)
-    v.dispatch({ changes: { from, to: old.length - tail, insert: value.slice(from, value.length - tail) }, annotations: [outside.of(true), Transaction.addToHistory.of(false)] })
-    if (!inside) return
-    // two places changed with the cursor between them: find its line again, the closest one with the same text
-    const doc = v.state.doc
-    let best = 0
-    for (let n = 1; n <= doc.lines; n++) if (doc.line(n).text === line.text && (!best || Math.abs(n - line.number) < Math.abs(best - line.number))) best = n
-    if (best) v.dispatch({ selection: { anchor: doc.line(best).from + (head - line.from) } })
+    // Change only the lines that differ, so the cursor stays on the line it was on. Kept out of the undo history: Ctrl+Z takes back what
+    // was typed here, never a teammate's save or a patch.
+    v.dispatch({ changes: lineChanges(v.state.doc.toString(), value), annotations: [outside.of(true), Transaction.addToHistory.of(false)] })
   }, [value])
 
   useEffect(() => {
