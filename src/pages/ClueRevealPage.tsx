@@ -47,7 +47,7 @@ export const ClueRevealPage: React.FC = () => {
         >
           <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="font-heading text-[11px] font-bold uppercase tracking-[0.24em] text-[#00E5FF]">
+              <span className="font-heading mb-1 inline-block rounded-full bg-[#0B0F1A]/85 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.24em] text-[#00E5FF]">
                 Screen 09 · Evidence-Based Telemetry
               </span>
               <h1 className="font-display game-title-stroke text-3xl uppercase tracking-wider text-[#E2E8F0] sm:text-4xl">

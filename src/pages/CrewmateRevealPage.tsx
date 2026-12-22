@@ -31,7 +31,7 @@ export const CrewmateRevealPage: React.FC = () => {
   const objectives = [
     'Inspect the shared zone codebase and resolve syntax, boundary, and logic defects.',
     'Run automated tests to verify patches before each 22-minute coding timer expires.',
-    'Analyze evidence-backed clues and vote out Impostors with >50% majority.',
+    'Analyze evidence-backed clues and vote out Impostors: the leader goes with a third of the valid votes.',
   ];
 
   return (
@@ -119,7 +119,7 @@ export const CrewmateRevealPage: React.FC = () => {
           className="mx-auto w-full max-w-4xl"
         >
           <HudPanel tone="cyan" className="p-5 sm:p-6">
-            <div className="grid items-center gap-5 md:grid-cols-12">
+            <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-12">
               <div className="md:col-span-8">
                 <div className="mb-2 flex flex-wrap items-center gap-2.5">
                   <span className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#00E5FF]">

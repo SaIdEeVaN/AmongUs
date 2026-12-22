@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { KeyRound, UserCheck, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
@@ -7,6 +7,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
@@ -20,14 +21,17 @@ export const LoginPage: React.FC = () => {
   const { playSfx } = useSound();
   const { pushToast } = useToast();
 
-  const [mode, setMode] = useState<'participant' | 'admin'>('participant');
-  const [teamId, setTeamId] = useState('A01');
-  const [accessCode, setAccessCode] = useState('AMONG-A01');
-  const [adminPasscode, setAdminPasscode] = useState('ADMIN-2026');
+  const wantsAdmin = (useLocation().state as { mode?: string } | null)?.mode === 'admin';
+  const [mode, setMode] = useState<'participant' | 'admin'>(wantsAdmin ? 'admin' : 'participant');
+  const [teamId, setTeamId] = useState(DEMO_MODE ? 'A01' : '');
+  const [accessCode, setAccessCode] = useState(DEMO_MODE ? 'AMONG-A01' : '');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPasscode, setAdminPasscode] = useState(DEMO_MODE ? 'ADMIN-2026' : '');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [hintOpen, setHintOpen] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
@@ -47,7 +51,13 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    const res = loginAdmin(adminPasscode);
+    if (!adminPasscode || (!DEMO_MODE && !adminEmail.trim())) {
+      setError(DEMO_MODE ? 'Please enter the passcode.' : 'Please enter your email and password.');
+      return;
+    }
+    setBusy(true);
+    const res = await loginAdmin(adminPasscode, adminEmail);
+    setBusy(false);
     if (!res.ok) {
       setError(res.error || 'Admin verification failed.');
       return;
@@ -131,7 +141,9 @@ export const LoginPage: React.FC = () => {
                       type="text"
                       value={teamId}
                       onChange={(e) => setTeamId(e.target.value)}
-                      placeholder="e.g. A01 or A04"
+                      placeholder="e.g. A01"
+                      aria-label="Team ID"
+                      autoComplete="username"
                       className={GAME_INPUT}
                     />
                   </div>
@@ -145,7 +157,9 @@ export const LoginPage: React.FC = () => {
                         type="password"
                         value={accessCode}
                         onChange={(e) => setAccessCode(e.target.value)}
-                        placeholder="AMONG-A01"
+                        placeholder="From your registration"
+                        aria-label="Access code"
+                        autoComplete="current-password"
                         className={`${GAME_INPUT} pl-9`}
                       />
                     </div>
@@ -153,8 +167,24 @@ export const LoginPage: React.FC = () => {
                 </>
               ) : (
                 <div>
+                  {!DEMO_MODE && (
+                    <div className="mb-4">
+                      <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+                        Organizer Email
+                      </label>
+                      <input
+                        type="email"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        aria-label="Organizer email"
+                        autoComplete="username"
+                        className={GAME_INPUT}
+                      />
+                    </div>
+                  )}
                   <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-                    Organizer Command Passcode
+                    {DEMO_MODE ? 'Organizer Command Passcode' : 'Organizer Password'}
                   </label>
                   <div className="relative">
                     <ShieldAlert className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#FF3B3B]" />
@@ -162,7 +192,9 @@ export const LoginPage: React.FC = () => {
                       type="password"
                       value={adminPasscode}
                       onChange={(e) => setAdminPasscode(e.target.value)}
-                      placeholder="ADMIN-2026"
+                      placeholder={DEMO_MODE ? 'ADMIN-2026' : 'Password'}
+                      aria-label="Organizer passcode"
+                      autoComplete="current-password"
                       className={`${GAME_INPUT} pl-9 focus:border-[#FF3B3B]`}
                     />
                   </div>
@@ -174,6 +206,7 @@ export const LoginPage: React.FC = () => {
                 variant={mode === 'participant' ? 'primary' : 'accent'}
                 size="lg"
                 className="w-full"
+                disabled={busy}
               >
                 {mode === 'participant' ? 'Login to Zone' : 'Enter Admin Command'}
                 <ArrowRight className="h-4 w-4" />
@@ -181,52 +214,54 @@ export const LoginPage: React.FC = () => {
             </form>
 
             {/* Demo Quick-Fill Credentials */}
-            <div className="mt-6 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A]/85 p-3.5 ring-1 ring-inset ring-[#243047]">
-              <div className="font-heading mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#00E5FF]">
-                <Sparkles className="h-3.5 w-3.5" />
-                One-Click Demo Credentials
+            {DEMO_MODE && (
+              <div className="mt-6 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A]/85 p-3.5 ring-1 ring-inset ring-[#243047]">
+                <div className="font-heading mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#00E5FF]">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  One-Click Demo Credentials
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('click');
+                      setMode('participant');
+                      setTeamId('A01');
+                      setAccessCode('AMONG-A01');
+                      setError('');
+                    }}
+                    className="rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2.5 py-1 text-xs font-bold text-[#00E5FF] hover:bg-[#00E5FF]/25"
+                  >
+                    Team A01
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('click');
+                      setMode('participant');
+                      setTeamId('A04');
+                      setAccessCode('AMONG-A04');
+                      setError('');
+                    }}
+                    className="rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2.5 py-1 text-xs font-bold text-[#00E5FF] hover:bg-[#00E5FF]/25"
+                  >
+                    Team A04
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSfx('click');
+                      setMode('admin');
+                      setAdminPasscode('ADMIN-2026');
+                      setError('');
+                    }}
+                    className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
+                  >
+                    Admin (ADMIN-2026)
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('click');
-                    setMode('participant');
-                    setTeamId('A01');
-                    setAccessCode('AMONG-A01');
-                    setError('');
-                  }}
-                  className="rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2.5 py-1 text-xs font-bold text-[#00E5FF] hover:bg-[#00E5FF]/25"
-                >
-                  Crewmate (A01)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('click');
-                    setMode('participant');
-                    setTeamId('A04');
-                    setAccessCode('AMONG-A04');
-                    setError('');
-                  }}
-                  className="rounded-lg border border-[#FF3B3B]/50 bg-[#FF3B3B]/15 px-2.5 py-1 text-xs font-bold text-[#FF6B6B] hover:bg-[#FF3B3B]/25"
-                >
-                  Impostor (A04)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playSfx('click');
-                    setMode('admin');
-                    setAdminPasscode('ADMIN-2026');
-                    setError('');
-                  }}
-                  className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
-                >
-                  Admin (ADMIN-2026)
-                </button>
-              </div>
-            </div>
+            )}
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
               <button
@@ -243,9 +278,15 @@ export const LoginPage: React.FC = () => {
 
             {hintOpen && (
               <p className="mt-2 rounded-lg border border-[#243047] bg-[#151C2B] px-3 py-2 text-xs text-[#94A3B8]">
-                In prototype mode, every team access code follows{' '}
-                <code className="font-mono text-[#00E5FF]">AMONG-&lt;TEAM_ID&gt;</code> (or enter{' '}
-                <code className="font-mono text-[#00E5FF]">DEMO</code>).
+                {DEMO_MODE ? (
+                  <>
+                    In demo mode, every team access code follows{' '}
+                    <code className="font-mono text-[#00E5FF]">AMONG-&lt;TEAM_ID&gt;</code> (or enter{' '}
+                    <code className="font-mono text-[#00E5FF]">DEMO</code>).
+                  </>
+                ) : (
+                  'Your access code was shown once, after you registered. Ask an organizer for help.'
+                )}
               </p>
             )}
           </HudPanel>

@@ -9,6 +9,7 @@ import {
   ZoneId,
   ZoneState,
 } from '@/types';
+import { DEMO_MODE } from '@/config/runtimeMode';
 
 const SUIT_COLORS: SuitColor[] = [
   'cyan',
@@ -93,41 +94,50 @@ const TEAM_NAMES_BY_ZONE: Record<ZoneId, string[]> = {
   ],
 };
 
+// Everything below is made up. Keep it that way: no real person, college, address or phone number.
 const COLLEGES = [
-  'National Institute of Technology',
-  'RV College of Engineering',
-  'BMS Institute of Technology',
-  'PES University',
-  'MS Ramaiah Institute',
-  'PSG College of Technology',
+  'Orbit Institute of Technology',
+  'Nebula College of Engineering',
+  'Comet Valley University',
+  'Lunar Bay Polytechnic',
+  'Starfield State College',
+  'Meridian School of Computing',
 ];
 
-const FIRST_NAMES = [
-  'Aarav',
-  'Diya',
-  'Rohan',
-  'Sneha',
-  'Karthik',
-  'Meera',
-  'Vikram',
-  'Ananya',
-  'Siddharth',
-  'Priya',
-  'Nikhil',
-  'Ishita',
-  'Arjun',
-  'Kavya',
-  'Pranav',
-  'Nandini',
-  'Varun',
-  'Tanvi',
-  'Dev',
-  'Riya',
-  'Aditya',
-  'Shreya',
-  'Kiran',
-  'Pooja',
+const CALLSIGNS = [
+  'Nova',
+  'Pixel',
+  'Comet',
+  'Widget',
+  'Quasar',
+  'Gizmo',
+  'Photon',
+  'Biscuit',
+  'Pulsar',
+  'Rocket',
+  'Cosmo',
+  'Sprocket',
+  'Nebula',
+  'Turbo',
+  'Echo',
+  'Bolt',
+  'Zenith',
+  'Pebble',
+  'Orbit',
+  'Cricket',
+  'Vector',
+  'Noodle',
+  'Ember',
+  'Domino',
 ];
+
+/** Predictable in demo mode, so the walkthrough can sign in as any team. Random everywhere else. */
+export function makeAccessCode(teamId: string): string {
+  if (DEMO_MODE) return `AMONG-${teamId}`;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 characters, none that look alike
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
 
 export function generateInitialTeams(): Team[] {
   const zones: ZoneId[] = ['A', 'B', 'C', 'D', 'E'];
@@ -140,10 +150,10 @@ export function generateInitialTeams(): Team[] {
       const num = String(idx + 1).padStart(2, '0');
       const id = `${zone}${num}`;
       // Illustrative 12-team zone ratio from event-draft.pdf: 8 Crewmates, 4 Impostors
-      // Ensure A01 (CodeBros) is Crewmate and A04 (ByteForce) is Impostor for consistent demo flow!
+      // Ensure A01 (CodeBros) is Crewmate and A04 (ByteForce) is Impostor so the walkthrough always has one of each.
       const isImpostor = idx === 3 || idx === 6 || idx === 9 || idx === 11;
-      const p1 = FIRST_NAMES[(globalIdx * 2) % FIRST_NAMES.length];
-      const p2 = FIRST_NAMES[(globalIdx * 2 + 1) % FIRST_NAMES.length];
+      const p1 = CALLSIGNS[(globalIdx * 2) % CALLSIGNS.length];
+      const p2 = CALLSIGNS[(globalIdx * 2 + 1) % CALLSIGNS.length];
 
       const baseScore = Math.max(240, 480 - idx * 18 - (zone.charCodeAt(0) - 65) * 8);
 
@@ -152,18 +162,18 @@ export function generateInitialTeams(): Team[] {
         name,
         zone,
         college: COLLEGES[globalIdx % COLLEGES.length],
-        contactEmail: `${name.toLowerCase()}@amongus-demo.edu`,
-        contactPhone: `+91 98${String(10000000 + globalIdx * 12345).slice(0, 8)}`,
-        accessCode: `AMONG-${id}`,
+        contactEmail: `${name.toLowerCase()}@example.com`,
+        contactPhone: `555-${String(100 + globalIdx).padStart(4, '0')}`,
+        accessCode: makeAccessCode(id),
         members: [
           {
-            name: `${p1} Sharma`,
-            email: `${p1.toLowerCase()}.${id.toLowerCase()}@demo.edu`,
+            name: `${p1} Sample`,
+            email: `${p1.toLowerCase()}.${id.toLowerCase()}@example.com`,
             handle: `@${p1.toLowerCase()}_dev`,
           },
           {
-            name: `${p2} Nair`,
-            email: `${p2.toLowerCase()}.${id.toLowerCase()}@demo.edu`,
+            name: `${p2} Sample`,
+            email: `${p2.toLowerCase()}.${id.toLowerCase()}@example.com`,
             handle: `@${p2.toLowerCase()}_sec`,
           },
         ],
@@ -188,7 +198,7 @@ export const INITIAL_ZONES: Record<ZoneId, ZoneState> = {
   A: {
     id: 'A',
     name: 'Zone A — Reactor Core',
-    moderator: 'Mod. Sarah Chen',
+    moderator: 'Moderator 1',
     phase: 'coding',
     status: 'Active',
     clueText: 'A recent change in the billing/validation module introduced an unusual discount & loop offset.',
@@ -198,7 +208,7 @@ export const INITIAL_ZONES: Record<ZoneId, ZoneState> = {
   B: {
     id: 'B',
     name: 'Zone B — Navigation Deck',
-    moderator: 'Mod. Rahul Verma',
+    moderator: 'Moderator 2',
     phase: 'coding',
     status: 'Active',
     clueText: 'Unverified boundary shift detected in payload serializer.',
@@ -208,7 +218,7 @@ export const INITIAL_ZONES: Record<ZoneId, ZoneState> = {
   C: {
     id: 'C',
     name: 'Zone C — MedBay Lab',
-    moderator: 'Mod. Elena Vance',
+    moderator: 'Moderator 3',
     phase: 'coding',
     status: 'Active',
     clueText: 'Diagnostic checksum bypassed during early round commit.',
@@ -218,7 +228,7 @@ export const INITIAL_ZONES: Record<ZoneId, ZoneState> = {
   D: {
     id: 'D',
     name: 'Zone D — Communications',
-    moderator: 'Mod. Arjun Kapoor',
+    moderator: 'Moderator 4',
     phase: 'coding',
     status: 'Active',
     clueText: 'Packet filter logic inverted on priority queue.',
@@ -228,7 +238,7 @@ export const INITIAL_ZONES: Record<ZoneId, ZoneState> = {
   E: {
     id: 'E',
     name: 'Zone E — Electrical Bay',
-    moderator: 'Mod. Priya Menon',
+    moderator: 'Moderator 5',
     phase: 'coding',
     status: 'Active',
     clueText: 'Surge threshold multiplier changed from 1.0x to 1.5x.',
@@ -586,24 +596,28 @@ assert compute_avg_load(100, 5) == 20
     title: 'Final Showdown',
     moduleName: 'main.py',
     problemStatement:
-      'Final round! Repair the consensus vote tallying algorithm so majority detection (>50%) works accurately.',
+      'Final round! Repair the vote tally so it ejects the leader who holds at least one third of the valid votes.',
     objectives: [
-      'Ensure strict > 50% threshold (not >= 50%) in calculate_ejection().',
-      'Handle tie votes by returning None (no elimination).',
+      'Restore the one-third floor in calculate_ejection(): exactly a third is enough.',
+      'Keep the rule that a tie, or Skip level with the leader, ejects nobody.',
       'Lock in final fix and prepare for the decisive vote.',
     ],
     files: [
       {
         name: 'main.py',
         language: 'python',
-        description: 'Consensus ejection engine',
-        content: `def calculate_ejection(votes, total_active):
+        description: 'Vote tally and ejection rule',
+        content: `def calculate_ejection(votes, skips=0):
     if not votes:
         return None
-    top_team, top_count = max(votes.items(), key=lambda x: x[1])
-    # BUG: >= 50% violates >50% strict majority rule!
-    if top_count >= total_active / 2:
-        return top_team
+    valid = sum(votes.values()) + skips
+    top_count = max(votes.values())
+    leaders = [team for team, count in votes.items() if count == top_count]
+    if len(leaders) > 1 or skips >= top_count:
+        return None
+    # BUG: this floor is too high. One third of the valid votes is enough!
+    if top_count * 2 > valid:
+        return leaders[0]
     return None
 `,
       },
@@ -611,26 +625,29 @@ assert compute_avg_load(100, 5) == 20
         name: 'tests.py',
         language: 'python',
         description: 'Final showdown verification',
-        content: `assert calculate_ejection({"A04": 4, "A02": 4}, 8) is None
-assert calculate_ejection({"A04": 5, "A02": 3}, 8) == "A04"
+        content: `assert calculate_ejection({"A04": 4, "A02": 4}, skips=1) is None
+assert calculate_ejection({"A04": 4, "A02": 3, "A05": 3}, skips=2) == "A04"
+assert calculate_ejection({"A04": 3, "A02": 5}, skips=5) is None
 `,
       },
     ],
     checkFix: (files) => {
       const main = files['main.py'] || '';
-      const strictMajority = main.includes('top_count > total_active / 2') || main.includes('top_count * 2 > total_active');
+      const floorFixed =
+        /top_count\s*\*\s*3\s*>=\s*valid\b/.test(main) || /top_count\s*>=\s*valid\s*\/\s*3\b/.test(main);
+      const tieGuard = main.includes('len(leaders) > 1') && main.includes('skips >= top_count');
       const results = [
         {
           id: 'tc-1',
-          label: 'Case 1: 50/50 tie returns None',
-          expected: 'No elimination on 4 vs 4',
-          passed: strictMajority,
+          label: 'Case 1: A tie or a Skip lead returns None',
+          expected: 'No ejection on 4 vs 4',
+          passed: tieGuard,
         },
         {
           id: 'tc-2',
-          label: 'Case 2: Strict >50% majority ejects',
-          expected: '5 of 8 votes ejects A04',
-          passed: strictMajority && main.includes('return top_team'),
+          label: 'Case 2: One third ejects the leader',
+          expected: '4 of 12 valid votes ejects A04',
+          passed: floorFixed && main.includes('return leaders[0]'),
         },
         {
           id: 'tc-3',
@@ -642,12 +659,12 @@ assert calculate_ejection({"A04": 5, "A02": 3}, 8) == "A04"
       return { passedCount: results.filter((r) => r.passed).length, results };
     },
     defaultClue:
-      'Final log entry: someone altered the strict majority threshold from ">" to ">=" in the consensus module.',
+      'Final log entry: someone raised the ejection floor in the vote tally, so a leader with a third of the votes stays aboard.',
     suspiciousDiff: {
       file: 'main.py',
       timestamp: 'Round 5 · 16:40',
-      removed: 'if top_count > total_active / 2:',
-      added: 'if top_count >= total_active / 2:',
+      removed: 'if top_count * 3 >= valid:',
+      added: 'if top_count * 2 > valid:',
     },
   },
 ];

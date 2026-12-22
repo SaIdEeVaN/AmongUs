@@ -8,6 +8,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
@@ -165,7 +166,7 @@ export const RegisterPage: React.FC = () => {
                           type="email"
                           value={p1Email}
                           onChange={(e) => setP1Email(e.target.value)}
-                          placeholder="p1@college.edu"
+                          placeholder="p1@example.com"
                           className={`${GAME_INPUT} pl-9`}
                         />
                       </div>
@@ -192,7 +193,7 @@ export const RegisterPage: React.FC = () => {
                           type="email"
                           value={p2Email}
                           onChange={(e) => setP2Email(e.target.value)}
-                          placeholder="p2@college.edu"
+                          placeholder="p2@example.com"
                           className={`${GAME_INPUT} pl-9`}
                         />
                       </div>
@@ -216,7 +217,7 @@ export const RegisterPage: React.FC = () => {
                         type="tel"
                         value={contactPhone}
                         onChange={(e) => setContactPhone(e.target.value)}
-                        placeholder="+91 98765 43210"
+                        placeholder="Phone (555-0100)"
                         className={`${GAME_INPUT} pl-9`}
                       />
                     </div>
@@ -266,14 +267,14 @@ export const RegisterPage: React.FC = () => {
                 </div>
                 <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">
                   <CheckCircle2 className="h-4 w-4" />
-                  Demo Registration Confirmed
+                  {DEMO_MODE ? 'Demo Registration Confirmed' : 'Registration Confirmed'}
                 </div>
                 <h2 className="font-display mt-2 text-3xl uppercase tracking-wide text-[#E2E8F0]">
                   Welcome, {createdTeam.name}
                 </h2>
                 <p className="mt-1.5 text-xs text-[#94A3B8]">
-                  Your squad has been enrolled in Zone {createdTeam.zone}. Save your demo
-                  credentials below:
+                  Your squad has been enrolled in Zone {createdTeam.zone}. Save your
+                  credentials below. They are stored in this browser only:
                 </p>
 
                 <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A] p-4 text-left ring-1 ring-inset ring-[#324261]">
@@ -287,7 +288,7 @@ export const RegisterPage: React.FC = () => {
                   </div>
                   <div>
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                      Demo Access Code
+                      Access Code
                     </div>
                     <div className="font-mono mt-0.5 text-xl font-bold text-[#FF3B3B]">
                       {createdTeam.accessCode}

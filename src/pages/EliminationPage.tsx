@@ -8,12 +8,13 @@ import { StarfieldLayer } from '@/components/game/StarfieldLayer';
 import { Navbar } from '@/components/layout/Navbar';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 
 export const EliminationPage: React.FC = () => {
   const navigate = useNavigate();
-  const { lastElimination, teams, currentRound, isSpectator, advanceToNextRound } = useGame();
+  const { lastElimination, teams, currentRound, isAdmin, isSpectator, advanceToNextRound } = useGame();
   const { playSfx } = useSound();
   const reduceMotion = useReducedMotion();
 
@@ -21,6 +22,7 @@ export const EliminationPage: React.FC = () => {
     playSfx('elimination');
   }, []);
 
+  const runsEvent = DEMO_MODE || isAdmin;
   const wasEliminated = Boolean(lastElimination.eliminatedTeamId);
   const zone = lastElimination.zone;
   const remainingTeams = teams.filter((t) => t.zone === zone && !t.eliminated);
@@ -28,6 +30,10 @@ export const EliminationPage: React.FC = () => {
   const eliminatedTeamObj = teams.find((t) => t.id === lastElimination.eliminatedTeamId);
 
   const handleNextStep = () => {
+    if (!runsEvent) {
+      navigate(currentRound >= 5 ? '/leaderboard' : '/gameplay');
+      return;
+    }
     if (currentRound >= 5) {
       advanceToNextRound();
       navigate('/leaderboard');
@@ -137,7 +143,6 @@ export const EliminationPage: React.FC = () => {
                 <h2 className="font-display text-2xl uppercase tracking-wider text-[#E2E8F0]">
                   No One Was Ejected
                 </h2>
-                <p className="mt-2 text-sm text-[#94A3B8]">{lastElimination.reason}</p>
               </div>
             )}
 
@@ -184,6 +189,11 @@ export const EliminationPage: React.FC = () => {
                 <>
                   <Trophy className="h-4 w-4" />
                   View Final Standings & Winners
+                </>
+              ) : !runsEvent ? (
+                <>
+                  Back to the Mission
+                  <ArrowRight className="h-4 w-4" />
                 </>
               ) : (
                 <>

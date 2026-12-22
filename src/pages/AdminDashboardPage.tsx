@@ -17,12 +17,14 @@ import {
   Sparkles,
   Activity,
   SkipForward,
+  LogOut,
 } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
 import { Navbar } from '@/components/layout/Navbar';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
@@ -72,6 +74,7 @@ export const AdminDashboardPage: React.FC = () => {
     updateScoring,
     toggleWinnerAnnouncement,
     resetDemo,
+    logout,
   } = useGame();
 
   const { playSfx } = useSound();
@@ -131,18 +134,33 @@ export const AdminDashboardPage: React.FC = () => {
               })}
             </nav>
 
-            <div className="mt-5 border-t border-[#243047] pt-4">
+            <div className="mt-5 space-y-2.5 border-t border-[#243047] pt-4">
+              {DEMO_MODE ? (
+                <TacticalButton
+                  variant="primary"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => {
+                    resetDemo();
+                    pushToast('DEMO RESET', 'All 5 zones and 55 squads restored to default state.', 'cyan');
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Demo State
+                </TacticalButton>
+              ) : (
+                <p className="text-xs leading-relaxed text-amber-300">
+                  Sample data: changes here stay in this browser and reach no team.
+                </p>
+              )}
               <TacticalButton
-                variant="primary"
+                variant="ghost"
                 size="sm"
                 className="w-full"
-                onClick={() => {
-                  resetDemo();
-                  pushToast('DEMO RESET', 'All 5 zones and 55 squads restored to default state.', 'cyan');
-                }}
+                onClick={logout}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Demo State
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out
               </TacticalButton>
             </div>
           </HudPanel>
@@ -712,16 +730,18 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <TacticalButton
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      simulateRemainingVotes(selectedZone, false);
-                      pushToast('BALLOTS SIMULATED', `Zone ${selectedZone} ballots cast.`, 'cyan');
-                    }}
-                  >
-                    Simulate Zone Ballots
-                  </TacticalButton>
+                  {DEMO_MODE && (
+                    <TacticalButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        simulateRemainingVotes(selectedZone, false);
+                        pushToast('BALLOTS SIMULATED', `Zone ${selectedZone} ballots cast.`, 'cyan');
+                      }}
+                    >
+                      Simulate Zone Ballots
+                    </TacticalButton>
+                  )}
                   <TacticalButton
                     variant="primary"
                     size="sm"
@@ -764,7 +784,7 @@ export const AdminDashboardPage: React.FC = () => {
 
           {/* ==================== TAB: SCORING & WINNERS ==================== */}
           {tab === 'leaderboard' && (
-            <div className="grid gap-5 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <HudPanel tone="default" className="p-5 lg:col-span-5">
                 <h3 className="font-heading text-base font-bold uppercase text-[#E2E8F0]">
                   Scoring Weights & Winners

@@ -120,9 +120,9 @@ export const EVENT_RULES: RuleItem[] = [
     category: 'gameplay',
   },
   {
-    title: 'Majority Zone Voting (>50%)',
+    title: 'One-Third Zone Voting',
     description:
-      'One vote per active team per round. More than 50% of valid zone votes are required to eliminate a suspect; ties or no majority result in no ejection.',
+      'One vote per active team per round. The team with the most votes is ejected if it holds at least one third of the valid votes. A tie, or Skip in the lead, ejects nobody.',
     category: 'voting',
   },
   {

@@ -4,7 +4,9 @@ import { GameProvider } from '@/context/GameContext';
 import { SoundProvider } from '@/context/SoundContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AirlockTransition } from '@/components/game/AirlockTransition';
-import { DemoControlBar } from '@/components/layout/DemoControlBar';
+import { FanNotice } from '@/components/layout/FanNotice';
+import { RequireAdmin } from '@/components/layout/RequireAdmin';
+import { DEMO_MODE } from '@/config/runtimeMode';
 import { LandingPage } from '@/pages/LandingPage';
 
 const RegisterPage = lazy(() =>
@@ -44,6 +46,13 @@ const AdminDashboardPage = lazy(() =>
   import('@/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
 );
 
+// A production build has no demo bar at all: the constant folds, and its chunk is never emitted.
+const DemoControlBar = DEMO_MODE
+  ? lazy(() =>
+      import('@/components/layout/DemoControlBar').then((m) => ({ default: m.DemoControlBar })),
+    )
+  : null;
+
 const MissionLoader: React.FC = () => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B0F1A] text-[#00E5FF]">
     <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#243047] border-t-[#00E5FF]" />
@@ -74,12 +83,24 @@ export const App: React.FC = () => {
                   <Route path="/voting" element={<VotingPage />} />
                   <Route path="/elimination" element={<EliminationPage />} />
                   <Route path="/leaderboard" element={<LeaderboardPage />} />
-                  <Route path="/admin" element={<AdminDashboardPage />} />
+                  <Route
+                    path="/admin"
+                    element={
+                      <RequireAdmin>
+                        <AdminDashboardPage />
+                      </RequireAdmin>
+                    }
+                  />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
+              <FanNotice />
             </AirlockTransition>
-            <DemoControlBar />
+            {DemoControlBar && (
+              <Suspense fallback={null}>
+                <DemoControlBar />
+              </Suspense>
+            )}
           </BrowserRouter>
         </GameProvider>
       </ToastProvider>

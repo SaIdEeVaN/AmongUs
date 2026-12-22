@@ -101,7 +101,7 @@ export const ImpostorRevealPage: React.FC = () => {
             transition={{ delay: 0.12, type: 'spring', stiffness: 120 }}
             className="font-display game-title-stroke mt-1 text-5xl uppercase tracking-[0.14em] text-[#FF3B3B] sm:text-7xl"
             style={{
-              textShadow: '0 0 36px rgba(255,59,59,0.8), 0 8px 24px rgba(0,0,0,0.95)',
+              textShadow: '0 0 6px rgba(0,0,0,0.95), 0 0 18px rgba(0,0,0,0.9), 0 8px 24px rgba(0,0,0,0.95)',
             }}
           >
             IMPOSTOR
@@ -119,7 +119,7 @@ export const ImpostorRevealPage: React.FC = () => {
           className="mx-auto w-full max-w-4xl"
         >
           <HudPanel tone="red" className="p-5 sm:p-6">
-            <div className="grid items-center gap-5 md:grid-cols-12">
+            <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-12">
               <div className="md:col-span-7">
                 <div className="mb-2 flex flex-wrap items-center gap-2.5">
                   <span className="font-heading flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#FF3B3B]">
