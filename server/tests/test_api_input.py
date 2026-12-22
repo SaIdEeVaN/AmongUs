@@ -240,3 +240,23 @@ def test_a_password_changed_in_the_secrets_file_takes_over_at_the_next_start(wor
     assert client.get("/api/admin/overview", headers=kept).status_code == 200
     login = lambda password: client.post("/api/staff/login", json={"username": "mod1", "password": password}).status_code
     assert login(before) == 401 and login("rotated-pass") == 200
+
+
+def damaged_zips():
+    good = make_zip(passed=[])
+    directory = good.index(b"PK\x01\x02")
+    version = bytearray(good)
+    version[directory + 6] = 99  # "version needed to extract"
+    name = bytearray(good)
+    name[directory + 9] |= 0x08  # the name claims to be UTF-8 ...
+    name[directory + 46] = 0xFF  # ... and is not
+    content = bytearray(good)
+    content[good.index(b"team copy")] ^= 1  # checksum no longer matches
+    return [bytes(version), bytes(name), bytes(content)]
+
+
+@pytest.mark.parametrize("index", range(3))
+def test_a_damaged_zip_is_refused(world, index):
+    world.start()
+    reply = world.client.post("/api/ship/submit", headers=world.team("T01"), content=damaged_zips()[index])
+    assert reply.status_code == 400, reply.text

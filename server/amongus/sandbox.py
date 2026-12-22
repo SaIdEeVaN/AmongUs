@@ -38,7 +38,7 @@ def inspect_zip(data):
         raise SubmissionError("zip is larger than %d KB" % (MAX_ZIP_BYTES // 1024))
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+    except Exception:  # a damaged directory also raises NotImplementedError, UnicodeDecodeError and others
         raise SubmissionError("not a zip file")
     infos = archive.infolist()
     if len(infos) > MAX_MEMBERS:
@@ -49,6 +49,12 @@ def inspect_zip(data):
         name = info.filename
         if name.startswith("/") or ".." in name.replace("\\", "/").split("/") or ":" in name.split("/")[0]:
             raise SubmissionError("unsafe path in zip: %r" % name)
+    try:  # sizes are bounded above; a member that cannot be read (bad checksum, encrypted) is found now, not in the scorer
+        damaged = archive.testzip()
+    except Exception:
+        damaged = True
+    if damaged:
+        raise SubmissionError("the zip is damaged")
     return archive
 
 
