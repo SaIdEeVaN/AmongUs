@@ -91,7 +91,8 @@ Use **Sign out** before handing over a laptop. It revokes that browser session, 
 If the portal cannot confirm sign-out, it clears this browser and warns that the server session may still be active.
 A manual snapshot restore retains only sessions still active from the snapshot. Anyone who joined later must sign in again.
 A snapshot taken during a round comes back paused at the moment it was saved: check the screens, then resume the clock.
-Sessions expire 12 hours after sign-in. Set `AMONGUS_SESSION_HOURS` to a whole number from 1 to 168 if the schedule
+To change a leaked staff password, edit it in `data/secrets.json` and restart the server: that account is signed out
+everywhere. Sessions expire 12 hours after sign-in. Set `AMONGUS_SESSION_HOURS` to a whole number from 1 to 168 if the schedule
 requires a different window. Changing a team PIN signs that team out on all devices.
 
 Then in `/admin`:

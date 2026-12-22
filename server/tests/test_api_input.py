@@ -3,6 +3,7 @@ import asyncio
 import concurrent.futures
 import csv
 import io
+import json
 import threading
 
 import pytest
@@ -216,3 +217,26 @@ def test_a_second_server_on_one_data_folder_does_not_start(tmp_path):
         app()  # opening the folder without serving it (seed, export) still works
     with TestClient(app()):
         pass  # and the lock goes with the server
+
+
+def test_a_failing_first_backup_folder_does_not_cost_the_standby_copy(world, tmp_path):
+    broken = tmp_path / "not-a-folder"
+    broken.write_text("x")
+    status = world.game.backup_to(broken, tmp_path / "standby")
+    assert status["error"] and (tmp_path / "standby" / "event-latest.sqlite").exists()
+
+
+def test_a_password_changed_in_the_secrets_file_takes_over_at_the_next_start(world):
+    old = world.staff("mod1")
+    before = world.secrets["mod1"]
+    path = world.game.data_dir / "secrets.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["staff"]["mod1"] = "rotated-pass"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    kept = world.staff("admin")
+    client = TestClient(create_app(data_dir=world.game.data_dir, pack_dir=PACK, demo=False, now=world.clock,
+                                   scorer=world.game.scorer, start_loops=False))
+    assert client.get("/api/mod/overview", headers=old).status_code == 401
+    assert client.get("/api/admin/overview", headers=kept).status_code == 200
+    login = lambda password: client.post("/api/staff/login", json={"username": "mod1", "password": password}).status_code
+    assert login(before) == 401 and login("rotated-pass") == 200

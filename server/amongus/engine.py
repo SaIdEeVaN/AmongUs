@@ -158,12 +158,19 @@ class GameCore:
                 self.db.execute("UPDATE sessions SET token = ? WHERE token = ?", (_session_key(row["token"]), row["token"]))
 
     def ensure_staff(self, accounts):
-        """accounts: {username: (role, zone, password)}. Existing accounts keep their password."""
+        """accounts: {username: (role, zone, password)}, from secrets.json. A password changed there takes over, and signs
+        that account out everywhere."""
         for username, (role, zone, password) in accounts.items():
-            if not self.db.one("SELECT 1 FROM staff WHERE username = ?", (username,)):
-                salt = secrets.token_hex(8)
-                self.db.execute("INSERT INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
+            row = self.db.one("SELECT pw_hash, salt FROM staff WHERE username = ?", (username,))
+            if row and hmac.compare_digest(row["pw_hash"], _hash(password, row["salt"])):
+                continue
+            salt = secrets.token_hex(8)
+            with self.db.tx():
+                self.db.execute("INSERT OR REPLACE INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
                                 (username, role, zone, _hash(password, salt), salt))
+                if row:
+                    self.db.execute("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", (username,))
+                    self.db.audit("system", "staff_password_changed", username)
 
     def _attempt(self, key):
         """Count a sign-in before it is checked, so that guesses sent all at once cannot all get in under the limit.
@@ -775,8 +782,14 @@ class GameCore:
             with TemporaryDirectory(prefix=".backup-", dir=self.data_dir) as scratch:
                 copy = Path(scratch) / BACKUP_NAME
                 write_backup(self, copy)
-                for directory in directories:
-                    publish_backup(copy, directory)
+                failed = []
+                for directory in directories:  # one full or unplugged disk must not cost the copy on the other
+                    try:
+                        publish_backup(copy, directory)
+                    except OSError as error:
+                        failed.append(str(error))
+                if failed:
+                    raise OSError("; ".join(failed))
             self.backup_status = {"last": self.now(), "error": None, "stamp": stamp}
         except Exception as error:
             self.backup_status = {"last": self.backup_status.get("last"), "error": str(error)}
