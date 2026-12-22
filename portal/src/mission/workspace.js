@@ -438,7 +438,10 @@ export function useWorkspace({ team, enabled, running, round, rev, rt, hardStop,
     if (!view) return
     const sub = view.submission
     if (toldScored.current === null) { toldScored.current = sub?.status === 'scored' ? sub.id : 0; return }  // the first answer is history: never announce it
-    if (sub?.status === 'scored' && sub.id !== toldScored.current) {
+    if (sub?.status === 'error' && sub.id !== toldScored.current) {
+      toldScored.current = sub.id
+      toast('Your upload could not be scored. Press Submit fix again, and tell your moderator if it keeps happening.', 'err', 'NOT SCORED')
+    } else if (sub?.status === 'scored' && sub.id !== toldScored.current) {
       toldScored.current = sub.id
       toast(sub.summary ? `${sub.summary.hidden_passed} hidden checks passed${sub.summary.visible_green ? ', visible tests green' : ''}.` : 'Scored.', 'ok', 'TASK COMPLETED')
     }

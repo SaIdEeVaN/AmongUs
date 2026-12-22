@@ -300,8 +300,9 @@ function RoundWorkspace({ state, rt, toast }) {
                     </div>
                   </section>
                   <div className="max-lg:order-2"><OutputPanel run={ws.run} phase={phase} total={ws.total} onServer={ws.onServer} unavailable={unavailable} limitSeconds={ws.onServer ? 20 : 25} command={RUN_COMMANDS[ws.language] || '$ pytest tests'} /></div>
-                  <div className="mission-actions flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] max-lg:order-3">
+                  <div className="mission-actions flex flex-wrap items-center justify-between gap-3 max-md:fixed max-md:inset-x-2 max-md:bottom-[4.3rem] max-md:z-30 max-md:rounded-xl max-md:border max-md:border-cyan/50 max-md:bg-[#071022]/95 max-md:p-2 max-md:shadow-[0_-8px_24px_rgba(0,0,0,.6)] md:sticky md:bottom-2 md:z-20 md:rounded-xl md:border md:border-cyan/30 md:bg-[#071022]/95 md:p-2 max-lg:order-3">
                     <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted md:flex">
+                      {ran && !ws.run.stale ? <span className={failed ? 'text-coral' : 'text-mint'}>{failed ? `${failed} failed, ${passed} passed` : `All ${passed} visible tests pass`}</span> : null}
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>Enter</kbd> run</span>
                       <span><kbd className={kbd}>Ctrl</kbd> + <kbd className={kbd}>S</kbd> save</span>
                       <span className="min-w-0 truncate">{sub || m.upload ? <>Last upload: <strong className="text-ink">{sub?.status || m.upload.status}</strong>{sub?.summary ? ` · ${sub.summary.hidden_passed} hidden checks passed` : ''} · {ago(sub?.received_at || m.upload.at)}</> : 'Not uploaded yet: your work goes up by itself at the hard stop.'}</span>
