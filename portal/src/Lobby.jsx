@@ -51,6 +51,7 @@ export default function Lobby({ state }) {
                 {running
                   ? <Link to="/mission" className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12 no-underline">Go to the mission <Icon name="arrow" size={16} /></Link>
                   : <button type="button" disabled={!lobby.reveal_open} onClick={() => navigate('/role')} className="btn btn-primary flex w-full items-center justify-center gap-2 !min-h-12">Receive secret role <Icon name="arrow" size={16} /></button>}
+                {lobby.status === 'setup' && <Link to="/practice" className="btn btn-outline flex w-full items-center justify-center gap-2 !min-h-12 no-underline">Warm up: practice round</Link>}
               </div>
             </section>
 

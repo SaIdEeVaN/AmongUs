@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadPyodide } from '../public/runtime/pyodide-314.0.8/pyodide.mjs'
 import { summarize } from '../src/mission/results.js'
+import { START, bundle as practiceBundle, fixFirstBug, sabotage } from '../src/practice.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..')
@@ -48,5 +49,11 @@ for (const [number, round] of Object.entries(rounds)) {
     check(Object.keys(before.modules).sort().join() === 'accounts,billing,inventory,reports,shipping', 'R1: results are grouped by module for the Mission panel')
   }
 }
+const practice = (text) => go(practiceBundle(text).files).rows
+const reds = (rows) => rows.filter((r) => r.outcome !== 'passed').map((r) => r.id.split('::')[1])
+check(reds(practice(START)).join() === 'test_total_counts_every_price', 'practice: the file as handed out fails exactly one test')
+const fixed = fixFirstBug(START)
+check(practice(fixed).length === 3 && !reds(practice(fixed)).length, 'practice: fixing that line turns all three green')
+check(reds(practice(sabotage(fixed))).join() === 'test_shipping_is_free_from_50', 'practice: the sabotage breaks a different test')
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED')
 process.exit(failures ? 1 : 0)

@@ -10,6 +10,7 @@ import Board from './Board.jsx'
 import Clues from './Clues.jsx'
 import Mission from './Mission.jsx'
 import Report from './Report.jsx'
+import Practice from './Practice.jsx'
 import Result from './Result.jsx'
 import Role from './Role.jsx'
 import Voting from './Voting.jsx'
@@ -23,7 +24,7 @@ import { previewEnabled, setPreview, usePreview } from './preview.js'
 
 const TITLES = {
   '/': 'Home', '/login': 'Team login', '/register': 'Registration', '/lobby': 'Lobby', '/mission': 'Mission',
-  '/role': 'Private role', '/clues': 'Clues', '/voting': 'Voting', '/result': 'Round result', '/leaderboard': 'Leaderboard', '/report': 'Team report',
+  '/role': 'Private role', '/clues': 'Clues', '/voting': 'Voting', '/result': 'Round result', '/leaderboard': 'Leaderboard', '/report': 'Team report', '/practice': 'Practice',
 }
 const PUBLIC = ['/', '/login', '/register']
 
@@ -143,6 +144,7 @@ function GameShell({ route }) {
           {route === '/result' && <Result state={state} rt={rt} />}
           {route === '/leaderboard' && <Board state={state} />}
           {route === '/report' && <Report />}
+          {route === '/practice' && <Practice state={state} />}
         </div>
       )}
       {!preview && <footer className="-mt-20 pb-24 text-center text-xs font-bold text-muted md:hidden">Signed in as {state.team.id} · <button type="button" className="underline" onClick={leave}>Sign out</button></footer>}
