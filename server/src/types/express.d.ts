@@ -4,6 +4,8 @@ export interface AuthenticatedContext {
   userId: string;
   accountRole: AccountRole;
   teamId?: string;
+  /** Participants only: their own zone's row. */
+  zoneId?: string;
   zoneCode?: ZoneCode;
 }
 

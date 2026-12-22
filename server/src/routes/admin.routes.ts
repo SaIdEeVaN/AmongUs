@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { AccountRole } from '@prisma/client';
+import { findActiveEventId } from '../db/activeEvent.js';
 import { prisma } from '../db/prisma.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { AppError } from '../middleware/errorHandler.js';
 
 export const adminRouter = Router();
 
@@ -9,18 +11,19 @@ adminRouter.use(requireAuth, requireRole(AccountRole.ADMIN, AccountRole.MODERATO
 
 /**
  * GET /api/v1/admin/overview
- * Role-protected staff command overview (moderators are scoped to their assigned zone).
+ * Role-protected staff command overview (moderators are scoped to their assigned zone, and refused until they have one).
  */
 adminRouter.get('/overview', async (req, res, next) => {
   try {
     const auth = req.auth!;
-    const zoneWhere =
-      auth.accountRole === AccountRole.MODERATOR && auth.zoneCode
-        ? { code: auth.zoneCode }
-        : undefined;
+    const isAdmin = auth.accountRole === AccountRole.ADMIN;
+    if (!isAdmin && !auth.zoneCode) {
+      throw new AppError(403, 'ZONE_NOT_ASSIGNED', 'No zone is assigned to this moderator yet');
+    }
 
+    const eventId = (await findActiveEventId()) ?? '';
     const zones = await prisma.gameZone.findMany({
-      where: zoneWhere,
+      where: isAdmin ? { eventId } : { eventId, code: auth.zoneCode },
       orderBy: { code: 'asc' },
       select: {
         id: true,
@@ -38,7 +41,7 @@ adminRouter.get('/overview', async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
-        scope: auth.accountRole === AccountRole.ADMIN ? 'ALL_ZONES' : `ZONE_${auth.zoneCode}`,
+        scope: isAdmin ? 'ALL_ZONES' : `ZONE_${auth.zoneCode}`,
         zones,
       },
     });
