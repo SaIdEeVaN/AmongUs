@@ -38,7 +38,7 @@ before(async () => {
   const url = new URL(configured);
   url.searchParams.set('schema', schema);
   process.env.DATABASE_URL = url.href;
-  execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate'], { cwd: serverDir, stdio: 'pipe' });
+  execFileSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: serverDir, stdio: 'pipe' });
   execFileSync(process.execPath, ['--import', 'tsx', 'prisma/seed.ts'], { cwd: serverDir, stdio: 'pipe' });
   ({ prisma } = await import('../db/prisma.js'));
   const { createApp } = await import('../app.js');
@@ -113,4 +113,11 @@ test('a removed team frees its seat, and the event limit holds when the zones ha
   assert.equal((await call('POST', '/auth/register', { body: form(900) })).status, 409);
   await prisma.event.updateMany({ data: { maxTeams: 60 } });
   assert.equal((await call('POST', '/auth/register', { body: form(900) })).body.data.teamCode, 'C05');
+});
+
+test('a newer event can hand out the same team codes again', { skip }, async () => {
+  await prisma.event.create({ data: { slug: 'next-event', zones: { create: { code: 'A', name: 'Zone A' } } } });
+  const registered = await call('POST', '/auth/register', { body: form(901) });
+  assert.equal(registered.status, 201, registered.text);
+  assert.equal(registered.body.data.teamCode, 'A01');
 });

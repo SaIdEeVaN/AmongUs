@@ -177,7 +177,8 @@ authRouter.post('/register', requireRegistrationCode, validateBody(registerTeamS
           const user = await tx.user.create({
             data: {
               email: member.email,
-              username: `${teamCode.toLowerCase()}_p${slotNumber}`,
+              // Team codes repeat from one event to the next and usernames are unique across all of them.
+              username: `${teamCode.toLowerCase()}_p${slotNumber}_${created.id}`,
               passwordHash: accessCodeHash,
               accountRole: AccountRole.PARTICIPANT,
             },
