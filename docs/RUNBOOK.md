@@ -52,6 +52,7 @@ requires a different window. Changing a team PIN signs that team out on all devi
 
 Then in `/admin`:
 
+- [ ] **Pre-flight check** (top of the page): nothing says *stop*, and you have read every *check*. Press **Test the scoring sandbox**: every test must pass.
 - [ ] **Runner** reads `docker` (an amber `local (not isolated)` means the sandbox image is missing).
 - [ ] **Assign zones and roles**; the seed is logged and a sealed list is saved as `data/roles_sealed_<seed>.json`. Print it, seal it, give a second copy to a judge.
 - [ ] **Print team cards and ballots** (PINs are on the cards; spare cards for walk-ins).
@@ -59,6 +60,9 @@ Then in `/admin`:
 - [ ] Load: `python -m sim.portal_load --url http://SERVER:8000 --teams 70 --per-team 2 --projectors 3 --ramp 30 --seconds 120` (browser-like, both members of every team, must print PASS; run it from another laptop, since the server's own machine skips the abuse limits) and `python -m sim.bots --url http://SERVER:8000 --teams 70` (the real git, ship and sandbox pipeline, zero errors), both against a copy.
 - [ ] **Save snapshot** named `event`. After the dry round, **Restore** it and the database is back to a clean event.
 - [ ] Server, standby and router on separate power; UPS for server and router if you have one.
+
+While teams wait for round 1, ask them to open **Warm up: practice round** from the lobby. It takes about five minutes, is not
+scored, and is the first time most of them meet the editor. After the finale each team can open **See your team report** from the leaderboard.
 
 ## 4. Event-day run sheet
 
