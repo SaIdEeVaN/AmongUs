@@ -3,7 +3,6 @@
 Nothing here hands a role, an ally, a PIN, an e-mail address or a phone number to anyone but the admin. The lobby is
 what a team may know before the game: who is in its zone, whether their laptops are ready, when the MC starts.
 """
-import csv
 import hmac
 import io
 import re
@@ -11,6 +10,7 @@ import re
 from . import config
 from .db import dumps, loads
 from .engine import TIERS, GameError
+from .sheet import SheetWriter
 
 # Cosmetic names for the zone numbers (the numbers stay the identity: moderator modN, seat Z3-07, the printed cards).
 ZONE_NAMES = ("Cafeteria", "Navigation", "Reactor", "Electrical", "Medbay", "Weapons", "Shields", "Storage")
@@ -160,7 +160,7 @@ class LobbyMixin:
 
     def registrations_csv(self):
         out = io.StringIO()
-        writer = csv.writer(out, lineterminator="\n")
+        writer = SheetWriter(out)
         writer.writerow(["team", "name", "member_1", "member_2", "email_1", "email_2", "phone", "college", "tier", "zone_preference", "registered_at"])
         for r in self.db.query("SELECT t.id, t.name, t.members, t.tier, g.* FROM registrations g JOIN teams t ON t.id = g.team_id ORDER BY t.id"):
             members, emails = loads(r["members"], []), loads(r["emails"], [])

@@ -1,6 +1,7 @@
 """Hostile or broken requests: nothing is stored that a screen cannot show, and nothing answers with a server error."""
 import concurrent.futures
-import json
+import csv
+import io
 
 import pytest
 from fastapi.testclient import TestClient
@@ -101,3 +102,19 @@ def test_a_registration_list_must_be_a_list(bare, field):
     bare.game.set_registration(True)
     body = {"name": "N", "members": ["a", "b"], "emails": ["a@b.co"], "tier": "beginner", "consent": True, field: True}
     assert bare.post({}, "/api/register", body).status_code == 400
+
+
+def test_exports_hold_no_formulas(bare):
+    bare.game.set_registration(True)
+    body = {"name": '=HYPERLINK("http://x","y")', "members": ["+1+1", "@b"], "phone": "+919812345678", "college": "-2+3",
+            "tier": "beginner", "consent": True}
+    team = bare.post({}, "/api/register", body).json()["team"]["id"]
+    bare.post(bare.staff("judge1"), "/api/admin/adjust", {"team": team, "points": -5, "reason": "a\r=1+1"})
+    for kind in ("registrations", "scores", "totals", "roles", "audit"):
+        text = bare.get(bare.staff("admin"), "/api/admin/export/%s.csv" % kind).text
+        for row in csv.reader(io.StringIO(text, newline="")):
+            for value in row:
+                assert value[:1] not in ("=", "@") and (value[:1] not in "+-" or value.lstrip("+-").replace(".", "").isdigit() or not value), (kind, value)
+    registrations = bare.get(bare.staff("admin"), "/api/admin/export/registrations.csv").text
+    assert "'=HYPERLINK" in registrations and ",+919812345678," in registrations
+    assert ",-5.0," in bare.get(bare.staff("admin"), "/api/admin/export/scores.csv").text
