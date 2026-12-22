@@ -42,7 +42,7 @@ function ShipPanel({ state, toast }) {
       <div className="bg-[#040913] px-4 py-2">
         <Line cmd="ship doctor" tone={m.doctor ? (m.doctor.ok ? 'ok' : 'bad') : 'dim'} at={m.doctor?.at}>{m.doctor ? (m.doctor.ok ? 'every check passed' : 'a check failed: run it again') : 'not run yet'}</Line>
         <Line cmd="ship start" tone="ok">release R{ev.round} ready</Line>
-        <Line cmd="ship watch" tone={m.drops ? 'ok' : 'dim'}>{m.drops ? `${m.drops} signed patch${m.drops === 1 ? '' : 'es'} applied this round` : 'listening for signed patches'}</Line>
+        <Line cmd="ship watch" tone={m.drops ? 'ok' : 'dim'}>{m.drops ? `${m.drops} signed patch${m.drops === 1 ? '' : 'es'} dropped in your zone this round` : 'listening for signed patches'}</Line>
         <Line cmd="ship test" tone={tests ? (tests.failed ? 'bad' : 'ok') : 'dim'} at={tests?.at}>{tests ? `${tests.passed} passing · ${tests.failed} failing` : 'no run yet'}</Line>
         <Line cmd="ship upload" tone={m.upload ? (m.upload.late ? 'bad' : 'ok') : 'dim'} at={m.upload?.at}>{m.upload ? `${m.upload.status}${m.upload.late ? ' · late' : ' · on time'}` : state.uploads ? 'goes up automatically at 22:00' : 'switched off on this server'}</Line>
       </div>
@@ -331,7 +331,7 @@ function RoundWorkspace({ state, rt, toast }) {
               <Card title="Round info" className="max-lg:order-7">
                 <Row label="Team"><Mono className="text-cyan">{state.team.id}</Mono> · {state.team.name}</Row>
                 <Row label="Attempts"><Mono>{m.attempts}</Mono></Row>
-                <Row label="Team score"><Mono className="text-mint">{state.scores.total} pts</Mono></Row>
+                <Row label="Bug-fix score"><Mono className="text-mint">{state.scores.total} pts</Mono></Row>
                 <Row label="Clue status">{clueReady ? <Chip tone="mint">Ready</Chip> : <Chip tone="amber"><i className="size-1.5 rounded-full bg-current" />Pending</Chip>}</Row>
               </Card>
               <Card title="Patch drops" aside={<Chip tone="muted">{m.drops} landed</Chip>} className="max-lg:order-8"><DropTimeline ev={ev} rt={rt} /></Card>
@@ -339,7 +339,6 @@ function RoundWorkspace({ state, rt, toast }) {
                 <Row label={`Zone ${state.team.zone} reactor`}>{meltdown ? <span className="text-coral">Meltdown</span> : <span className="text-mint">Online</span>}</Row>
                 <Row label="Patches landed"><Mono>{m.drops}</Mono></Row>
                 <Row label="Moderator"><Mono>mod{state.team.zone}</Mono></Row>
-                <Row label="Standing">{state.scores.rank ? `#${state.scores.rank} of ${state.scores.zone_size}` : '–'}</Row>
                 <div>
                   <div className="mb-1.5 flex justify-between text-[.6rem] font-extrabold uppercase tracking-wider text-muted"><span>5-round progress</span><span>{ev.round} / {ev.total_rounds}</span></div>
                   <div className="grid grid-cols-5 gap-1.5">{Array.from({ length: ev.total_rounds }, (_, i) => <i key={i} className={`h-1.5 rounded ${i + 1 < ev.round ? 'bg-mint' : i + 1 === ev.round ? 'bg-cyan shadow-[0_0_8px_var(--color-cyan)]' : 'bg-white/10'}`} />)}</div>

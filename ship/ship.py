@@ -364,8 +364,8 @@ class Ship:
                         log("[R%d] release ready in %s%s" % (number, workdir, " (new)" if fresh else ""))
                     workdir = self.workdir(current, root)
                     if status["team_status"] == "active":
-                        for patch_id, result, detail in self.watch_once(workdir):
-                            log("[R%d] patch %s: %s%s" % (current, patch_id, result.upper(), " - " + detail if detail else ""))
+                        for _patch_id, result, detail in self.watch_once(workdir):  # the id would tell a red herring from a sabotage
+                            log("[R%d] patch: %s%s" % (current, result.upper(), " - " + detail if detail else ""))
                             if result == "conflict":
                                 log("      A volunteer must apply it by hand; the sabotage still counts. Saved in .ship/conflicts/.")
                     hard_stop = status["hard_stop"]

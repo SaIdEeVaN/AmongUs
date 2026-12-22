@@ -64,7 +64,7 @@ python -m amongus demo --lite --teams 70 --loop              # no --scale means 
 | Open | Who it is for |
 | --- | --- |
 | http://localhost:8000/ | The landing page. Teams sign in at `/login` as `T05` / PIN `1005` (any `T01`..`T70`, PIN `1001`..`1070`), or register a new team at `/register` |
-| http://localhost:8000/projector | The one global screen: timer, leaderboard, Reactor alarm, finale |
+| http://localhost:8000/projector | The one global screen: timer, who is still in, Reactor alarm, finale |
 | http://localhost:8000/mod | Zone moderators: `mod1`..`mod8` (one per zone, five by default), password `demo` |
 | http://localhost:8000/admin | Admin, MC and judges: `admin`, `mc`, `judge1`, `judge2`, password `demo` |
 
@@ -124,7 +124,7 @@ differ). It follows a screen recording of a themed event site that the organizer
 | 09 Clue reveal | `/clues` | The moderator-approved clue, published tips, the zone's clue log |
 | 10 Voting | `/voting` | The ballot: a card per team, Skip, evidence, the turnout count. The rule is this repository's (a third of the valid votes), not a majority |
 | 11 Round result | `/result` | The tally and, if someone is ejected, their role |
-| 12 Leaderboard and podium | `/leaderboard` | Totals all game; roles and the fixes / sabotage / votes split only after the MC starts the finale |
+| 12 Leaderboard and podium | `/leaderboard` | Who is still in during the game; totals, roles and the fixes / sabotage / votes split once the finale reaches the results |
 | 13 Admin dashboard | `/admin` | Also `/mod` (moderators) and `/projector` (the one global screen) |
 
 * **Screen tour.** Only a showcase server (it says so in `/api/health`) offers a pill that opens a tour of screens 01 to 12 on sample data, as

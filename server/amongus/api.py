@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Res
 from starlette.concurrency import run_in_threadpool
 
 from . import config
-from .engine import GameError
+from .engine import GameError, number_in
 from .guard import client_address
 
 
@@ -197,7 +197,7 @@ def build_router(game):
 
     @router.post("/ship/applied")
     def ship_applied(body: dict = Body(...), s=Depends(team_session)):
-        game.ship_applied(s["subject"], int(body.get("event")), body.get("status"), body.get("detail", ""))
+        game.ship_report_patch(s["subject"], body.get("event"), body.get("status"), body.get("detail", ""))
         return {"ok": True}
 
     @router.post("/ship/test-report")
@@ -314,7 +314,7 @@ def build_router(game):
 
     @router.post("/mod/conflict")
     def mod_conflict(body: dict = Body(...), s=Depends(mod_or_admin)):
-        game.resolve_conflict(int(body.get("event")), body.get("team"), s["subject"])
+        game.resolve_conflict(number_in(body.get("event"), "The patch number", whole=True), body.get("team"), s["subject"], None if s["role"] == "admin" else s["zone"])
         return {"ok": True}
 
     @router.post("/mod/dispute")
@@ -338,8 +338,8 @@ def build_router(game):
         return {"ok": True}
 
     @router.post("/admin/finale")
-    def admin_finale(s=Depends(mc_or_admin)):
-        game.start_finale(s["subject"])
+    def admin_finale(body: dict = Body(default={}), s=Depends(mc_or_admin)):
+        game.start_finale(s["subject"], early=body.get("early") is True)
         return {"ok": True}
 
     @router.post("/admin/notice")
@@ -363,7 +363,7 @@ def build_router(game):
     def admin_round(action: str, body: dict = Body(default={}), s=Depends(admin_only)):
         actor = s["subject"]
         if action == "start":
-            game.start_round(int(body.get("round") or game.event()["round_no"] + 1), actor)
+            game.start_round(number_in(body.get("round") or game.event()["round_no"] + 1, "The round", whole=True), actor)
         elif action == "pause":
             game.pause(actor)
         elif action == "resume":
@@ -403,7 +403,7 @@ def build_router(game):
 
     @router.post("/admin/override")
     def admin_override(body: dict = Body(...), s=Depends(judge_or_admin)):
-        game.override_test(int(body.get("round")), body.get("team") or None, body.get("test"), bool(body.get("pass")), body.get("reason", ""), s["subject"])
+        game.override_test(number_in(body.get("round"), "The round", whole=True), body.get("team") or None, body.get("test"), bool(body.get("pass")), body.get("reason", ""), s["subject"])
         return {"ok": True}
 
     @router.post("/admin/submission/{submission_id}/accept")
@@ -427,7 +427,7 @@ def build_router(game):
     @router.get("/admin/disputes")
     def admin_disputes(s=Depends(judge_or_admin)):
         return {"disputes": game.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 60"),
-                "late": game.db.query("SELECT id, team_id, round_no, received_at FROM submissions WHERE status = 'late' AND accepted = 0")}
+                "late": game.uploads_to_review()}
 
     @router.get("/admin/results")
     def admin_results(s=Depends(any_staff)):

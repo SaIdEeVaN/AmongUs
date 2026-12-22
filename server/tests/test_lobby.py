@@ -217,8 +217,15 @@ def test_the_public_board_hides_roles_and_the_split_until_the_finale(world):
     world.start(1)
     during = world.client.get("/api/board").json()
     assert during["revealed"] is False and len(during["rows"]) == 12 and during["results"] is None
-    assert not (keys_anywhere(during["rows"]) & {"role", "fixes", "sabotage", "votes", "ally", "pin"})
+    hidden = {"role", "fixes", "sabotage", "votes", "ally", "pin", "total", "rank"}
+    assert not (keys_anywhere(during["rows"]) & hidden)
+    world.at(1800)
+    world.game.db.execute("UPDATE event SET status = 'finished' WHERE id = 1")
     world.game.start_finale()
+    world.clock.t += 5  # the projector is still turning cards over: a phone must not run ahead of it
+    early = world.client.get("/api/board").json()
+    assert early["revealed"] is False and early["results"] is None and not (keys_anywhere(early["rows"]) & hidden)
+    world.clock.t += 60
     after = world.client.get("/api/board").json()
     assert after["revealed"] is True and {r["role"] for r in after["rows"]} >= {"impostor", "crewmate"} and "fixes" in after["rows"][0]
     assert after["results"]["prizes"]

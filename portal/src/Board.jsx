@@ -16,16 +16,13 @@ const PLACE = {
 
 function Podium({ board, me }) {
   const byId = Object.fromEntries(board.rows.map((r) => [r.id, r]))
-  const prizes = board.revealed && board.results?.prizes
-  const cards = prizes
-    ? prizes.map((p) => ({ place: p.place, amount: p.amount, row: byId[p.team], note: p.team ? `${KIND[p.kind]}${p.tie ? ' · judges decide' : ''}` : '' }))
-    : board.rows.slice(0, 3).map((row, i) => ({ place: i + 1, row }))
+  const cards = (board.results?.prizes || []).map((p) => ({ place: p.place, amount: p.amount, row: byId[p.team], note: p.team ? `${KIND[p.kind]}${p.tie ? ' · judges decide' : ''}` : '' }))
 
   return (
     <section className="hull hull-gold flex flex-col gap-4 p-3 sm:p-5" aria-label="Podium">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 flex items-center gap-2 font-display text-base font-bold uppercase tracking-wide">
-          <Icon name="trophy" size={20} className="text-amber" />{board.revealed ? 'Championship prizes' : 'Current leaders'}
+          <Icon name="trophy" size={20} className="text-amber" />Championship prizes
         </h2>
         <span className="font-mono text-sm font-bold text-amber">₹10,000 prize pool</span>
       </div>
@@ -39,7 +36,7 @@ function Podium({ board, me }) {
               </span>
               <div className="min-w-0">
                 <span className="rounded-md bg-amber px-2 py-0.5 font-display text-[.7rem] font-bold uppercase tracking-wider text-[#2b1d00] md:absolute md:-top-2 md:left-1/2 md:-translate-x-1/2 md:whitespace-nowrap">
-                  {board.revealed ? prize : `Leader #${place}`}{amount ? ` · ₹${amount.toLocaleString('en-IN')}` : ''}
+                  {prize}{amount ? ` · ₹${amount.toLocaleString('en-IN')}` : ''}
                 </span>
                 <h3 className="my-1 font-display text-lg font-bold leading-tight [overflow-wrap:anywhere] md:text-2xl">{row?.name || 'Unclaimed'}</h3>
                 {row && (
@@ -53,23 +50,23 @@ function Podium({ board, me }) {
           )
         })}
       </div>
-      <p className="m-0 text-xs font-bold text-muted">{board.revealed ? 'Prize slots depend on the share of Impostors still active after round 5. Overall rank is based on points.' : 'Roles and score breakdowns stay hidden until the finale.'}</p>
+      <p className="m-0 text-xs font-bold text-muted">Prize slots depend on the share of Impostors still active after round 5. Overall rank is based on points.</p>
     </section>
   )
 }
 
 function ScoreTable({ rows, revealed, me, myRow }) {
   return (
-    <div className="max-h-[min(32rem,65dvh)] overflow-auto rounded-lg border border-white/10" role="region" aria-label="Team scores" tabIndex={0}>
+    <div className="max-h-[min(32rem,65dvh)] overflow-auto rounded-lg border border-white/10" role="region" aria-label={revealed ? 'Team scores' : 'Teams'} tabIndex={0}>
       <table className="w-full table-fixed border-collapse text-sm lg:table-auto">
-        <caption className="sr-only">Overall rank by points across all zones</caption>
+        <caption className="sr-only">{revealed ? 'Overall rank by points across all zones' : 'Every team by zone, and whether it is still in the game'}</caption>
         <thead className="sticky top-0 z-10 bg-[#08111f] text-left text-[.65rem] uppercase tracking-wider text-muted">
           <tr>
-            <th scope="col" className="w-12 p-2 sm:w-16">Rank</th>
+            {revealed && <th scope="col" className="w-12 p-2 sm:w-16">Rank</th>}
             <th scope="col" className="p-2">Team</th>
             <th scope="col" className="hidden p-2 lg:table-cell">Zone</th>
             {revealed && ['Role', 'Fixes', 'Sabotage', 'Votes'].map((key) => <th key={key} scope="col" className="hidden p-2 lg:table-cell">{key}</th>)}
-            <th scope="col" className="w-16 p-2 text-right sm:w-24">Score</th>
+            {revealed && <th scope="col" className="w-16 p-2 text-right sm:w-24">Score</th>}
             <th scope="col" className="hidden p-2 lg:table-cell">Status</th>
           </tr>
         </thead>
@@ -79,7 +76,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
             const active = r.status === 'active'
             return (
               <tr key={r.id} ref={mine ? myRow : null} tabIndex={mine ? -1 : undefined} aria-current={mine || undefined} className={`scroll-mt-12 border-t border-white/10 focus-visible:-outline-offset-2 ${mine ? 'bg-cyan/10' : ''}`}>
-                <td className="p-2 font-mono font-bold text-muted">#{r.rank}</td>
+                {revealed && <td className="p-2 font-mono font-bold text-muted">#{r.rank}</td>}
                 <th scope="row" className="px-2 py-3 text-left">
                   <div className="flex min-w-0 items-center gap-2">
                     <span aria-hidden="true" className="hidden sm:inline"><Crew id={r.id} size={30} out={!active} /></span>
@@ -103,7 +100,7 @@ function ScoreTable({ rows, revealed, me, myRow }) {
                     <td className="hidden p-2 font-mono lg:table-cell">{r.votes}</td>
                   </>
                 )}
-                <td className="p-2 text-right font-mono font-bold">{r.total}</td>
+                {revealed && <td className="p-2 text-right font-mono font-bold">{r.total}</td>}
                 <td className="hidden p-2 lg:table-cell"><Chip tone={active ? 'mint' : 'coral'}>{active ? 'Active' : 'Ejected'}</Chip></td>
               </tr>
             )
@@ -148,21 +145,21 @@ export default memo(function Board({ state }) {
           <div className="flex min-w-0 items-center gap-3">
             <span className="hidden sm:block"><Laurel size={80} /></span>
             <div className="min-w-0">
-              <div className="kicker">{board.revealed ? 'Championship standings' : 'Live standings'}</div>
-              <h1 className="title mt-1 text-[clamp(2.1rem,6vw,3.6rem)]"><span className="skew">{board.revealed && 'Victory podium & '}Leaderboard</span></h1>
+              <div className="kicker">{board.revealed ? 'Championship standings' : 'Who is still in'}</div>
+              <h1 className="title mt-1 text-[clamp(2.1rem,6vw,3.6rem)]"><span className="skew">{board.revealed ? 'Victory podium & Leaderboard' : 'Leaderboard'}</span></h1>
             </div>
           </div>
           {mine && (
             <button type="button" onClick={findTeam} className="hull hull-cyan flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-cyan/10 sm:w-auto">
               <div className="text-sm font-extrabold">Find my team <Mono className="text-cyan">{me}</Mono></div>
-              <Mono className="text-sm font-bold">#{mine.rank} · {mine.total} pts</Mono><Icon name="arrow" className="rotate-90 text-cyan" />
+              {board.revealed && <Mono className="text-sm font-bold">#{mine.rank} · {mine.total} pts</Mono>}<Icon name="arrow" className="rotate-90 text-cyan" />
             </button>
           )}
         </header>
-        {error && <p className="hull m-0 p-3 text-amber" role="alert">Showing the last available scores. <button type="button" className="btn btn-ghost" onClick={reload}>Retry</button></p>}
-        {!board.rows.length ? <p className="hull m-0 p-5 text-muted">Standings will appear once teams have been assigned to zones.</p> : (
+        {error && <p className="hull m-0 p-3 text-amber" role="alert">Showing the last available board. <button type="button" className="btn btn-ghost" onClick={reload}>Retry</button></p>}
+        {!board.rows.length ? <p className="hull m-0 p-5 text-muted">Teams will appear once teams have been assigned to zones.</p> : (
           <>
-            <Podium board={board} me={me} />
+            {board.revealed ? <Podium board={board} me={me} /> : <p className="hull m-0 p-4 text-sm font-bold text-muted">Scores stay secret until the finale, because they would give the Impostors away.</p>}
             {board.revealed && mine && <Link to="/report" className="btn btn-yellow self-start no-underline">See your team report</Link>}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               {stats.map(([label, value, icon]) => (
@@ -172,9 +169,9 @@ export default memo(function Board({ state }) {
                 </div>
               ))}
             </div>
-            <section className="hull flex min-w-0 flex-col gap-3 p-3 sm:p-5" aria-label="Score breakdown">
+            <section className="hull flex min-w-0 flex-col gap-3 p-3 sm:p-5" aria-label={board.revealed ? 'Score breakdown' : 'All teams'}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="m-0 font-display text-base font-bold uppercase tracking-wide">Overall rank <span role="status" className="text-sm font-semibold normal-case text-muted">({rows.length} of {board.rows.length} teams)</span></h2>
+                <h2 className="m-0 font-display text-base font-bold uppercase tracking-wide">{board.revealed ? 'Overall rank' : 'Teams'} <span role="status" className="text-sm font-semibold normal-case text-muted">({rows.length} of {board.rows.length} teams)</span></h2>
                 <input type="search" className="field w-full min-w-0 sm:w-64" aria-label="Find team by name or code" placeholder="Team name or code" value={query} onChange={(e) => setQuery(e.target.value)} />
               </div>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by zone">
@@ -189,12 +186,14 @@ export default memo(function Board({ state }) {
                 </div>
               )}
             </section>
-            <section aria-label="Zone leaders" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+            <section aria-label={board.revealed ? 'Zone leaders' : 'Zones'} className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
               {board.zones.map((z) => (
                 <div key={z.zone} className={`hull min-w-0 p-3 ${z.zone === mine?.zone ? 'hull-cyan' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-extrabold uppercase"><span className="text-cyan">Zone {z.zone}</span><span className="text-muted">{z.alive}/{z.teams} alive</span></div>
-                  <div className="mt-2 font-display text-base font-bold [overflow-wrap:anywhere]">{leaders[z.zone]?.name || '—'}</div>
-                  <div className="text-xs font-bold text-muted">#1 · {leaders[z.zone]?.total ?? 0} pts</div>
+                  {board.revealed && <>
+                    <div className="mt-2 font-display text-base font-bold [overflow-wrap:anywhere]">{leaders[z.zone]?.name || '—'}</div>
+                    <div className="text-xs font-bold text-muted">#1 · {leaders[z.zone]?.total ?? 0} pts</div>
+                  </>}
                 </div>
               ))}
             </section>

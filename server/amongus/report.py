@@ -1,6 +1,6 @@
 """The after-game report: what happened to one team, round by round, once nothing is secret any more.
 
-It stays shut until the MC starts the finale, because it names saboteurs and voters. It is read from the score ledger and the
+It stays shut until the finale reaches the results, because it names saboteurs and voters. It is read from the score ledger and the
 event tables, so it always agrees with the leaderboard, including a judge's late corrections.
 """
 from .db import loads
@@ -18,8 +18,8 @@ LABELS = {
 class ReportMixin:
     def team_report(self, team_id):
         ev = self.event()
-        if not ev["finale_at"]:
-            raise GameError("Your report opens when the MC starts the finale.", 409)
+        if not self.revealed(ev):
+            raise GameError("Your report opens after the finale, when the projector shows the results.", 409)
         team = self.team(team_id)
         names = {t["id"]: t["name"] for t in self.db.query("SELECT id, name FROM teams")}
         roles = {t["id"]: t["role"] for t in self.db.query("SELECT id, role FROM teams")}

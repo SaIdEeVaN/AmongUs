@@ -214,10 +214,10 @@ class WorkspaceMixin:
             files.append({"path": path, "module": module_of.get(path) or _module(path), "content": record["content"], "version": record["version"], "origin": record["origin"],
                           "changed": record["content"].encode("utf-8") != release.get(path), "updated_at": record["updated_at"]})
         patches = []
-        for delivery in self.db.query("SELECT d.event_id, d.status, d.detail, d.at, e.window, e.kind, e.diff, e.patch_id FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id "
+        for delivery in self.db.query("SELECT d.event_id, d.status, d.detail, d.at, e.window, e.diff, e.patch_id FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id "
                                       "WHERE d.team_id = ? AND e.round_no = ? ORDER BY d.at, d.event_id", (team_id, number)):
             diff = self._event_diff(delivery, number, language)
-            patches.append({"event": delivery["event_id"], "window": delivery["window"], "kind": delivery["kind"], "status": delivery["status"],
+            patches.append({"event": delivery["event_id"], "window": delivery["window"], "status": delivery["status"],
                             "detail": delivery["detail"] or "", "at": delivery["at"], "files": patching.patch_paths(diff), "diff": diff})
         last = self.db.one("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number))
         can_switch = not row["saves"]

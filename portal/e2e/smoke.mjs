@@ -150,7 +150,7 @@ try {
   // ... and it does not trap the projector, which has no way out of it
   await page.goto(base + '/projector'); await sleep(2200)
   if ((await text(page)).includes('no sample data')) fail('the projector is trapped inside the tour'); else ok('the projector ignores the tour')
-  await expectText(page, 'projector', 'Leaderboard')
+  await expectText(page, 'projector', 'Who is still in')
   await ctx.close()
 
   // 4. a phone: nothing scrolls sideways
