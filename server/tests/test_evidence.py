@@ -19,3 +19,14 @@ def test_a_crew_sees_the_patch_that_reached_it_without_its_sender_and_its_own_vo
     assert [v["target"] for v in body["votes"]] == [imp]
     assert "US tax" not in reply.text and "S1-01" not in reply.text
     assert world.get(world.team(other), "/api/evidence").json()["votes"] == []
+
+
+def test_a_clue_approved_early_is_not_shown_before_the_hard_stop(world):
+    crew = world.with_role("crewmate")[0]
+    world.start()
+    world.at(1210)
+    zone = world.game.team(crew)["zone"]
+    world.game.db.execute("UPDATE clues SET status = 'approved' WHERE round_no = 1 AND zone = ?", (zone,))
+    assert world.get(world.team(crew), "/api/evidence").json()["clues"] == []
+    world.at(1320)
+    assert [c["round"] for c in world.get(world.team(crew), "/api/evidence").json()["clues"]] == [1]

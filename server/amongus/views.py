@@ -422,7 +422,11 @@ class ViewsMixin:
             modules = sorted({path.rsplit("/", 1)[-1].split(".")[0] for path in patch_paths(diff)}) or [row["module"]]
             patches.append({"round": row["round_no"], "window": row["window"], "when": window_label(row["window"]) if row["window"] else "",
                             "modules": modules, "merged": row["status"] == "applied"})
-        clues = self.db.query("SELECT round_no AS round, text FROM clues WHERE zone = ? AND status = 'approved' ORDER BY round_no DESC", (team["zone"],))
+        ev = self.event()
+        # this round's clue is read aloud at the hard stop, however early the moderator approved it
+        heard = ev["round_no"] - 1 if ev["status"] == "running" and self.rt(ev) < config.HARD_STOP else ev["round_no"]
+        clues = self.db.query("SELECT round_no AS round, text FROM clues WHERE zone = ? AND status = 'approved' AND round_no <= ? "
+                              "ORDER BY round_no DESC", (team["zone"], heard))
         votes = [{"round": v["round_no"], "target": v["target"], "name": self.team(v["target"])["name"] if v["target"] else "Skip"}
                  for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
         return {"patches": patches, "clues": clues, "votes": votes}
