@@ -63,6 +63,11 @@ try {
   check(new RegExp(`${red} failed, ${manifest.visible_ids.length - red} passed`).test(first), `the first run reports exactly the ${red} red tests the scorer expects (${first.slice(0, 60)})`)
   check(/accounts\.py:30/.test(first) && /SyntaxError/.test(await page.locator('body').innerText()), 'a module that will not import is explained with its file and line')
 
+  // the ship map shows this run and its rooms open their files
+  const billingRoom = page.getByRole('button', { name: /Open billing\.py, \d+ (failing|pass)/ })
+  await billingRoom.click()
+  check(await billingRoom.getAttribute('aria-pressed') === 'true' && /orbitmart\/billing\.py/.test(await page.locator('.mission-editor').innerText()), 'pressing a room on the ship map opens its file')
+
   // 3. jump to the failing line, type the missing bracket: autosave, run again, fewer failures, and it survives a reload
   await page.getByRole('button', { name: /Go to the code/ }).first().click()
   await page.waitForTimeout(400)

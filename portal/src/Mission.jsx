@@ -6,6 +6,7 @@ import { Card, Chip, Icon, Mono, Rich, Ring, Timeline } from './ui.jsx'
 import { api, mmss } from './api.js'
 import { patchedLinesOf, useRunnerPhase, useWarmRunner, useWorkspace } from './mission/workspace.js'
 import { DropTimeline, FileList, FileTabs, MODULES, ModuleBar, OutputPanel, PatchAlert, SaveBadge, Spinner, TestList, ago } from './mission/parts.jsx'
+import ShipMap from './ShipMap.jsx'
 
 const Editor = lazy(() => import('./mission/Editor.jsx'))  // CodeMirror is only fetched by a team that opens its workspace
 
@@ -154,6 +155,8 @@ function RoundWorkspace({ state, rt, toast }) {
   const total = ran ? ws.run.total : m.tests ? m.tests.passed + m.tests.failed : 0
   const pct = total ? Math.round((passed / total) * 100) : 0
 
+  // your own run only: the map never shows what a patch did before you have tested it
+  const rooms = Object.fromEntries(MODULES.map((mod) => { const r = modules?.[mod]; return [mod, r ? { state: r.failed ? 'failing' : 'ok', label: r.failed ? `${r.failed} failing` : `${r.passed} pass` } : { state: 'idle', label: 'no run' }] }))
   const fileTone = (f) => {
     if (patchedLinesOf(f.path, f.content, ws.patches).length) return 'amber'
     const r = modules?.[f.module]
@@ -217,23 +220,14 @@ function RoundWorkspace({ state, rt, toast }) {
               {browser ? (
                 <>
                   <Card title="Files" className="max-lg:hidden"><FileList files={files} active={active?.path} onPick={setActivePath} status={fileTone} /></Card>
+                  <Card title="Ship map" className="max-lg:order-5"><ShipMap name="Last test run by room" rooms={rooms} selected={active?.module} onSelect={(mod) => { const path = files.find((f) => f.module === mod)?.path; if (path) setActivePath(path) }} /></Card>
                   <Card title="Test cases" aside={ran ? <Chip tone={failed ? 'coral' : 'mint'}>{passed}/{total} passing</Chip> : null} className="max-lg:order-5">
                     {ran ? <TestList tests={ws.run.tests} onJump={jump} /> : busy ? <p className="m-0 text-sm text-muted">Results will appear here automatically.</p> : <p className="m-0 text-sm font-semibold leading-relaxed text-muted">Press <strong className="text-ink">Run code</strong> to see every visible test here, with the reason each one fails.</p>}
                   </Card>
                 </>
               ) : (
                 <Card title="Orbit Mart modules" className="max-lg:order-5">
-                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                    {MODULES.map((mod) => {
-                      const r = m.tests?.modules?.[mod]
-                      return (
-                        <li key={mod} className="flex items-center gap-3 rounded-lg border border-white/10 bg-black/25 px-3 py-2">
-                          <Icon name="code" size={15} className="text-cyan" /><Mono className="min-w-0 flex-1 truncate text-[.8rem] font-bold" title={`orbitmart/${mod}.py`}>{mod}.py</Mono>
-                          {r ? <Chip tone={r.failed ? 'coral' : 'mint'}>{r.failed ? `${r.failed} failing` : `${r.passed} pass`}</Chip> : <Chip tone="muted">no run</Chip>}
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <ShipMap name="Last ship test by room" rooms={rooms} />
                   <p className="m-0 text-xs font-semibold text-muted">{m.tests ? `Last ship test ${ago(m.tests.at)}. A hint, not the score.` : 'Run ship test on your laptop to see results here.'}</p>
                 </Card>
               )}

@@ -3,6 +3,8 @@ import { mmss, noteServerTime, roundTime, useLive, useNow } from './api.js'
 import { Badge, Mono } from './ui.jsx'
 import { Crew } from './crew.jsx'
 import { PodiumScene, Scene } from './art.jsx'
+import { MODULES } from './mission/parts.jsx'
+import ShipMap from './ShipMap.jsx'
 
 // [label, fill, text colour]: the phase pill is a lit console button
 const PHASE = {
@@ -51,6 +53,8 @@ function Main({ data, now }) {
   const compact = alarm || !!ev.notice
   const zones = Object.entries(data.roster)
   const biggest = Math.max(1, ...zones.map(([, list]) => list.length))
+  const across = zones.length === 1 && biggest > 4 ? 2 : 1  // one zone: the list spreads instead of running down one side
+  const down = Math.ceil(biggest / across)
   const soonest = alarm ? Math.min(...data.reactor.map((r) => r.ends_rt)) : 0
   const ticks = [...ev.windows, ev.hard_stop]
   return (
@@ -115,11 +119,12 @@ function Main({ data, now }) {
             {zones.map(([z, list]) => (
               <div key={z} className="flex min-h-0 min-w-0 flex-col">
                 <div className="text-[20px] font-extrabold uppercase tracking-widest text-muted">Zone {z}</div>
-                <div className="grid min-h-0 flex-1" style={{ gridTemplateRows: `repeat(${biggest}, minmax(0, 1fr))` }}>
+                <div className="grid min-h-0 flex-1 content-start gap-x-3" style={{ gridAutoFlow: 'column', gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${down}, minmax(0, ${across > 1 ? '92px' : '1fr'}))` }}>
                   {list.map((t) => {
                     const out = t.status !== 'active'
                     return (
-                      <div key={t.id} className={`flex min-h-0 min-w-0 items-center gap-2 overflow-hidden ${out ? 'opacity-50' : ''}`}>
+                      <div key={t.id} className={`flex min-h-0 min-w-0 items-center gap-2 overflow-hidden ${across > 1 ? 'my-0.5 rounded-xl border-[3px] border-outline bg-black/30 px-3' : ''} ${out ? 'opacity-50' : ''}`}>
+                        {across > 1 && <Crew id={t.id} size={40} out={out} />}
                         <Mono className={`shrink-0 text-[20px] font-bold ${out ? 'line-through' : 'text-cyan'}`}>{t.id}</Mono>
                         <span className="min-w-0 flex-1 truncate font-display text-[19px] font-medium leading-tight">{t.name}</span>
                         {out && <span className="shrink-0 text-[16px] font-bold text-coral">out</span>}
@@ -219,11 +224,14 @@ function Replay({ f, zone }) {
   const events = f.replay[zone] || []
   const tone = { minor: '#4ae26e', major: '#ffd23f', critical: '#ff6262', herring: '#b3bfdc' }
   const rounds = [1, 2, 3, 4, 5]
+  const hit = Object.fromEntries(MODULES.map((m) => [m, events.filter((e) => e.module.split(' + ').includes(m))]))
+  const rooms = Object.fromEntries(MODULES.map((m) => [m, { label: hit[m].length ? `${hit[m].length} drop${hit[m].length > 1 ? 's' : ''}` : 'quiet', pins: [...new Set(hit[m].map((e) => `R${e.round}`))] }]))
   return (
     <section className="flex flex-1 flex-col gap-3 overflow-hidden">
       <h2 className="outlined m-0 text-5xl">{zone ? `Zone ${zone}` : 'Every zone'} <span className="font-sans text-2xl font-bold text-muted" style={{ textShadow: 'none' }}>every drop, with its author</span></h2>
       {events.length === 0 && <div className="text-3xl font-bold text-muted">No sabotage was dropped {zone ? 'here. A very quiet zone.' : 'in any zone.'}</div>}
-      <div className="grid flex-1 gap-4 overflow-hidden" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
+      <div className="grid min-h-0 flex-1 gap-4 overflow-hidden" style={{ gridTemplateColumns: 'minmax(0, 1.45fr) repeat(5, minmax(0, 1fr))' }}>
+        <ShipMap name="Rooms that were hit" rooms={rooms} lit={MODULES.filter((m) => hit[m].length)} className="max-h-full self-start" />
         {rounds.map((r) => {
           const list = events.filter((e) => e.round === r)
           return (

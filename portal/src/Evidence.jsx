@@ -1,12 +1,19 @@
 import { useLive } from './api.js'
+import { MODULES } from './mission/parts.jsx'
+import ShipMap from './ShipMap.jsx'
 import { Card, Chip, Mono } from './ui.jsx'
 
 /** Beside the ballot: when patches reached this team's code and where, the zone's clues, and how the team voted before. */
 export default function Evidence() {
   const { data } = useLive('/api/evidence', { interval: 8000 })
   if (!data) return null
+  const rooms = Object.fromEntries(MODULES.map((m) => {
+    const hits = data.patches.filter((p) => p.modules.includes(m))
+    return [m, { label: hits.length ? `${hits.length} patch${hits.length > 1 ? 'es' : ''}` : 'quiet', pins: hits.map((p) => `R${p.round}`).reverse() }]
+  }))
   return (
     <Card title="Your evidence">
+      {data.patches.length > 0 && <ShipMap name="Where patches landed" rooms={rooms} className="mx-auto max-w-sm" />}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-3">
         <Column heading="Patches that reached your code" empty="None so far.">
           {data.patches.map((p, i) => (
