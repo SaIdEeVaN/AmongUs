@@ -9,7 +9,7 @@ export default function Evidence() {
   if (!data) return null
   const rooms = Object.fromEntries(MODULES.map((m) => {
     const hits = data.patches.filter((p) => p.modules.includes(m))
-    return [m, { label: hits.length ? `${hits.length} patch${hits.length > 1 ? 'es' : ''}` : 'quiet', pins: hits.map((p) => `R${p.round}`).reverse() }]
+    return [m, { label: hits.length ? `${hits.length} patch${hits.length > 1 ? 'es' : ''}` : 'quiet', pins: [...new Set(hits.map((p) => `R${p.round}`))].reverse() }]
   }))
   return (
     <Card title="Your evidence">

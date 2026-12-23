@@ -224,7 +224,7 @@ function Replay({ f, zone }) {
   const events = f.replay[zone] || []
   const tone = { minor: '#4ae26e', major: '#ffd23f', critical: '#ff6262', herring: '#b3bfdc' }
   const rounds = [1, 2, 3, 4, 5]
-  const hit = Object.fromEntries(MODULES.map((m) => [m, events.filter((e) => e.module.split(' + ').includes(m))]))
+  const hit = Object.fromEntries(MODULES.map((m) => [m, events.filter((e) => (e.module || '').split(' + ').includes(m))]))
   const rooms = Object.fromEntries(MODULES.map((m) => [m, { label: hit[m].length ? `${hit[m].length} drop${hit[m].length > 1 ? 's' : ''}` : 'quiet', pins: [...new Set(hit[m].map((e) => `R${e.round}`))] }]))
   return (
     <section className="flex flex-1 flex-col gap-3 overflow-hidden">
@@ -238,17 +238,17 @@ function Replay({ f, zone }) {
             <div key={r} className="hull flex min-w-0 flex-col gap-2 overflow-hidden px-3 pb-4 pt-7">
               <div className="outlined text-2xl">ROUND {r}</div>
               {list.length === 0 && <div className="text-xl font-bold text-muted">quiet</div>}
-              {list.slice(0, list.length > 8 ? 10 : 8).map((e, i) => {
+              {list.slice(0, 9).map((e, i) => {
                 const tight = list.length > 6
                 const kind = e.kind === 'red_herring' ? 'herring' : e.kind === 'reactor' ? 'critical' : e.tier
                 return (
                   <div key={i} className={`flip-in rounded-[14px] border-[3px] border-outline bg-[#171d30] px-3 ${tight ? 'py-1' : 'py-2'}`} style={{ animationDelay: `${(r * 8 + i) * 0.04}s`, boxShadow: `inset 5px 0 0 ${tone[kind] || '#b3bfdc'}` }}>
                     <div className="flex items-center justify-between gap-2 pl-1.5"><span className="flex items-center gap-1.5"><Crew id={e.team} size={tight ? 24 : 30} /><Mono className="text-xl font-bold">{e.team}</Mono></span><Mono className="text-lg font-bold text-muted">{e.at}</Mono><span className="font-display text-base font-semibold uppercase" style={{ color: tone[kind] || '#b3bfdc' }}>{e.kind === 'reactor' ? 'meltdown' : kind}</span></div>
-                    <div className={`mt-0.5 pl-1.5 font-bold leading-snug ${tight ? 'text-[15px] leading-tight' : 'text-[19px]'}`}>{e.title}</div>
+                    <div className={`mt-0.5 pl-1.5 font-bold leading-snug ${tight ? 'line-clamp-2 text-[15px] leading-tight' : 'text-[19px]'}`}>{e.title}</div>
                   </div>
                 )
               })}
-              {list.length > 10 && <div className="text-lg font-bold text-muted">+{list.length - 10} more</div>}
+              {list.length > 9 && <div className="text-lg font-bold text-muted">+{list.length - 9} more</div>}
             </div>
           )
         })}

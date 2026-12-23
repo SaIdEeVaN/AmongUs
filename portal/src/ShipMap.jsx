@@ -45,7 +45,7 @@ export default function ShipMap({ rooms = {}, lit = [], onSelect, selected, name
         const pick = onSelect && (() => onSelect(m))
         return (
           <g key={m} className={onSelect ? 'group cursor-pointer outline-none' : undefined} role={onSelect ? 'button' : undefined} tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? `Open ${m}.py, ${room.label || 'no run'}` : undefined} aria-pressed={onSelect ? selected === m : undefined} onClick={pick}
+            aria-label={onSelect ? `Open ${m}, ${room.label || 'no run'}` : undefined} aria-pressed={onSelect ? selected === m : undefined} onClick={pick}
             onKeyDown={onSelect && ((e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(m) } })}>
             <path d={path} fill={state === 'failing' ? '#3a1620' : state === 'ok' ? '#10302a' : '#13213a'} stroke={selected === m ? '#eaf3ff' : INK} strokeWidth="5" strokeLinejoin="round"
               className={onSelect ? 'group-hover:brightness-125 group-focus-visible:[stroke:#2ad8f7]' : undefined} />
@@ -53,10 +53,10 @@ export default function ShipMap({ rooms = {}, lit = [], onSelect, selected, name
             <text x={x} y={y} textAnchor="middle" fill="#eaf3ff" className="font-display" fontSize="31" fontWeight="600">{m}</text>
             {state && <g transform={`translate(${x} ${y + 34})`}><Sign state={state} /></g>}
             <text x={x} y={y + 76} textAnchor="middle" fill={TONE[state] || (room.pins?.length ? '#ffc83d' : TONE.idle)} className="font-mono" fontSize="23" fontWeight="700">{room.label}</text>
-            {(room.pins || []).slice(-4).map((pin, i, shown) => (
-              <g key={`${pin}${i}`} transform={`translate(${x - shown.length * 23 + i * 46 + 3} ${y + 84})`}>
-                <rect width="40" height="24" rx="6" fill="#ffc83d" stroke={INK} strokeWidth="3" />
-                <text x="20" y="18" textAnchor="middle" fill={INK} className="font-mono" fontSize="17" fontWeight="800">{pin}</text>
+            {(room.pins || []).slice(-5).map((pin, i, shown) => (
+              <g key={`${pin}${i}`} transform={`translate(${x - shown.length * 20 + i * 40 + 2} ${y + 84})`}>
+                <rect width="36" height="24" rx="6" fill="#ffc83d" stroke={INK} strokeWidth="3" />
+                <text x="18" y="18" textAnchor="middle" fill={INK} className="font-mono" fontSize="17" fontWeight="800">{pin}</text>
               </g>
             ))}
           </g>

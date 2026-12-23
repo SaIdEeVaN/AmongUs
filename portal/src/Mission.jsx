@@ -116,7 +116,7 @@ export default function Mission(props) {
   return <RoundWorkspace key={`${team.id}.${event.round}`} {...props} />
 }
 
-function RoundWorkspace({ state, rt, toast }) {
+function RoundWorkspace({ state, rt, toast, after }) {
   const ev = state.event
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
@@ -220,10 +220,10 @@ function RoundWorkspace({ state, rt, toast }) {
               {browser ? (
                 <>
                   <Card title="Files" className="max-lg:hidden"><FileList files={files} active={active?.path} onPick={setActivePath} status={fileTone} /></Card>
-                  <Card title="Ship map" className="max-lg:order-5"><ShipMap name="Last test run by room" rooms={rooms} selected={active?.module} onSelect={(mod) => { const path = files.find((f) => f.module === mod)?.path; if (path) setActivePath(path) }} /></Card>
                   <Card title="Test cases" aside={ran ? <Chip tone={failed ? 'coral' : 'mint'}>{passed}/{total} passing</Chip> : null} className="max-lg:order-5">
                     {ran ? <TestList tests={ws.run.tests} onJump={jump} /> : busy ? <p className="m-0 text-sm text-muted">Results will appear here automatically.</p> : <p className="m-0 text-sm font-semibold leading-relaxed text-muted">Press <strong className="text-ink">Run code</strong> to see every visible test here, with the reason each one fails.</p>}
                   </Card>
+                  <Card title="Ship map" className="max-lg:order-5"><ShipMap name="Last test run by room" rooms={rooms} selected={active?.module} onSelect={(mod) => { const path = files.find((f) => f.module === mod)?.path; if (path) setActivePath(path) }} /></Card>
                 </>
               ) : (
                 <Card title="Orbit Mart modules" className="max-lg:order-5">
@@ -358,6 +358,7 @@ function RoundWorkspace({ state, rt, toast }) {
         <section aria-label="Ship tools" className="flex flex-col gap-3">
           <div className="kicker">Ship tools</div>
           <ToolsTab state={state} toast={toast} onDone={ws.reload} files={browser ? files.map((f) => f.path) : undefined} current={browser ? active?.path : undefined} save={browser ? ws.flush : undefined} />
+        {after}
         </section>
       </div>
     </>
