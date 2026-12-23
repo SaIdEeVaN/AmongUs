@@ -565,9 +565,9 @@ class GameCore:
         elif action == "resume":
             held = None
         elif action == "next":
-            played = next((mark for mark in marks if mark > played + 0.05), played)
+            played = next((mark + 0.01 for mark in marks if mark > played + 0.05), played)  # just past it: screens compare strictly
         elif action == "back":  # early in a part this goes to the one before, later it starts the part again
-            played = max([mark for mark in marks if mark < played - 2], default=0.0)
+            played = max([mark + 0.01 for mark in marks if mark < played - 2], default=0.0)
         else:
             raise GameError("Unknown action.", 404)
         self.db.execute("UPDATE event SET finale_at = ?, finale_paused_at = ? WHERE id = 1", ((held or now) - played, held))

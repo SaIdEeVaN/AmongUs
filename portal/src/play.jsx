@@ -95,14 +95,15 @@ export function Sabotage({ state, toast }) {
   )
 }
 
-export function Detective({ toast }) {
-  const [answer, setAnswer] = useState(null)
+export function Detective({ toast, asked = [] }) {
+  const [answer, setAnswer] = useState(asked[0] || null)  // a teammate who was looking away, or a reload, still sees it
   const ask = async (module) => { try { setAnswer(await api('/api/role/detective', { method: 'POST', body: { module } })) } catch (e) { toast(e.message, 'err') } }
   return (
     <Card title="Detective" tone="cyan">
       <p className="m-0 text-sm text-muted">Once per round: "Was a sabotage dropped in module X this round?" The answer is private. You may share it, or lie.</p>
       <div className="flex flex-wrap gap-2">{MODULES.map((m) => <Btn key={m} tone="ghost" onClick={() => ask(m)}>{m}</Btn>)}</div>
       {answer && <div className="rounded-xl border border-violet bg-panel2 p-4 text-lg font-bold">{answer.module}: <span className={answer.answer ? 'text-coral' : 'text-mint'}>{answer.answer ? 'YES, a sabotage dropped there' : 'NO sabotage there'}</span></div>}
+      {asked.length > 1 && <ul className="m-0 list-none p-0 text-sm text-muted">{asked.slice(1).map((a) => <li key={a.round}>Round {a.round}: {a.module}, {a.answer ? 'yes' : 'no'}</li>)}</ul>}
     </Card>
   )
 }

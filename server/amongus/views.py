@@ -55,7 +55,7 @@ class ViewsMixin:
         ev = ev or self.event()
         if not ev["finale_at"]:
             return False
-        return self.finale_elapsed(ev) >= self.finale_marks()[-1] - 0.001  # float rounding of a jump to the mark
+        return self.finale_elapsed(ev) >= self.finale_marks()[-1]
 
     # ------------------------------------------------------------------------------------ shared pieces
     def _event_block(self, ev=None):
@@ -414,8 +414,16 @@ class ViewsMixin:
         votes. Nothing it has not already been shown: no sender, no patch title, no kind."""
         team = self.team(team_id)
         patches = []
-        for row in self.db.query("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, d.status FROM deliveries d JOIN sabotage_events e "
-                                 "ON e.id = d.event_id WHERE d.team_id = ? AND d.status != 'skipped' ORDER BY e.round_no DESC, e.window, e.id", (team_id,)):
+        if team["role"] == "impostor":
+            # An Impostor's code is never patched. An empty board would say so to anyone looking over their shoulder, so it lists
+            # what reached the crews of the zone, which is what a crew's board beside them shows.
+            query, key = ("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, 'applied' AS status FROM sabotage_events e WHERE e.zone = ? "
+                          "AND EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.status != 'skipped') "
+                          "ORDER BY e.round_no DESC, e.window, e.id"), team["zone"]
+        else:
+            query, key = ("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, d.status FROM deliveries d JOIN sabotage_events e "
+                          "ON e.id = d.event_id WHERE d.team_id = ? AND d.status != 'skipped' ORDER BY e.round_no DESC, e.window, e.id"), team_id
+        for row in self.db.query(query, (key,)):
             diff = row["diff"]
             if not diff:  # a catalogue patch: the pack holds its text, and a linked pair touches two modules
                 diff = self.pack.patch_bytes(row["round_no"], row["patch_id"]).decode("utf-8")
@@ -431,16 +439,18 @@ class ViewsMixin:
                  for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
         return {"patches": patches, "clues": clues, "votes": votes}
 
+    def detective_answers(self, team_id):
+        """Every question a Detective has asked and what it was told, newest first. Only the role screen shows it."""
+        return [{"round": row["round_no"], **{k: loads(row["data"], {}).get(k) for k in ("module", "answer")}}
+                for row in self.db.query("SELECT round_no, data FROM tokens WHERE team_id = ? AND kind = 'detective' ORDER BY id DESC", (team_id,))]
+
     def inbox(self, team_id):
-        """Answers a team was given once: bought hints, the Detective's answers and its disputes with the rulings. Newest
-        first, read from the same rows the rules use, so a teammate who missed the pop-up sees what was actually said."""
+        """Answers a team was given once: bought hints and its disputes with the rulings. Newest first. It sits on the coding
+        screen, which others can see, so nothing here may name a role: the Detective's answers are on the role screen."""
         self.team(team_id)
         items = []
-        for row in self.db.query("SELECT kind, round_no, at, data FROM tokens WHERE team_id = ? AND kind IN ('hint', 'detective')", (team_id,)):
-            data = loads(row["data"], {})
-            text = ("Look in %s." % data.get("module") if row["kind"] == "hint"
-                    else "Was a sabotage dropped in %s? %s." % (data.get("module"), "Yes" if data.get("answer") else "No"))
-            items.append({"kind": row["kind"], "round": row["round_no"], "at": row["at"], "text": text})
+        for row in self.db.query("SELECT round_no, at, data FROM tokens WHERE team_id = ? AND kind = 'hint'", (team_id,)):
+            items.append({"kind": "hint", "round": row["round_no"], "at": row["at"], "text": "Look in %s." % loads(row["data"], {}).get("module")})
         for row in self.db.query("SELECT round_no, at, text, status, ruling, ruled_at, logged_by FROM disputes WHERE team_id = ?", (team_id,)):
             ruled = row["status"] == "ruled"
             items.append({"kind": "dispute", "round": row["round_no"], "at": row["ruled_at"] if ruled else row["at"],

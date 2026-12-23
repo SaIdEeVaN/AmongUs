@@ -1,7 +1,7 @@
 import { useLive } from './api.js'
 import { Card, Mono } from './ui.jsx'
 
-const LABEL = { hint: 'Hint', detective: 'Detective', dispute: 'Dispute' }
+const LABEL = { hint: 'Hint', dispute: 'Dispute' }
 
 /** What the server told this team once: a teammate who was looking away reads it here. */
 export default function Inbox() {

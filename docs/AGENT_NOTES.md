@@ -170,7 +170,7 @@ event-draft.pdf   an early draft of the rules (majority vote). The spec is docs/
   and you change the other, then run the parity test. Submission zips are deterministic (fixed timestamps) so a repeat is recognised.
 - **Scoring copies only the allowlisted source files** from a submission and overlays pristine tests. `LocalRunner` is *not* a security
   boundary; only Docker is. The lite scorer believes the zip's own `result.json` and runs nothing, so it never shares a server with open
-  uploads (`main.py` forces them off). A public host (`AMONGUS_PUBLIC=1`) takes no uploads with a non-Docker runner unless `AMONGUS_UPLOADS=1`.
+  uploads (`main.py` forces them off). `AMONGUS_API_DOCS=1` turns on the API browser at `/api/docs`, off by default. A public host (`AMONGUS_PUBLIC=1`) takes no uploads with a non-Docker runner unless `AMONGUS_UPLOADS=1`.
 - **The browser workspace is not a second game.** Files live in `workspaces` and `workspace_files`, one row per file with a version; a
   stale save gets 409 and the current copy. Run code is real pytest 9 on Pyodide (CPython 3.14) in a Web Worker with a 25 s hard stop,
   entirely client-side. The server uploads a team's files itself at hard stop + 3 s, in its own loop so git never blocks the clock.

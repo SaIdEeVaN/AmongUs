@@ -48,7 +48,10 @@ class ActionsMixin:
         if team["role"] == "impostor" and team["ally"]:
             other = self._ally_of(team)
             ally = {"id": other["id"], "name": other["name"]} if other else None
-        return {"role": team["role"], "ally": ally}
+        out = {"role": team["role"], "ally": ally}
+        if team["role"] == "detective":
+            out["asked"] = self.detective_answers(team_id)
+        return out
 
     def open_reveal(self, actor="admin"):
         self.db.execute("UPDATE event SET reveal_open = 1 WHERE id = 1")

@@ -293,6 +293,12 @@ class WorkspaceMixin:
                 current_file = {"path": path, "content": row["content"], "version": row["version"], "origin": row["origin"]}
                 if browser:
                     current_file["updated_at"] = row["updated_at"]
+                    # A teammate may have saved on top of a patch. The screen must still know that a patch lies between, so it
+                    # never overwrites one by itself at the hard stop.
+                    if self.db.scalar("SELECT 1 FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id WHERE d.team_id = ? AND e.round_no = ? "
+                                      "AND d.status = 'applied' AND d.at > ? + 1 AND ' + ' || e.module || ' + ' LIKE ?",
+                                      (team_id, number, expected["base_updated_at"] or 0, "%% + %s + %%" % path.rsplit("/", 1)[-1].split(".")[0])):
+                        current_file["origin"] = "patch"
                 raise GameError("This file changed while you were editing it: a patch landed or another screen saved it.", 409,
                                 {"current": current_file})
             if row["content"] == content:

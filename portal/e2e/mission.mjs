@@ -176,6 +176,32 @@ try {
   const secondToken = (await post('/api/login', { code: second.id, pin: second.pin })).token
   await fetch(base + '/api/workspace/open', { method: 'POST', headers: { Authorization: 'Bearer ' + secondToken } })
   check((await get('/api/workspace', secondToken)).submission === null, 'a second team opened its workspace and has never submitted')
+  // a conflict nobody answers: a teammate saves first, so this screen's autosave is refused and asks which copy to keep
+  const third = roster.teams.filter((t) => t.role === 'crewmate')[2]
+  const thirdLogin = await post('/api/login', { code: third.id, pin: third.pin })
+  const clash = await open({ width: 1440, height: 900 }, thirdLogin)
+  await clash.goto(base + '/mission')
+  await clash.getByRole('button', { name: /start coding/i }).click()
+  await clash.getByRole('tab').first().waitFor()
+  const serverFile = async () => (await get('/api/workspace', thirdLogin.token)).files[0]
+  let teammate = true
+  await clash.route('**/api/workspace/file', async (route) => {
+    if (teammate) {
+      teammate = false
+      const file = await serverFile()
+      await fetch(base + '/api/workspace/file', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + thirdLogin.token }, body: JSON.stringify({ path: file.path, content: file.content + '\n# teammate', base_version: file.version }) })
+    }
+    await route.continue()
+  })
+  await clash.locator('.cm-content').click()
+  await clash.keyboard.type('# on my screen\n')
+  await clash.getByRole('button', { name: /keep mine/i }).waitFor({ timeout: 15000 })
+  await post('/api/admin/round/skip', { rt: 1318 }, adminToken)
+  let kept = false
+  for (let i = 0; i < 16 && !kept; i++) { kept = (await serverFile()).content.includes('# on my screen'); if (!kept) await new Promise((r) => setTimeout(r, 250)) }
+  check(kept, 'a conflict still open at the hard stop uploads what is on the screen')
+  problems.splice(0, problems.length, ...problems.filter((p) => !/409|423/.test(p)))
+  await clash.context().close()
   await post('/api/admin/round/skip', { rt: 1326 }, adminToken)
   await page.getByText(/Hands off: locked at 22:00/).waitFor({ timeout: 20000 })
   check(true, 'at 22:00 the editor locks with a visible notice')

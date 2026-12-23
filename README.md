@@ -205,11 +205,12 @@ but it is a prototype, not the product: the Python server and `portal/` are what
 * **What it is.** A React 19 + Vite + Tailwind frontend at the repository root (`src/`, `public/`, `index.html`, `package.json`): 13 screens
   on mock data kept in the browser, with no calls to the game server. And an Express + Prisma + Socket.io API for PostgreSQL in
   `server/src` and `server/prisma`, which nothing calls yet.
-* **Build it.** `npm ci && npm run build` at the root. The API needs `cd server && npm ci && npx prisma generate && npm run build`, and
-  PostgreSQL to run (see `server/.env.example`).
+* **Build it.** `npm ci && npm run build` at the root. The API needs `cd server && npm ci && npx prisma generate && npm run build`, then
+  PostgreSQL, `npm run prisma:deploy` to create the tables and `npm start` (see `server/.env.example`). Nothing in it creates a staff
+  account yet.
 * **Why it is parked.** Its fonts and code editor come from public CDNs and the event is offline; its vote rule is the early draft's
-  majority (ours is a third); its login accepts demo codes written into the client; its API needs hardening (a public default signing
-  secret, no event code on registration, a profile endpoint that returns the whole team record); and its images carry no "unofficial"
+  majority (ours is a third); its login accepts demo codes written into the client; its API, though its default secrets and open
+  registration are now closed, has had no load test and no real event; and its images carry no "unofficial"
   footer. Nothing serves, builds or deploys it: CI skips it and the Docker images leave it out (`.dockerignore`).
 * `event-draft.pdf` is an early draft of the rules and `design-reference.png` a design reference. `docs/DECISIONS.md` (38) and
   `server/amongus/config.py` replace the draft.

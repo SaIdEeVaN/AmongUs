@@ -505,3 +505,30 @@ def test_a_recovered_browser_save_checks_workspace_identity_and_original_file_ti
     world.clock.t += 2
     response = world.client.put(route, headers=team, json=duplicate)
     assert response.json()["unchanged"] and response.json()["updated_at"] == current.json()["saved_at"]
+
+
+def test_a_stale_save_says_a_patch_lies_between_even_after_a_teammate_saved_on_top(world):
+    world.start()
+    zone = world.game.team(an_impostor(world))["zone"]
+    team = next(t for t in crew(world) if world.game.team(t)["zone"] == zone)
+    assert world.post(world.team(team), "/api/workspace/open").status_code == 200
+
+    def billing():
+        return next(f for f in world.get(world.team(team), "/api/workspace").json()["files"] if f["path"] == BILLING)
+
+    def save(content, base):
+        world.clock.t += 2
+        return world.client.put("/api/workspace/file", headers=world.team(team), json={"path": BILLING, "content": content,
+                                "base_version": base["version"], "base_updated_at": base["updated_at"]})
+
+    old = billing()
+    assert save(old["content"] + "# mine\n", old).status_code == 200
+    mine = billing()
+    assert save(mine["content"] + "# teammate\n", mine).status_code == 200
+    assert save("x", mine).json()["current"]["origin"] == "edit"
+    sabotage(world)
+    world.game.ws_tick()
+    patched = billing()
+    assert patched["origin"] == "patch"
+    assert save(patched["content"] + "# on top\n", patched).status_code == 200
+    assert save("x", mine).json()["current"]["origin"] == "patch"

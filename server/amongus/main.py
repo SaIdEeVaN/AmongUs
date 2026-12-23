@@ -168,9 +168,9 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             targets = [data_dir / "backups"] + ([standby] if standby else [])
             await run_in_threadpool(game.backup_to, *targets)
 
-    public = config.env("PUBLIC") == "1"  # an internet-facing demo hides the API browser
+    api_docs = config.env("API_DOCS") == "1"  # the API browser is for development: at the event it would list every staff route
     app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan,
-                  docs_url=None if public else "/api/docs", openapi_url=None if public else "/api/openapi.json")
+                  docs_url="/api/docs" if api_docs else None, openapi_url="/api/openapi.json" if api_docs else None)
     install_error_handlers(app)
     guard = Guard(app)  # wraps the whole app below; see guard.py
     app.state.guard = guard

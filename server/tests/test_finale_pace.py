@@ -22,11 +22,11 @@ def test_hold_step_and_resume(world):
     assert step(world, "pause") == 200
     world.clock.t += 100
     assert played(world) == 0 and not world.game.revealed()
-    assert step(world, "next") == 200 and abs(played(world) - marks[1]) < 0.01
+    assert step(world, "next") == 200 and abs(played(world) - marks[1]) < 0.02
     for _ in marks[2:]:
         step(world, "next")
     assert world.game.revealed()
-    assert step(world, "back") == 200 and abs(played(world) - marks[-2]) < 0.01 and not world.game.revealed()
+    assert step(world, "back") == 200 and abs(played(world) - marks[-2]) < 0.02 and not world.game.revealed()
     assert step(world, "resume") == 200
     world.clock.t += 60
     assert world.game.revealed()

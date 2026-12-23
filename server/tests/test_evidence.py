@@ -30,3 +30,16 @@ def test_a_clue_approved_early_is_not_shown_before_the_hard_stop(world):
     assert world.get(world.team(crew), "/api/evidence").json()["clues"] == []
     world.at(1320)
     assert [c["round"] for c in world.get(world.team(crew), "/api/evidence").json()["clues"]] == [1]
+
+
+def test_an_impostors_board_looks_like_a_crews_in_the_same_zone(world):
+    imp = world.with_role("impostor")[0]
+    zone = world.game.team(imp)["zone"]
+    crew = next(t for t in world.with_role("crewmate") if world.game.team(t)["zone"] == zone)
+    world.start()
+    assert world.post(world.team(imp), "/api/role/sabotage", {"patch": "S1-01"}).status_code == 200
+    world.at(241)
+    patch = world.get(world.team(crew), "/api/ship/pending").json()["patches"][0]
+    world.post(world.team(crew), "/api/ship/applied", {"event": patch["id"], "status": "applied"})
+    boards = [world.get(world.team(t), "/api/evidence").json()["patches"] for t in (imp, crew)]
+    assert boards[0] == boards[1] != []

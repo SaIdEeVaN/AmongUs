@@ -118,7 +118,7 @@ export default function Role({ state, toast }) {
         </section>
         <div id="role-console" className="relative mx-auto mt-8 flex w-full max-w-5xl flex-col gap-5 pb-8">
           {info.role === 'impostor' && <Sabotage state={state} toast={toast} />}
-          {info.role === 'detective' && <Detective toast={toast} />}
+          {info.role === 'detective' && <Detective toast={toast} asked={info.asked} />}
         </div>
       </div>
     )
