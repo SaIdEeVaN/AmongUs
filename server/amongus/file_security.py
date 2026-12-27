@@ -43,4 +43,7 @@ def owner_only(fd, path):
             text=True,
         )
     else:
-        os.fchmod(fd, 0o600)
+        if fd is not None:
+            os.fchmod(fd, 0o600)
+        else:
+            os.chmod(path, 0o600)
