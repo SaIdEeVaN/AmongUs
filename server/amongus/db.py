@@ -4,6 +4,7 @@ and keeps every read-modify-write trivially atomic. The audit log is append-only
 import json
 import sqlite3
 import threading
+from pathlib import Path
 import time
 from contextlib import contextmanager
 
@@ -159,13 +160,50 @@ class Database:
         self.now = now
         self.lock = threading.RLock()
         self._depth = 0
-        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        busy_timeout_ms = self._pragma_int("SQLITE_BUSY_TIMEOUT_MS", 30000, 1000, 120000)
+        synchronous = self._env("SQLITE_SYNCHRONOUS", "FULL" if self._env("CLOUD", "0") == "1" else "NORMAL").upper()
+        if synchronous not in ("FULL", "NORMAL"):
+            raise ValueError("AMONGUS_SQLITE_SYNCHRONOUS must be FULL or NORMAL.")
+        wal_autocheckpoint = self._pragma_int("SQLITE_WAL_AUTOCHECKPOINT", 1000, 100, 100000)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None,
+                                    timeout=busy_timeout_ms / 1000)
         self.conn.row_factory = sqlite3.Row
         with self.lock:
-            self.conn.execute("PRAGMA journal_mode=WAL")
-            self.conn.execute("PRAGMA synchronous=NORMAL")
+            journal = self.conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            if str(journal).lower() != "wal":
+                self.conn.close()
+                raise RuntimeError("SQLite could not enable WAL mode for %s (got %s). Use a local persistent filesystem." % (self.path, journal))
+            self.conn.execute("PRAGMA synchronous=%s" % synchronous)
+            self.conn.execute("PRAGMA busy_timeout=%d" % busy_timeout_ms)
+            self.conn.execute("PRAGMA wal_autocheckpoint=%d" % wal_autocheckpoint)
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.ensure_schema()
+
+    @staticmethod
+    def _env(name, default):
+        import os
+        return os.environ.get("AMONGUS_" + name, str(default))
+
+    @classmethod
+    def _pragma_int(cls, name, default, minimum, maximum):
+        try:
+            value = int(cls._env(name, default))
+        except (TypeError, ValueError):
+            raise ValueError("AMONGUS_%s must be an integer." % name) from None
+        if not minimum <= value <= maximum:
+            raise ValueError("AMONGUS_%s must be between %d and %d." % (name, minimum, maximum))
+        return value
+
+    def diagnostics(self):
+        """Low-cost diagnostics safe for a readiness check; never exposes paths or data."""
+        with self.lock:
+            return {
+                "journal_mode": self.conn.execute("PRAGMA journal_mode").fetchone()[0],
+                "synchronous": self.conn.execute("PRAGMA synchronous").fetchone()[0],
+                "foreign_keys": bool(self.conn.execute("PRAGMA foreign_keys").fetchone()[0]),
+                "quick_check": self.conn.execute("PRAGMA quick_check(1)").fetchone()[0],
+            }
 
     def ensure_schema(self):
         """Create any table that is missing. Also run after a snapshot restore: a snapshot saved by an older build has no

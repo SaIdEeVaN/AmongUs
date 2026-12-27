@@ -357,6 +357,10 @@ def build_router(game):
         game.resolve_conflict(number_in(body.get("event"), "The patch number", whole=True), body.get("team"), s["subject"], None if s["role"] == "admin" else s["zone"])
         return {"ok": True}
 
+    @router.post("/mod/free-hint")
+    def mod_free_hint(body: dict = Body(...), zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
+        return game.grant_moderator_hint(body.get("team"), s["subject"], zone_for(s, zone))
+
     @router.post("/mod/dispute")
     def mod_dispute(body: dict = Body(...), zone: int = Query(0, ge=0, le=MAX_ID), s=Depends(mod_or_admin)):
         team_id = body.get("team") or None

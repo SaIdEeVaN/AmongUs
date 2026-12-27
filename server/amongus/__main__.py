@@ -84,7 +84,8 @@ def rehearse(args):
     teams = game.db.query("SELECT id, name, role, zone, pin FROM teams ORDER BY id")
     roster = {"port": args.port, "teams": [{"id": r["id"], "role": r["role"], "zone": r["zone"], "pin": "%04d" % (1000 + int(r["id"][1:]))} for r in teams],
               "staff": app.state.secrets["staff"]}
-    (Path(game.data_dir) / "rehearsal.json").write_text(json.dumps(roster, indent=2), encoding="utf-8")
+    from .main import _write_secret_file
+    _write_secret_file(Path(game.data_dir) / "rehearsal.json", roster)
     banner(app, args.port)
     print("  REHEARSAL: %d real teams, roles sealed, round 1 is running. Team T01 has PIN 1001, T02 1002, ..." % len(teams))
     print("  Who is who: %s" % (Path(game.data_dir) / "rehearsal.json"))

@@ -326,26 +326,52 @@ class ActionsMixin:
         self.touch()
         return {"file": file, "restored": restored}
 
-    @atomic
-    def use_hint(self, team_id):
-        self.team(team_id)
-        ev, _rt = self._running()
-        number = ev["round_no"]
-        if self._uses(team_id, "hint", number):
-            raise GameError("One Hint Token per round.", 409)
+    def _hint_bug(self, team_id, event, number):
         solved = set()
         last = self.db.one("SELECT result FROM submissions WHERE team_id = ? AND round_no = ? AND status = 'scored' ORDER BY id DESC LIMIT 1", (team_id, number))
         if last:
             solved = set(loads(last["result"], {}).get("passed", []))
-        open_bugs = [b for b in self.pack.organic(number) if not all(d in solved for d in b["detect"])] or self.pack.organic(number)
+        organic = self.pack.organic(number)
+        open_bugs = [bug for bug in organic if not all(detector in solved for detector in bug["detect"])] or organic
         index = self._uses(team_id, "hint")
-        bug = random.Random("%s:%s:%d:%d" % (ev["seed"], team_id, number, index)).choice(sorted(open_bugs, key=lambda b: b["id"]))
-        with self.db.tx():
-            self._use(team_id, "hint", number, {"module": bug["module"]})
-            self.add_points(team_id, "hint", -config.HINT_COST, "Hint Token", team_id, number)
-            self.db.audit(team_id, "hint_token", bug["module"])
+        return random.Random("%s:%s:%d:%d" % (event["seed"], team_id, number, index)).choice(sorted(open_bugs, key=lambda bug: bug["id"]))
+
+    @atomic
+    def use_hint(self, team_id):
+        self._in_play(team_id)
+        ev, _rt = self._running()
+        number = ev["round_no"]
+        if self._uses(team_id, "hint", number):
+            raise GameError("One Hint Token per round.", 409)
+        bug = self._hint_bug(team_id, ev, number)
+        self._use(team_id, "hint", number, {"module": bug["module"], "free": False})
+        self.add_points(team_id, "hint", -config.HINT_COST, "Hint Token", team_id, number)
+        self.db.audit(team_id, "hint_token", bug["module"], {"cost": config.HINT_COST})
         self.touch()
         return {"module": bug["module"], "cost": config.HINT_COST}
+
+    @atomic
+    def grant_moderator_hint(self, team_id, actor, zone):
+        """Grant the round-one minute-ten hint to a struggling Crew team in the moderator's zone."""
+        ev, rt = self._running()
+        number = ev["round_no"]
+        if number != 1 or rt < 600:
+            raise GameError("The free moderator hint is available from minute 10 of round 1.", 409)
+        team = self._in_play(str(team_id or "").upper())
+        if team["zone"] != zone:
+            raise GameError("That team belongs to another zone.", 403)
+        if team["role"] != "crewmate":
+            raise GameError("The free moderator hint is for Crewmate teams.", 403)
+        report = self.db.one("SELECT failed FROM test_runs WHERE team_id = ? AND round_no = ?", (team["id"], number))
+        if not report or report["failed"] <= 0:
+            raise GameError("A free hint is reserved for a team with a failing ship test.", 409)
+        if self._uses(team["id"], "hint", number):
+            raise GameError("This team has already used its hint this round.", 409)
+        bug = self._hint_bug(team["id"], ev, number)
+        self._use(team["id"], "hint", number, {"module": bug["module"], "free": True, "granted_by": actor})
+        self.db.audit(actor, "moderator_free_hint", team["id"], {"module": bug["module"], "round": number})
+        self.touch()
+        return {"team": team["id"], "module": bug["module"], "cost": 0, "granted_by": actor}
 
     @atomic
     def press_buzzer(self, team_id):

@@ -293,3 +293,15 @@ def test_restoring_a_snapshot_does_not_bring_back_an_old_staff_password(world):
     world.game.restore_snapshot("s")
     login = lambda password: world.client.post("/api/staff/login", json={"username": "mod1", "password": password}).status_code
     assert login(old) == 401 and login("rotated-pass") == 200
+
+
+def test_registration_closes_automatically_at_seven_days_before_scheduled_start(bare):
+    game = bare.game
+    game.set_registration(True)
+    game.set_start_time(bare.clock.t + 8 * 86400)
+    assert game.registration_open() is True
+    game.set_start_time(bare.clock.t + 6 * 86400)
+    assert game.registration_open() is False
+    response = bare.client.post("/api/register", json={"name": "Late Team", "members": ["A", "B"],
+                                  "emails": ["a@example.com"], "tier": "beginner", "consent": True})
+    assert response.status_code == 403

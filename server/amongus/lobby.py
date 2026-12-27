@@ -57,6 +57,11 @@ class LobbyMixin:
         and stops taking them by itself when round 1 starts (the roster is then fixed)."""
         if not self.demo and self.event()["round_no"] > 0:
             return False
+        # The published event start is the source of truth for the T-7 registration cutoff.
+        # An organizer cannot accidentally reopen public registration after the deadline.
+        start_at = self.start_time()
+        if not self.demo and start_at is not None and self.now() >= start_at - 7 * 86400:
+            return False
         value = self.setting("registration_open")
         return self.demo if value is None else value == "1"
 

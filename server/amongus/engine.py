@@ -9,6 +9,7 @@ import functools
 import hmac
 import json
 import math
+import os
 import random
 import re
 import secrets
@@ -18,8 +19,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
-from tempfile import TemporaryDirectory
-
+from tempfile import TemporaryDirectory, mkstemp
+from .file_security import owner_only
 from . import config
 from .clock import RoundClock, phase_at, windows_passed
 from .db import dumps, loads
@@ -422,7 +423,21 @@ class GameCore:
             return
         sealed = [{"team": r["id"], "name": r["name"], "zone": r["zone"], "role": r["role"], "ally": r["ally"]}
                   for r in self.db.query("SELECT id, name, zone, role, ally FROM teams ORDER BY zone, id")]
-        (self.data_dir / ("roles_sealed_%s.json" % seed)).write_text(json.dumps({"seed": seed, "teams": sealed}, indent=2), encoding="utf-8")
+        target = self.data_dir / ("roles_sealed_%s.json" % seed)
+        fd, temporary = mkstemp(prefix=".roles-", suffix=".tmp", dir=self.data_dir)
+        try:
+            owner_only(fd, temporary)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump({"seed": seed, "teams": sealed}, stream, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, target)
+            owner_only(None, target)
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
 
     def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin", detectives=None):
         ev = self.event()
@@ -434,6 +449,8 @@ class GameCore:
         if not teams:
             raise GameError("Add teams first.")
         seed = str(seed) if seed else secrets.token_hex(4)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", seed):
+            raise GameError("The role-assignment seed must be 1 to 64 letters, numbers, underscores or hyphens.")
         zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
         assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, detectives)
         with self.db.tx():
