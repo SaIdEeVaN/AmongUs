@@ -19,7 +19,7 @@ https://claude.ai/artifact/LinWYHrTzKRRjrWF6ZAgNP (private to the owner).
 https://www.figma.com/board/dvonhhE25SWtDH8ZbhQmqW (private to the owner; the same architecture is drawn below).
 
 > Everything below runs on one machine with Python. Node is only needed to *change* the UI;
-> the built UI is committed in `portal/dist`.
+> the built UI compiles into root `dist/` from `src/`.
 
 ## Code in the browser
 
@@ -127,21 +127,9 @@ differ). It follows a screen recording of a themed event site that the organizer
 | 12 Leaderboard and podium | `/leaderboard` | Totals all game; roles and the fixes / sabotage / votes split only after the MC starts the finale |
 | 13 Admin dashboard | `/admin` | Also `/mod` (moderators) and `/projector` (the one global screen) |
 
-* **Screen tour.** Only a showcase server (it says so in `/api/health`) offers a pill that opens a tour of screens 01 to 12 on sample data, as
-  a Crewmate, an Impostor or a Detective. It never calls the server. A real event does not show it, and no screen says "demo".
-* **Sound** is synthesized in the browser (`portal/src/audio.js`), muted until someone unmutes it, and remembered per device.
-* **Tokens and classes** live in `portal/src/index.css`; the artwork is `portal/src/art.jsx` (scenes) and `portal/src/crew.jsx` (the
-  crew). Fonts (Fredoka, Nunito, Bangers, JetBrains Mono) are bundled, so it works offline on the LAN. `/lab` shows every scene and
-  every suit colour.
-* **Artwork.** The scene backdrops (`portal/public/art/*.webp`, about 100 KB each, served by the game server so a venue LAN needs no
-  internet) are 3D-style images generated with Figma AI from text descriptions written for this project (models
-  `gemini-3.1-flash-image` and `gpt-image-2.5-flare`). Nothing from the supplied recording or any site was used as an input or an
-  asset. The vector scenes in `portal/src/art.jsx` stay as the fallback if an image fails to load, and `portal/src/crew.jsx` draws
-  the small team avatars in SVG. The characters are a fan-style mascot for an unofficial event, in the genre's style; the generated
-  pictures may resemble the game publisher's characters. The playbook says to use original crew icons and sounds, so if the event
-  is commercial, sponsored or public, read the publisher's fan-content policy first, or replace the images and `<CrewFull>`. The
-  footer says the event is unofficial and not affiliated with the publisher. To change a scene, regenerate it and overwrite the file
-  of the same name in `portal/public/art/`.
+* **Screen tour.** Showcase quick-try roles (`Try as a Crewmate`, `Try as Detective`, `Try as Impostor`) appear on Landing **only** when `/api/health` reports `demo: true`. A real event never shows them, and no screen says "demo".
+* **Sound** is synthesized in the browser (`src/utils/soundEngine.ts`), muted until someone unmutes it, and remembered per device.
+* **Tokens and classes** live in `src/styles/tokens.css` and `src/index.css`; the visual backdrops live in `public/assets/backgrounds/*.webp` (offline-optimized WebP derivatives) alongside `src/assets/characters/CrewmateSprite.tsx` and `src/pages/staff/{art,crew}.tsx`. Fonts (`Bangers`, `Fredoka Variable`, `Nunito Variable`, `JetBrains Mono`) are offline-bundled via Fontsource in `package.json`, and Monaco Editor is bundled locally (`monaco-editor` + Vite workers), so it works offline on the LAN.
 
 ## How a round works
 
@@ -173,7 +161,7 @@ python ship.py test       # the visible tests: a hint, not the score
 | `ship/ship.py` | The team-laptop CLI: login, doctor, start, watch, test, submit, revert, hint, reactor |
 | `challenge/` | The Orbit Mart reference app, the bug and sabotage catalogue (as text mutations), and the pack builder and verifier |
 | `pack/` | **Sample** content pack: 5 releases, 34 organic bugs, 40 sabotage patches, 20 red herrings, hidden tests |
-| `portal/` | React + Vite + Tailwind UI (team, projector, moderator, admin). Built output is committed. `portal/public/runtime/` is the vendored in-browser Python (see its README) |
+| `src/` | Sole primary React 18 + Vite 6 + TypeScript + Tailwind + Framer Motion UI (`src/pages/*` for all 13 team screens, `src/pages/staff/*` for Admin/Mod/Projector, `src/mission/*` for offline Monaco + Pyodide IDE). `public/runtime/` holds the vendored Pyodide runtime; `public/assets/backgrounds/*.webp` holds offline scene backdrops |
 | `sim/` | `bots.py` (real HTTP, real git, real sandbox) and `lite.py` (in-process, no code runs) |
 | `deploy/` | `Dockerfile` (hosted demo), `sandbox.Dockerfile` (scoring sandbox image) |
 | `docs/` | `RUNBOOK.md` (event day), `DECISIONS.md` (how the playbook gaps were closed, what is assumed) |
@@ -199,13 +187,13 @@ python ship.py test       # the visible tests: a hint, not the score
 
 The game server is one stateful process (a SQLite file, a tick loop that owns every phase change, in-process bots in
 the demo, WebSockets). Vercel's functions are stateless and scale to zero, so the server itself stays on a LAN laptop
-or a container host. What Vercel can serve is the **interface**: `portal/` builds to static files,
-`portal/vercel.json` rewrites `/api/*` to a running game server, and the build variable `VITE_WS_ORIGIN` points the
+or a container host. What Vercel can serve is the **interface**: the root app builds to static files (`dist/`),
+`vercel.json` rewrites `/api/*` to a running game server, and the build variable `VITE_WS_ORIGIN` points the
 live-update socket straight at it.
 
-1. Create a Vercel project from this repository with **Root Directory** `portal` (framework: Vite).
+1. Create a Vercel project from this repository with **Root Directory** `./` (production branch `shyam`, framework: Vite, build command: `npm run build`, output directory: `dist`).
 2. Set the environment variable `VITE_WS_ORIGIN`, for the hosted demo `wss://amongus-live-demo.onrender.com`.
-3. Edit the rewrite destination in `portal/vercel.json` if your game server is somewhere else.
+3. Edit the rewrite destination in `vercel.json` if your game server is somewhere else.
 
 At a real event none of this applies: the game server hands out the same interface on the LAN, with no internet.
 
@@ -235,9 +223,10 @@ unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_
 
 ```bash
 python -m pytest               # 230+ server, rules, sandbox and end-to-end tests
-(cd portal && node e2e/smoke.mjs)   # a browser against a running showcase: register, sign in, every screen, the tour, a phone width (CI runs it)
-(cd portal && node e2e/runner.mjs)  # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
-(cd portal && BASE_URL=http://127.0.0.1:8210 ROSTER=data/rehearsal.json node e2e/mission.mjs)  # a real rehearsal event: edit, run, sabotage, submit, scored
+node e2e/smoke.mjs             # a browser against a running showcase: register, sign in, all 13 screens, Admin/Mod/Projector, offline/phone width
+node e2e/runner.mjs            # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
+BASE_URL=http://127.0.0.1:8210 ROSTER=data/rehearsal.json node e2e/mission.mjs  # a real rehearsal event: Monaco edit, Pyodide, sabotage, submit, scored
+node --test e2e/queue.test.mjs # compiled-language queue retry & cancellation unit tests
 python -m challenge.build      # rebuilds the pack and proves every mutation against the test pools
 python -m challenge.verify     # every patch applies, flips its detector and reverts, on 50 edited copies
 ```

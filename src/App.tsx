@@ -1,10 +1,9 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { GameProvider } from '@/context/GameContext';
+import { LiveProvider, useLiveGame } from '@/context/LiveContext';
 import { SoundProvider } from '@/context/SoundContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AirlockTransition } from '@/components/game/AirlockTransition';
-import { DemoControlBar } from '@/components/layout/DemoControlBar';
 import { LandingPage } from '@/pages/LandingPage';
 
 const RegisterPage = lazy(() =>
@@ -16,11 +15,8 @@ const LoginPage = lazy(() =>
 const LobbyPage = lazy(() =>
   import('@/pages/LobbyPage').then((m) => ({ default: m.LobbyPage })),
 );
-const CrewmateRevealPage = lazy(() =>
-  import('@/pages/CrewmateRevealPage').then((m) => ({ default: m.CrewmateRevealPage })),
-);
-const ImpostorRevealPage = lazy(() =>
-  import('@/pages/ImpostorRevealPage').then((m) => ({ default: m.ImpostorRevealPage })),
+const RoleRevealPage = lazy(() =>
+  import('@/pages/RoleRevealPage').then((m) => ({ default: m.RoleRevealPage })),
 );
 const GameplayPage = lazy(() =>
   import('@/pages/GameplayPage').then((m) => ({ default: m.GameplayPage })),
@@ -40,48 +36,69 @@ const EliminationPage = lazy(() =>
 const LeaderboardPage = lazy(() =>
   import('@/pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage })),
 );
-const AdminDashboardPage = lazy(() =>
-  import('@/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
-);
+
+// Member 8 Live Consoles (isolated from Team Portal chrome)
+const AdminPage = lazy(() => import('@/pages/staff/AdminPage'));
+const ModPage = lazy(() => import('@/pages/staff/ModPage'));
+const ProjectorPage = lazy(() => import('@/pages/staff/ProjectorPage'));
 
 const MissionLoader: React.FC = () => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B0F1A] text-[#00E5FF]">
     <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#243047] border-t-[#00E5FF]" />
     <p className="font-heading mt-3 text-xs font-bold uppercase tracking-[0.25em] text-[#94A3B8]">
-      Loading Mission Sector...
+      Connecting to Ship Systems...
     </p>
   </div>
 );
+
+const RequireTeam: React.FC<{ children: React.ReactElement }> = ({ children }) => {
+  const { teamSession, preview } = useLiveGame();
+  if (!teamSession && !preview) return <Navigate to="/login" replace />;
+  return children;
+};
 
 export const App: React.FC = () => {
   return (
     <SoundProvider>
       <ToastProvider>
-        <GameProvider>
+        <LiveProvider>
           <BrowserRouter>
             <AirlockTransition>
               <Suspense fallback={<MissionLoader />}>
                 <Routes>
+                  {/* Public Entry & Auth */}
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/login" element={<LoginPage />} />
-                  <Route path="/lobby" element={<LobbyPage />} />
-                  <Route path="/role-reveal/crewmate" element={<CrewmateRevealPage />} />
-                  <Route path="/role-reveal/impostor" element={<ImpostorRevealPage />} />
-                  <Route path="/gameplay" element={<GameplayPage />} />
-                  <Route path="/sabotage" element={<SabotagePage />} />
-                  <Route path="/clue-reveal" element={<ClueRevealPage />} />
-                  <Route path="/voting" element={<VotingPage />} />
-                  <Route path="/elimination" element={<EliminationPage />} />
+
+                  {/* Authenticated Team Competition Routes */}
+                  <Route path="/lobby" element={<RequireTeam><LobbyPage /></RequireTeam>} />
+                  <Route path="/role" element={<RequireTeam><RoleRevealPage /></RequireTeam>} />
+                  <Route path="/role-reveal/crewmate" element={<RequireTeam><RoleRevealPage /></RequireTeam>} />
+                  <Route path="/role-reveal/impostor" element={<RequireTeam><RoleRevealPage /></RequireTeam>} />
+                  <Route path="/gameplay" element={<RequireTeam><GameplayPage /></RequireTeam>} />
+                  <Route path="/mission" element={<RequireTeam><GameplayPage /></RequireTeam>} />
+                  <Route path="/sabotage" element={<RequireTeam><SabotagePage /></RequireTeam>} />
+                  <Route path="/clue-reveal" element={<RequireTeam><ClueRevealPage /></RequireTeam>} />
+                  <Route path="/clues" element={<RequireTeam><ClueRevealPage /></RequireTeam>} />
+                  <Route path="/voting" element={<RequireTeam><VotingPage /></RequireTeam>} />
+                  <Route path="/elimination" element={<RequireTeam><EliminationPage /></RequireTeam>} />
+                  <Route path="/result" element={<RequireTeam><EliminationPage /></RequireTeam>} />
+
+                  {/* Leaderboard (role-safe public/team view) */}
                   <Route path="/leaderboard" element={<LeaderboardPage />} />
-                  <Route path="/admin" element={<AdminDashboardPage />} />
+
+                  {/* Member 8 Staff & Projector Consoles */}
+                  <Route path="/admin" element={<AdminPage />} />
+                  <Route path="/mod" element={<ModPage />} />
+                  <Route path="/projector" element={<ProjectorPage />} />
+
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
             </AirlockTransition>
-            <DemoControlBar />
           </BrowserRouter>
-        </GameProvider>
+        </LiveProvider>
       </ToastProvider>
     </SoundProvider>
   );

@@ -18,14 +18,14 @@ interface SpaceshipBridgeBackgroundProps {
 }
 
 export const SCENE_URL_MAP: Record<BackgroundScene, string> = {
-  bridge: '/assets/backgrounds/hero-background.png',
-  corridor: '/assets/backgrounds/corridor.png',
-  lobby: '/assets/backgrounds/lobby.png',
-  crewmate: '/assets/backgrounds/crewmate.png',
-  impostor: '/assets/backgrounds/impostor.png',
-  meeting: '/assets/backgrounds/meeting-room.png',
-  elimination: '/assets/backgrounds/elimination.png',
-  podium: '/assets/backgrounds/podium.png',
+  bridge: '/assets/backgrounds/hero-background.webp',
+  corridor: '/assets/backgrounds/corridor.webp',
+  lobby: '/assets/backgrounds/lobby.webp',
+  crewmate: '/assets/backgrounds/crewmate.webp',
+  impostor: '/assets/backgrounds/impostor.webp',
+  meeting: '/assets/backgrounds/meeting-room.webp',
+  elimination: '/assets/backgrounds/elimination.webp',
+  podium: '/assets/backgrounds/podium.webp',
 };
 
 const PARTICLES = [

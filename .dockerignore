@@ -1,9 +1,9 @@
 .git
 .venv
 data
+dist
 node_modules
-portal/node_modules
-portal/src
+server/node_modules
 challenge/_work
 pack/_work
 **/__pycache__
@@ -11,3 +11,4 @@ pack/_work
 .pytest_cache
 .github
 docs
+e2e

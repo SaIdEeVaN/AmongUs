@@ -80,7 +80,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     game.visible_runner = sandbox.make_visible_runner(pack, runner) if runner_name not in ("lite",) else None
     game.ensure_staff(staff_accounts(secrets["staff"]))
     hub = Hub()
-    dist = Path(config.env("UI", REPO / "portal" / "dist"))
+    dist = Path(config.env("UI", REPO / "dist"))
     standby = config.env("STANDBY_DIR")
 
     @asynccontextmanager

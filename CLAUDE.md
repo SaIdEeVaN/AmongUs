@@ -37,12 +37,12 @@ valid votes**, not a majority; a tie ejects nobody. Every number lives in `serve
 ## Commands
 
 Python commands run from the repository root with the venv active (`source .venv/bin/activate`; on Windows `.venv\Scripts\activate`).
-Without it, call `.venv/bin/python`: the system Python has no fastapi. The `node e2e/...` scripts run from `portal/`.
+Without it, call `.venv/bin/python`: the system Python has no fastapi. The `node e2e/...` scripts also run from the repository root.
 
 ```bash
-make setup                  # venv, server deps, portal deps   (Windows: run the commands in the Makefile directly)
+make setup                  # venv, server deps, root npm deps   (Windows: run the commands in the Makefile directly)
 python -m pytest            # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
-make ui                     # rebuild portal/dist, then commit it (see Gotchas)
+make ui                     # rebuild root dist/ via tsc -b && vite build
 make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
 make pack-java              # python -m challenge.build_lang java: rebuild and prove pack/langs/java (needs a JDK, about 3 minutes)
 make pack-cpp               # the same for pack/langs/cpp (needs g++, about 9 minutes)
@@ -53,21 +53,20 @@ python -m amongus serve     # a real event: AMONGUS_RUNNER=docker, docs/RUNBOOK.
 python -m amongus credentials             # print the staff passwords
 python -m amongus seed --csv teams.csv    # import teams, then assign roles
 python -m amongus export scores           # CSV on stdout: scores, totals, votes, audit, roles, registrations (contact details: never commit)
-cd portal && npm run dev    # Vite on :5173; proxies /api and /ws to a game server on :8000
+npm run dev                 # Vite on :5173 serving root src/; proxies /api and /ws to FastAPI on :8000
 ```
 
 Browser checks need a running server and Chromium. Start servers from the repo root and stop only the pids you started. Where no
-browser is preinstalled, run `npx playwright install chromium` once in `portal/`. Playwright is pinned to 1.63.0; only Chromium is tested.
+browser is preinstalled, run `npx playwright install chromium` once from the repository root. Playwright is pinned to 1.63.0; only Chromium is tested.
 
 ```bash
 # from the repo root
 python -m amongus demo --lite --teams 40 --port 8100 --host 127.0.0.1 --data "$(mktemp -d)" &
 AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &
 
-# from portal/
 node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds; needs no server
-BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, the tour, a phone width (the lite demo above)
-BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit, run, sabotage, submit, scored (the rehearsal above)
+BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, staff consoles, phone width
+BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit in Monaco, run, sabotage, submit, scored
 ```
 
 ## Session checklist
@@ -108,12 +107,11 @@ Test files live in `server/tests/`; run one as `python -m pytest server/tests/<f
 | Sandbox (`sandbox.py`) | `test_sandbox.py` (the isolation tests need Docker; CI has a job for them) |
 | `challenge/` or `pack/` | `make pack && make verify`, and commit the regenerated pack |
 | `challenge/langs/`, `langs.py`, compiled-language paths in `sandbox.py` or `workspace.py` | `make pack-java` / `make pack-cpp` / `make pack-c` (commit `pack/langs/`), `test_languages.py`, `test_cpp.py`, `test_c.py`, and `test_sandbox.py` with Docker |
-| Anything in `portal/src` | `make ui`, then `smoke.mjs`; the Mission console or workspace also `runner.mjs` and `mission.mjs` |
-| `portal/src/mission/runner.py`, `results.js`, `portal/public/runtime/` | `node e2e/runner.mjs` |
+| Anything in `src/` | `npm run build` / `make ui`, then `smoke.mjs`; the Mission console or workspace also `runner.mjs` and `mission.mjs` |
+| `src/mission/runner.py`, `results.ts`, `public/runtime/` | `node e2e/runner.mjs` |
 
 Done means: the change has a test (a new guard or limit also gets a mutation check: remove the guard and the test must fail), `pytest`
-exits 0, `portal/dist` is rebuilt if the portal changed, docs are updated if organizer-visible behaviour changed, the push is on
-`main`, and CI is green. Say what you ran and what you did not.
+exits 0, `npm run build` updates `dist/` cleanly, and docs are updated if organizer-visible behaviour changed. Say what you ran and what you did not.
 
 ## Layout
 
@@ -134,10 +132,10 @@ server/amongus/   the game server: FastAPI + SQLite, three runtime dependencies 
   langs.py        other languages: test id translation, the Java judge command and limits
   clock.py config.py db.py pack.py demo.py game.py   (Game = GameCore + Actions + Views + Lobby + Workspace mixins)
 server/tests/     conftest.py: World = 12 teams, a fake clock and a fake scorer; fixtures `world` and `bare`; world.at(seconds) moves the clock
-portal/           React 19, Vite 7, Tailwind v4. src/*.jsx are the screens, src/mission/ the in-browser IDE (CodeMirror 6)
-  dist/           the COMMITTED build: the game server serves it and the hosted image bakes it in
-  public/art/     scene backdrops (webp); public/runtime/ the vendored Pyodide + pytest wheels (README, SHA256SUMS)
-  e2e/            Playwright scripts (above)
+src/              Sole consolidated React 18 + Vite 6 + TypeScript frontend (`pages/*`, `pages/staff/*`, `mission/*` with offline Monaco & Pyodide)
+  dist/           Vite production build (git-ignored locally on dev; served by FastAPI `REPO / "dist"` & Docker build stage)
+  public/assets/backgrounds/*.webp   Optimized offline backdrop artwork; public/runtime/ holds vendored Pyodide + pytest wheels
+e2e/              Root Playwright & Node verification scripts (smoke.mjs, mission.mjs, runner.mjs, queue.test.mjs, pack_bundles.py)
 ship/ship.py      the laptop client: ONE file, standard library only
 challenge/        builds the pack: orbitmart/ (the clean app), catalogue/ (organic bugs, sabotage, herrings), pool/ (test pools)
   langs/java/     the Java port: orbitmart/*.java, testkit/ (Check, Judge), pool/, catalogue.py; build_lang.py builds it
@@ -196,9 +194,7 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 
 - **pytest `addopts` already holds `-q`.** A second `-q` hides the final "N passed" line. Run plain `pytest` or trust the exit code.
 - CI runs the server tests on **Python 3.11 and 3.12** while a local venv may be newer, so use no newer syntax.
-- **`portal/dist` is committed** because offline laptops and the hosted image serve it, and CI only *warns* when it is stale. Run `make ui`
-  and commit it with the change. Build without `VITE_PREVIEW`: it turns on the screen tour, which only a showcase server may offer
-  (`health.demo` gates it at runtime).
+- Built without `VITE_PREVIEW=1`: Showcase quick-try buttons are gated at runtime by backend `/api/health` (`demo: true`).
 - CI cancels a run that is still going when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure, but a run
   that had already finished stands on its own: check every run you caused, not only the last (`gh api repos/<owner>/<repo>/actions/runs`).
 - A test that expects equal content to be equal bytes must pin its zip timestamps. The server recognises a resubmission by the hash of the
@@ -215,23 +211,16 @@ well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expos
 
 The owner rejected a generic, template-looking interface twice and supplied a screen recording to match. The look is a spaceship at night:
 dark glass panels with thin cyan borders, red calls to action, italic comic titles (Bangers), Fredoka and Nunito text, JetBrains Mono for
-digits, a perspective ship interior behind every screen and a full-body crew character in twelve suit colours. Tokens are the `--color-*`
-and `--font-*` variables in `portal/src/index.css`; scenes are `art.jsx` and `public/art/`; the crew is `crew.jsx`; `/lab` shows them all.
+digits, a perspective ship interior behind every screen and a full-body crew character in twelve suit colours. Tokens are `--color-*` and `--font-*` variables in `src/styles/tokens.css` and `src/index.css`; the original root `Navbar.tsx` is preserved across all screens.
 
-- Stay inside that language and reuse `ui.jsx` and `shell.jsx`. Avoid the default-dashboard look: stock Tailwind palettes, purple
-  gradients, emoji as icons, a centred hero over three feature cards, filler copy.
+- Stay inside that language and reuse `HudPanel`, `TacticalButton`, `StatusBadge`, `CrewmateSprite`, and `SpaceshipBridgeBackground` (for Member 8 staff consoles, `src/pages/staff/{ui,crew,art}.tsx`). Avoid stock SaaS templates or placeholder filler.
 - No screen says "demo" unless it is gated by `health.demo`. Say "showcase" or "Try as a Crewmate". Every screen runs on real data and has empty and error states.
-- White text on the red button must stay at least 4.5:1: the primary gradient is `#ec3d3d` to `#bd1b27`.
-- Design connectors (v0, Lovable, Figma, Claude Design, Mobbin) are for ideas and review; the code that ships is hand-written in `portal/src`.
-  Generated art goes in `portal/public/art/` under the same file name as the scene it replaces.
+- White text on the red CTA stays high-contrast.
+- All runtime frontend source lives in `src/`.
 
 ## Hosting
 
-The portal is served as static files from Vercel (the README has the address). Two settings decide which game server the hosted portal
-talks to, and they must name the **same** server: `portal/vercel.json` rewrites `/api` to it, and the Vercel project's build variable
-`VITE_WS_ORIGIN` (`wss://` plus the host; it is not in the repo) is its live-update socket. If they differ, nudges come from one server
-and data from another, so updates arrive late (a portal polls every 15 s while its socket is open, every 4 s without one). They, not the
-README's general hosting text, say where the hosted portal's data comes from; check both when the game server moves. `VITE_PREVIEW` is `0` there. The Render
+The consolidated frontend is served from Vercel using root directory `./` (branch `shyam`, build `npm run build` -> `dist/`). Two settings decide which game server the hosted frontend talks to, and they must name the **same** server: root `vercel.json` rewrites `/api/:path*` to it, and the Vercel project's build variable `VITE_WS_ORIGIN` (`wss://` plus the host; or `.env` for custom builds) points the live-update WebSocket to it. The Render
 service builds `deploy/Dockerfile`: the lite showcase, uploads off, real time, a fresh event after each finale. Vercel and Render deploy
 from `main`. Those accounts also hold unrelated projects: touch only this repository's own.
 
@@ -269,7 +258,7 @@ Remove or protect old backup copies according to the organiser's retention plan,
 
 The portal now coalesces live reads and stops polling health while a team is signed in. Verify navigation and forms
 on a phone, the vote receipt and leaderboard, compiler status in Mission, and compiler metrics and masked PINs in Admin.
-Run `node --test portal/e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
+Run `node --test e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
 
 Questions for the next session
 

@@ -1,0 +1,13 @@
+* text=auto
+pack/** text eol=lf
+pack/**/*.zip binary
+server/**/*.py text eol=lf
+challenge/** text eol=lf
+sim/** text eol=lf
+*.sh text eol=lf
+*.diff text eol=lf
+*.patch text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf

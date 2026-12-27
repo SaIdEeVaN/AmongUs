@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -19,6 +19,7 @@ import {
   Play,
   UserPlus,
   Cpu,
+  Radio,
 } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
@@ -34,36 +35,37 @@ import {
   PRIZE_POOL,
   EVENT_RULES,
 } from '@/data/eventData';
-import { useGame } from '@/context/GameContext';
+import { api, session } from '@/services/liveApi';
+import { useLiveGame } from '@/context/LiveContext';
 
 const STAT_ICONS = [Users, Layers, Code2, Clock];
 
 const HOW_TO_PLAY_STEPS = [
   {
     step: '01',
-    title: 'Join a Zone Squad',
-    desc: 'Register your 2-person team and enter one of 5 isolated zones (10–12 teams per zone).',
+    title: 'Join a Balanced Zone',
+    desc: 'Register your 2-person squad with skill tier; organizers balance teams across 5 zones.',
     icon: UserPlus,
     tone: 'cyan' as const,
   },
   {
     step: '02',
-    title: 'Receive Secret Role',
-    desc: 'Assigned privately as Crewmate (~8 teams) or Impostor (~4 teams) before Round 1.',
+    title: 'Decrypt Secret Role',
+    desc: 'Hold-to-reveal assigns Crewmate, Detective, or Impostor silently in memory only.',
     icon: ShieldCheck,
     tone: 'red' as const,
   },
   {
     step: '03',
-    title: 'Debug or Sabotage',
-    desc: '22 minutes to fix bugs in the shared codebase—or submit moderator-approved sabotage.',
+    title: 'Fix Code or Sabotage',
+    desc: 'Code in local VS Code + ship CLI or browser Monaco + offline Pyodide against 22:00 hard stop.',
     icon: Cpu,
     tone: 'cyan' as const,
   },
   {
     step: '04',
-    title: 'Analyze Clues & Vote',
-    desc: '3 minutes of log-backed clue reveals followed by a 5-minute >50% majority ejection vote.',
+    title: 'Decode Clues & Vote',
+    desc: 'Inspect clue telemetry, whispers, and diffs, then eject suspects with a >= 1/3 vote floor.',
     icon: Vote,
     tone: 'red' as const,
   },
@@ -79,12 +81,31 @@ const HERO_PARTICLES = [
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { teams, setDemoPersona } = useGame();
-  const zoneATeams = teams.filter((t) => t.zone === 'A').slice(0, 4);
+  const { health, teamSession } = useLiveGame();
+  const [showcaseBusy, setShowcaseBusy] = useState('');
+  const [showcaseError, setShowcaseError] = useState('');
 
-  const launchDemoJourney = (persona: 'crewmate' | 'impostor') => {
-    setDemoPersona(persona);
-    navigate(persona === 'crewmate' ? '/role-reveal/crewmate' : '/role-reveal/impostor');
+  const loggedIn = Boolean(teamSession);
+  const regOpen = health.registration !== false;
+  const startDate = health.start_at ? new Date(health.start_at * 1000) : null;
+
+  const handleShowcaseLogin = async (role: 'crewmate' | 'detective' | 'impostor') => {
+    if (!health.ok || showcaseBusy) return;
+    setShowcaseBusy(role);
+    setShowcaseError('');
+    try {
+      const res = await api<{ token: string; team: { id: string; name: string } }>('/api/demo/login', {
+        method: 'POST',
+        body: { role },
+        kind: 'login',
+      });
+      session.set('team', { token: res.token, team: res.team });
+      navigate('/lobby');
+    } catch (e: any) {
+      setShowcaseError(e?.message || 'Showcase login unavailable');
+    } finally {
+      setShowcaseBusy('');
+    }
   };
 
   return (
@@ -97,7 +118,7 @@ export const LandingPage: React.FC = () => {
           {/* Mobile (<640px): Full-width 16:9 panoramic visual preserving Red & Cyan uncropped */}
           <div className="relative block aspect-[16/9] w-full overflow-hidden sm:hidden">
             <motion.img
-              src="/assets/backgrounds/hero-background.png"
+              src="/assets/backgrounds/hero-background.webp"
               alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
               loading="eager"
               decoding="async"
@@ -111,9 +132,8 @@ export const LandingPage: React.FC = () => {
 
           {/* Tablet & Desktop (sm+): Full-screen cinematic hero stage */}
           <div className="relative flex flex-col items-center justify-center px-4 pb-12 pt-4 sm:min-h-[calc(100vh-64px)] sm:px-6 sm:py-16 lg:px-8">
-            {/* Supplied hero-background.png for sm+ viewports */}
             <motion.img
-              src="/assets/backgrounds/hero-background.png"
+              src="/assets/backgrounds/hero-background.webp"
               alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
               loading="eager"
               decoding="async"
@@ -123,7 +143,6 @@ export const LandingPage: React.FC = () => {
               className="pointer-events-none absolute inset-0 hidden h-full w-full select-none object-cover object-center sm:block"
             />
 
-            {/* Subtle edge lighting pulse matching red-left / cyan-right environment */}
             <motion.div
               animate={{ opacity: [0.16, 0.28, 0.16] }}
               transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
@@ -135,7 +154,6 @@ export const LandingPage: React.FC = () => {
               className="pointer-events-none absolute -right-24 top-1/4 hidden h-80 w-80 rounded-full bg-[#00E5FF] blur-[120px] sm:block"
             />
 
-            {/* Soft feathered central readability halo — keeps Red, Cyan, and space crisp & bright */}
             <div
               className="pointer-events-none absolute inset-0 hidden sm:block"
               style={{
@@ -145,7 +163,6 @@ export const LandingPage: React.FC = () => {
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-28 bg-gradient-to-t from-[#0B0F1A] via-[#0B0F1A]/65 to-transparent sm:block" />
 
-            {/* Subtle floating cosmic astronaut + particles */}
             <FloatingAstronauts mode="space" />
             {HERO_PARTICLES.map((p, idx) => (
               <motion.span
@@ -162,7 +179,6 @@ export const LandingPage: React.FC = () => {
               />
             ))}
 
-            {/* Central Empty Space Content (kept compact horizontally so Red & Cyan stay clear) */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -185,8 +201,7 @@ export const LandingPage: React.FC = () => {
                 transition={{ duration: 0.65, delay: 0.25 }}
                 className="font-display game-title-stroke text-5xl uppercase tracking-wider text-[#F8FAFC] sm:text-6xl lg:text-7xl xl:text-8xl"
                 style={{
-                  textShadow:
-                    '0 6px 24px rgba(0, 0, 0, 0.92), 0 0 36px rgba(11, 15, 26, 0.85)',
+                  textShadow: '0 6px 24px rgba(0, 0, 0, 0.92), 0 0 36px rgba(11, 15, 26, 0.85)',
                 }}
               >
                 AMONG <span className="text-[#FF3B3B]">US</span>
@@ -204,50 +219,95 @@ export const LandingPage: React.FC = () => {
                 <span className="text-[#00E5FF]">///</span>
               </motion.p>
 
-              {/* Contact-Sheet Primary Buttons */}
+              {/* Primary CTAs */}
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.6, delay: 0.45 }}
                 className="mt-7 flex flex-wrap items-center justify-center gap-3.5"
               >
-                <Link to="/register">
+                <Link to={loggedIn ? '/lobby' : regOpen ? '/register' : '/login'}>
                   <TacticalButton variant="primary" size="lg">
-                    Join Game
+                    {loggedIn ? 'Enter Lobby' : regOpen ? 'Join Game' : 'Team Login'}
                     <ChevronRight className="h-4 w-4" />
                   </TacticalButton>
                 </Link>
                 <Link to="/login">
                   <TacticalButton variant="accent" size="lg">
-                    Admin Access
+                    {loggedIn ? 'Mission Portal' : 'Team / Admin Login'}
                   </TacticalButton>
                 </Link>
               </motion.div>
 
-              {/* Compact Demo Switch Links */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.6, delay: 0.55 }}
-                className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => launchDemoJourney('crewmate')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00E5FF]/50 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#00E5FF] backdrop-blur-xs transition hover:bg-[#00E5FF]/20"
+              {startDate && startDate.getTime() > Date.now() && (
+                <p className="mt-3 text-xs font-semibold text-[#E2E8F0]">
+                  Scheduled start:{' '}
+                  <time dateTime={startDate.toISOString()}>
+                    {startDate.toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </time>
+                </p>
+              )}
+
+              {!regOpen && !loggedIn && (
+                <p role="status" className="mt-3 text-xs font-semibold text-amber-300">
+                  Registration is closed. Sign in with your team card code and PIN.
+                </p>
+              )}
+
+              {health.waking && !health.ok && (
+                <p
+                  role="status"
+                  className="mx-auto mt-3 max-w-sm rounded-lg border border-amber-500/50 bg-[#3A2C08]/90 px-3 py-1.5 text-xs font-semibold text-amber-200"
                 >
-                  <Play className="h-3 w-3" />
-                  Demo: Crewmate
-                </button>
-                <button
-                  type="button"
-                  onClick={() => launchDemoJourney('impostor')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FF3B3B]/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#FF6B6B] backdrop-blur-xs transition hover:bg-[#FF3B3B]/20"
+                  Waking backend server… This can take up to a minute on cold start.
+                </p>
+              )}
+
+              {/* Showcase Quick-Try ONLY when backend /api/health reports demo === true */}
+              {health.demo && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.6, delay: 0.55 }}
+                  className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs"
                 >
-                  <Bug className="h-3 w-3" />
-                  Demo: Impostor
-                </button>
-              </motion.div>
+                  <button
+                    type="button"
+                    disabled={Boolean(showcaseBusy) || !health.ok}
+                    onClick={() => void handleShowcaseLogin('crewmate')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00E5FF]/50 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#00E5FF] backdrop-blur-xs transition hover:bg-[#00E5FF]/20 disabled:opacity-50"
+                  >
+                    <Play className="h-3 w-3" />
+                    {showcaseBusy === 'crewmate' ? 'Joining…' : 'Try as a Crewmate'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(showcaseBusy) || !health.ok}
+                    onClick={() => void handleShowcaseLogin('detective')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-violet-400/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-violet-300 backdrop-blur-xs transition hover:bg-violet-500/20 disabled:opacity-50"
+                  >
+                    <Search className="h-3 w-3" />
+                    {showcaseBusy === 'detective' ? 'Joining…' : 'Try as Detective'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(showcaseBusy) || !health.ok}
+                    onClick={() => void handleShowcaseLogin('impostor')}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FF3B3B]/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#FF6B6B] backdrop-blur-xs transition hover:bg-[#FF3B3B]/20 disabled:opacity-50"
+                  >
+                    <Bug className="h-3 w-3" />
+                    {showcaseBusy === 'impostor' ? 'Joining…' : 'Try as Impostor'}
+                  </button>
+                  {showcaseError && (
+                    <span className="w-full text-xs font-bold text-[#FF6B6B]">{showcaseError}</span>
+                  )}
+                </motion.div>
+              )}
             </motion.div>
           </div>
         </section>
@@ -326,19 +386,17 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#00E5FF]">
-                      Role Assignment · ~8 Teams / Zone
+                      Crewmates & Detective
                     </span>
-                    <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">CREWMATES</h3>
+                    <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">DEFENDERS</h3>
                   </div>
                 </div>
-                <Link to="/role-reveal/crewmate">
-                  <StatusBadge label="Preview Reveal" tone="cyan" />
-                </Link>
+                <StatusBadge label="Repair Orbit Mart" tone="cyan" />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
-                Work as a two-person squad to diagnose syntax, logic, and integration defects in the
-                shared codebase. Compare test outputs, track suspicious commits, and vote out
-                Impostors using evidence-based clues.
+                Work as a two-person squad to diagnose syntax, logic, and cross-module defects in Orbit
+                Mart. Use Ship Scan, Hint/Revert Tokens, and Detective private queries to expose
+                sabotaged modules before casting your zone vote.
               </p>
             </HudPanel>
 
@@ -350,30 +408,28 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#FF3B3B]">
-                      Role Assignment · ~4 Teams / Zone
+                      Hidden Sabotage Squads
                     </span>
                     <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">IMPOSTORS</h3>
                   </div>
                 </div>
-                <Link to="/role-reveal/impostor">
-                  <StatusBadge label="Preview Reveal" tone="danger" />
-                </Link>
+                <StatusBadge label="Reversible Diffs" tone="danger" />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
-                Submit controlled, reversible sabotage requests to your zone moderator—such as logic
-                flips or boundary errors—without getting caught. Blend into debugging discussions
-                and survive all five zone votes.
+                Queue signed, reversible sabotage patches across the 04:00, 09:00, and 14:00 drop
+                windows, coordinate quietly with your single assigned ally via Back Channel, trigger
+                Reactor Meltdowns, and blend in by fixing organic bugs too.
               </p>
             </HudPanel>
           </div>
         </section>
 
-        {/* ==================== 03. FIVE-ROUND GAME FLOW & TIMELINE ==================== */}
+        {/* ==================== 03. FIVE-ROUND GAME FLOW & LIVE TELEMETRY ==================== */}
         <section id="timeline" className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
           <SectionHeader
             code="02"
             title="Five-Round Game Flow"
-            subtitle="Each 30-minute round follows a strict 22m Coding + Sabotage, 3m Clue Reveal, and 5m Zone Voting cadence."
+            subtitle="Each 30-minute round follows a strict server-authoritative clock from coding drops to verdict."
             accent="red"
           />
 
@@ -403,9 +459,9 @@ export const LandingPage: React.FC = () => {
             <HudPanel tone="default" className="p-6 lg:col-span-7">
               <div className="mb-4 flex items-center justify-between">
                 <h3 className="font-heading text-lg font-bold uppercase text-[#E2E8F0]">
-                  Event Schedule (3h 10m)
+                  30-Minute Round Script
                 </h3>
-                <StatusBadge label="Synchronized" tone="cyan" />
+                <StatusBadge label="Server-Synced" tone="cyan" />
               </div>
               <div className="divide-y divide-[#243047]/70">
                 {EVENT_SCHEDULE.map((row) => (
@@ -425,55 +481,62 @@ export const LandingPage: React.FC = () => {
               </div>
             </HudPanel>
 
+            {/* Real Backend Telemetry Card (Zero hardcoded fake teams) */}
             <HudPanel tone="cyan" className="flex flex-col justify-between p-6 lg:col-span-5">
               <div>
                 <div className="flex items-center justify-between border-b border-[#243047] pb-3">
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#00E5FF]">
-                      Live Lobby Preview
+                      Live Server Telemetry
                     </span>
                     <h3 className="font-heading text-lg font-bold uppercase text-[#E2E8F0]">
-                      Zone A · Teams: {teams.filter((t) => t.zone === 'A').length} / 12
+                      FastAPI Engine Status
                     </h3>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
-                      Starts In
-                    </div>
-                    <div className="font-heading text-lg font-bold text-[#FF3B3B]">05:00</div>
-                  </div>
+                  <StatusBadge
+                    label={health.loading ? 'Connecting' : health.ok ? 'Online' : 'Offline'}
+                    tone={health.ok ? 'ready' : 'waiting'}
+                  />
                 </div>
 
-                <div className="mt-4 space-y-2.5">
-                  {zoneATeams.map((team) => (
-                    <div
-                      key={team.id}
-                      className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5 text-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="font-heading text-xs font-bold text-[#00E5FF]">
-                          {team.id}
-                        </span>
-                        <span className="font-medium text-[#E2E8F0]">{team.name}</span>
-                      </div>
-                      <StatusBadge
-                        label={team.ready ? 'Ready' : 'Waiting'}
-                        tone={team.ready ? 'ready' : 'waiting'}
-                      />
-                    </div>
-                  ))}
+                <div className="mt-4 space-y-3 text-sm">
+                  <div className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[#94A3B8]">Server Connection</span>
+                    <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-[#E2E8F0]">
+                      <Radio className={`h-3.5 w-3.5 ${health.ok ? 'text-emerald-400' : 'text-amber-400'}`} />
+                      {health.loading ? 'Checking…' : health.ok ? 'Connected' : 'Reconnecting…'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[#94A3B8]">Enrolled Teams</span>
+                    <span className="font-mono text-xs font-bold text-[#00E5FF]">
+                      {health.ok ? `${health.teams ?? 0} teams` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[#94A3B8]">Event State</span>
+                    <span className="font-mono text-xs font-bold uppercase text-[#E2E8F0]">
+                      {health.ok ? `${health.status || 'setup'}${health.round ? ` · R${health.round}` : ''}` : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5">
+                    <span className="text-xs font-semibold text-[#94A3B8]">Sandbox Runner</span>
+                    <span className="font-mono text-xs font-bold uppercase text-[#E2E8F0]">
+                      {health.ok ? health.runner || 'auto' : '—'}
+                    </span>
+                  </div>
                 </div>
               </div>
 
               <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#243047] pt-4">
-                <Link to="/lobby" className="w-full">
+                <Link to={loggedIn ? '/lobby' : '/login'} className="w-full">
                   <TacticalButton variant="accent" size="sm" className="w-full">
-                    Open Game Lobby
+                    {loggedIn ? 'Open Game Lobby' : 'Team Sign In'}
                   </TacticalButton>
                 </Link>
-                <Link to="/gameplay" className="w-full">
+                <Link to="/projector" className="w-full">
                   <TacticalButton variant="ghost" size="sm" className="w-full">
-                    Open Coding IDE
+                    Projector Screen
                   </TacticalButton>
                 </Link>
               </div>
@@ -486,7 +549,7 @@ export const LandingPage: React.FC = () => {
           <SectionHeader
             code="03"
             title="Prize Pool & Fair-Play Protocol"
-            subtitle="₹10,000 total prize pool with dynamic Crewmate/Impostor allocation and strict sandboxed rules."
+            subtitle="₹10,000 total prize pool with survival-calibrated Crewmate/Impostor allocation and strict sandboxed rules."
             accent="cyan"
           />
 
@@ -554,27 +617,26 @@ export const LandingPage: React.FC = () => {
                   Ready to Enter Your Zone?
                 </h2>
                 <p className="mt-2 max-w-2xl text-sm text-[#94A3B8]">
-                  Register your two-person team, check your zone allocation, or access the
-                  organizer control deck. Five moderators, isolated snapshots, and live clue
-                  telemetry await.
+                  Enroll your squad, verify your laptop or browser workspace, or open Moderator / Admin
+                  mission control. Five independent zones and live WebSocket telemetry await.
                 </p>
 
                 <div className="mt-5 flex flex-wrap gap-5 text-xs text-[#94A3B8]">
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="h-4 w-4 text-[#00E5FF]" />
-                    5 Isolated Zone Labs · 50–60 Team Workstations
+                    5 Balanced Zone Labs · Local LAN & Docker Sandbox
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Mail className="h-4 w-4 text-[#FF3B3B]" />
-                    mission-control@amongus-tech.dev
+                    Check with your Zone Moderator desk on event day
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-3 lg:col-span-4 lg:justify-end">
-                <Link to="/register">
+                <Link to={regOpen ? '/register' : '/login'}>
                   <TacticalButton variant="primary" size="md">
-                    Register Team
+                    {regOpen ? 'Register Team' : 'Team Login'}
                   </TacticalButton>
                 </Link>
                 <Link to="/admin">

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, ShieldAlert, Clock, Users, Volume2, VolumeX, Radio } from 'lucide-react';
+import { Menu, X, ShieldAlert, Clock, Users, Volume2, VolumeX, Radio, LogOut } from 'lucide-react';
 import { AmongUsBrandMark } from '@/assets/icons/AmongUsBrandMark';
-import { useGame } from '@/context/GameContext';
+import { useLiveGame } from '@/context/LiveContext';
 import { useSound } from '@/context/SoundContext';
-import { formatTimer } from '@/utils/formatters';
+import { mmss } from '@/services/liveApi';
 
 const SECTION_LINKS = [
   { label: 'Home', href: '#home' },
@@ -14,15 +14,35 @@ const SECTION_LINKS = [
   { label: 'Contact', href: '#contact' },
 ];
 
+const GAME_NAV_LINKS = [
+  { to: '/lobby', label: 'Lobby', code: '04' },
+  { to: '/role', label: 'Role', code: '05' },
+  { to: '/gameplay', label: 'Mission', code: '07' },
+  { to: '/clue-reveal', label: 'Clues', code: '09' },
+  { to: '/voting', label: 'Voting', code: '10' },
+  { to: '/leaderboard', label: 'Leaderboard', code: '12' },
+];
+
 export const Navbar: React.FC = () => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentTeam, isAdmin, currentRound, timerSeconds } = useGame();
+  const { teamSession, staffSession, state, preview, rt, logoutTeam, logoutStaff } = useLiveGame();
   const { muted, volume, ambientEnabled, toggleMute, setVolume, toggleAmbient, playSfx } =
     useSound();
 
   const isLanding = location.pathname === '/';
+  const signedInTeam = state?.team || (preview ? { id: 'T05' } : teamSession?.team);
+  const ev = state?.event;
+  const clockLabel = !ev
+    ? 'LIVE'
+    : ev.paused
+      ? 'PAUSED'
+      : ev.status === 'running'
+        ? `R${ev.round}·${mmss(ev.round_seconds - rt)}`
+        : ev.status === 'finished'
+          ? 'FINAL'
+          : 'STANDBY';
 
   const handleSectionClick = (href: string) => {
     playSfx('click');
@@ -37,10 +57,20 @@ export const Navbar: React.FC = () => {
     document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handleSignOut = async () => {
+    playSfx('click');
+    setMobileOpen(false);
+    if (signedInTeam) await logoutTeam();
+    else if (staffSession) await logoutStaff();
+    navigate('/');
+  };
+
+  const staffHref = staffSession?.role === 'moderator' ? '/mod' : '/admin';
+
   return (
     <header className="sticky top-0 z-40 border-b-2 border-[#070A12] bg-[#0B0F1A]/92 shadow-[0_4px_18px_rgba(0,0,0,0.6)] backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-        {/* Brand Logo */}
+        {/* Brand Logo (Preserved Original Root Design) */}
         <Link to="/" onClick={() => playSfx('click')} className="group flex items-center gap-3">
           <AmongUsBrandMark className="h-9 w-9 transition-transform duration-200 group-hover:scale-105" />
           <div className="flex flex-col leading-none">
@@ -54,33 +84,27 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden items-center gap-6 lg:flex" aria-label="Main navigation">
-          {isLanding ? (
-            SECTION_LINKS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => handleSectionClick(item.href)}
-                className="font-heading text-sm font-semibold tracking-wide text-[#94A3B8] transition-colors hover:text-[#00E5FF]"
-              >
-                {item.label}
-              </button>
-            ))
-          ) : (
-            <>
-              {[
-                { to: '/lobby', label: 'Lobby' },
-                { to: '/gameplay', label: 'Gameplay' },
-                { to: '/clue-reveal', label: 'Clues' },
-                { to: '/voting', label: 'Voting' },
-                { to: '/leaderboard', label: 'Leaderboard' },
-              ].map((item) => (
+        <nav className="hidden items-center gap-5 lg:flex" aria-label="Main navigation">
+          {isLanding && !signedInTeam
+            ? SECTION_LINKS.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => handleSectionClick(item.href)}
+                  className="font-heading text-sm font-semibold tracking-wide text-[#94A3B8] transition-colors hover:text-[#00E5FF]"
+                >
+                  {item.label}
+                </button>
+              ))
+            : GAME_NAV_LINKS.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
                   onClick={() => playSfx('click')}
                   className={`font-heading text-sm font-semibold transition-colors ${
-                    location.pathname === item.to
+                    location.pathname === item.to ||
+                    (item.to === '/gameplay' && location.pathname === '/mission') ||
+                    (item.to === '/clue-reveal' && location.pathname === '/clues')
                       ? 'text-[#00E5FF]'
                       : 'text-[#94A3B8] hover:text-[#E2E8F0]'
                   }`}
@@ -88,13 +112,10 @@ export const Navbar: React.FC = () => {
                   {item.label}
                 </Link>
               ))}
-            </>
-          )}
         </nav>
 
-        {/* Audio Controls + Status + Portal */}
+        {/* Audio Controls + Live Status + Auth */}
         <div className="hidden items-center gap-2.5 md:flex">
-          {/* Audio Widget (Mute + Volume + Ambient) */}
           <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#070A12] bg-[#151C2B] px-2.5 py-1 ring-1 ring-inset ring-[#2A3854]">
             <button
               type="button"
@@ -130,28 +151,39 @@ export const Navbar: React.FC = () => {
             </button>
           </div>
 
-          {!isLanding && (
+          {signedInTeam && (
             <div className="flex items-center gap-2.5 rounded-xl border-2 border-[#070A12] bg-[#151C2B] px-3 py-1.5 text-xs ring-1 ring-inset ring-[#2A3854]">
               <span className="inline-flex items-center gap-1.5 text-[#94A3B8]">
                 <Users className="h-3.5 w-3.5 text-[#00E5FF]" />
-                <strong className="font-heading text-[#E2E8F0]">{currentTeam.id}</strong>
+                <strong className="font-heading text-[#E2E8F0]">{signedInTeam.id}</strong>
               </span>
               <span className="h-3 w-px bg-[#243047]" />
               <span className="font-mono inline-flex items-center gap-1 font-bold text-[#FF3B3B]">
                 <Clock className="h-3.5 w-3.5" />
-                R{currentRound}·{formatTimer(timerSeconds)}
+                {clockLabel}
               </span>
             </div>
           )}
 
-          <Link
-            to={isAdmin ? '/admin' : '/login'}
-            onClick={() => playSfx('click')}
-            className="font-heading inline-flex items-center gap-1.5 rounded-xl border-2 border-[#070A12] bg-[#1A2438] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#E2E8F0] shadow-[0_3px_0_#070A12] ring-1 ring-inset ring-[#324261] transition hover:text-[#00E5FF]"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-[#FF3B3B]" />
-            {isAdmin ? 'Admin Deck' : 'Portal'}
-          </Link>
+          {signedInTeam ? (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              className="font-heading inline-flex items-center gap-1.5 rounded-xl border-2 border-[#070A12] bg-[#1A2438] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#E2E8F0] shadow-[0_3px_0_#070A12] ring-1 ring-inset ring-[#324261] transition hover:text-[#FF6B6B]"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#FF3B3B]" />
+              Sign out
+            </button>
+          ) : (
+            <Link
+              to={staffSession ? staffHref : '/login'}
+              onClick={() => playSfx('click')}
+              className="font-heading inline-flex items-center gap-1.5 rounded-xl border-2 border-[#070A12] bg-[#1A2438] px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-[#E2E8F0] shadow-[0_3px_0_#070A12] ring-1 ring-inset ring-[#324261] transition hover:text-[#00E5FF]"
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-[#FF3B3B]" />
+              {staffSession ? (staffSession.role === 'moderator' ? 'Mod Deck' : 'Admin Deck') : 'Portal'}
+            </Link>
+          )}
         </div>
 
         {/* Mobile Audio + Drawer Toggle */}
@@ -179,7 +211,7 @@ export const Navbar: React.FC = () => {
       {mobileOpen && (
         <div className="border-t border-[#243047] bg-[#0B0F1A]/98 px-4 py-4 lg:hidden">
           <div className="flex flex-col gap-2">
-            {isLanding
+            {isLanding && !signedInTeam
               ? SECTION_LINKS.map((item) => (
                   <button
                     key={item.label}
@@ -190,14 +222,7 @@ export const Navbar: React.FC = () => {
                     {item.label}
                   </button>
                 ))
-              : [
-                  { to: '/', label: '01 · Home' },
-                  { to: '/lobby', label: '04 · Lobby' },
-                  { to: '/gameplay', label: '07 · Coding IDE' },
-                  { to: '/clue-reveal', label: '09 · Clue Reveal' },
-                  { to: '/voting', label: '10 · Voting' },
-                  { to: '/leaderboard', label: '12 · Leaderboard' },
-                ].map((nav) => (
+              : GAME_NAV_LINKS.map((nav) => (
                   <Link
                     key={nav.to}
                     to={nav.to}
@@ -207,17 +232,28 @@ export const Navbar: React.FC = () => {
                     }}
                     className="font-heading rounded-lg px-3 py-2 text-sm font-semibold text-[#E2E8F0] hover:bg-[#151C2B] hover:text-[#00E5FF]"
                   >
-                    {nav.label}
+                    {nav.code} · {nav.label}
                   </Link>
                 ))}
-            <Link
-              to="/login"
-              onClick={() => setMobileOpen(false)}
-              className="font-heading mt-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#00E5FF] bg-[#151C2B] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#00E5FF]"
-            >
-              <ShieldAlert className="h-4 w-4 text-[#FF3B3B]" />
-              Team / Admin Portal
-            </Link>
+            {signedInTeam ? (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="font-heading mt-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#FF3B3B] bg-[#151C2B] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#FF6B6B]"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign out ({signedInTeam.id})
+              </button>
+            ) : (
+              <Link
+                to="/login"
+                onClick={() => setMobileOpen(false)}
+                className="font-heading mt-1 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#00E5FF] bg-[#151C2B] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#00E5FF]"
+              >
+                <ShieldAlert className="h-4 w-4 text-[#FF3B3B]" />
+                Team / Staff Portal
+              </Link>
+            )}
           </div>
         </div>
       )}

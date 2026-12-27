@@ -527,7 +527,7 @@ def spa_response(dist: Path, path: str, accept_encoding: str = ""):
     index = dist / "index.html"
     if index.exists():
         return HTMLResponse(index.read_text(encoding="utf-8"))
-    return HTMLResponse("<h1>Among Us Live</h1><p>The portal is not built yet. Run <code>make ui</code> (needs Node), "
+    return HTMLResponse("<h1>Among Us Live</h1><p>The frontend is not built yet. Run <code>npm run build</code> (needs Node), "
                         "or use the API under <code>/api</code>.</p>", status_code=200)
 
 

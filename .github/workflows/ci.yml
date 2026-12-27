@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, shyam]
   pull_request:
 
 permissions:
@@ -84,8 +84,8 @@ jobs:
       - run: python -m challenge.build_lang cpp --out "$RUNNER_TEMP/cpp"
       - run: python -m challenge.build_lang c --out "$RUNNER_TEMP/c"
 
-  portal:
-    name: portal build
+  frontend:
+    name: frontend build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -94,16 +94,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: portal/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
-        working-directory: portal
-      - run: npx vite build --outDir "$RUNNER_TEMP/dist" --emptyOutDir
-        working-directory: portal
-      - name: Is the committed build current?
-        run: |
-          if ! diff -q "$RUNNER_TEMP/dist/index.html" portal/dist/index.html >/dev/null; then
-            echo "::warning title=portal/dist is stale::Sources changed without rebuilding. Run 'npm run build' in portal/ and commit portal/dist (offline laptops and the hosted demo serve it)."
-          fi
+      - run: npm run build
 
   load:
     name: 170-player load smoke
@@ -145,24 +138,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: portal/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
-        working-directory: portal
       - run: node --test e2e/queue.test.mjs
-        working-directory: portal
       - run: npx playwright install --with-deps chromium
-        working-directory: portal
-      # The server serves the committed portal/dist; build it fresh so the test always runs on the current sources.
       - run: npm run build
-        working-directory: portal
       # Real time (no --scale): the demo sits in round 1 for the whole test, so every screen is checked in one stable state.
       - name: Start the lite demo
         run: |
           python -m amongus demo --lite --teams 40 --port 8100 --data "$RUNNER_TEMP/data" > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8100/api/health && break; sleep 1; done
-      - name: Register, sign in, visit every screen, tour the sample screens, check a phone width
+      - name: Register, sign in, visit every screen, check a phone width
         run: node e2e/smoke.mjs
-        working-directory: portal
         env:
           BASE_URL: http://127.0.0.1:8100
       - name: Server log
@@ -175,10 +162,8 @@ jobs:
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:8210/api/health && break; sleep 1; done
       - name: The in-browser test runner agrees with the scorer in all five rounds
         run: node e2e/runner.mjs
-        working-directory: portal
       - name: Mission console (edit in the browser, sabotage lands, submit, the sandbox scores it, a phone width)
         run: node e2e/mission.mjs
-        working-directory: portal
         env:
           BASE_URL: http://127.0.0.1:8210
           ROSTER: ${{ runner.temp }}/rehearsal/rehearsal.json

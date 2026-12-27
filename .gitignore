@@ -1,27 +1,14 @@
-<<<<<<< HEAD
-# Dependencies
+# --- Dependencies
 node_modules/
 server/node_modules/
 
-# Build outputs
+# --- Build outputs
 dist/
 server/dist/
+.vite/
+portal/.vite/
 *.tsbuildinfo
 
-# Environment & Secrets (never commit real secrets)
-.env
-.env.*
-!.env.example
-server/.env
-server/.env.*
-!server/.env.example
-
-# Logs & OS artifacts
-*.log
-npm-debug.log*
-.DS_Store
-Thumbs.db
-=======
 # --- Python
 __pycache__/
 *.py[cod]
@@ -32,10 +19,6 @@ build/
 .mypy_cache/
 .ruff_cache/
 
-# --- Node
-node_modules/
-portal/.vite/
-
 # --- Event data: NEVER commit. PINs, role lists, signing keys, databases, submissions.
 data/
 *.sqlite
@@ -45,16 +28,23 @@ secrets.json
 roles_sealed*.json
 roles_sealed*.csv
 team_cards*.html
+
+# --- Environment & Secrets (never commit real secrets)
 .env
 .env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
 
 # --- Generated scratch (the content pack under pack/ IS committed; see README)
 pack/_work/
 challenge/_work/
 
-# --- OS / editor
+# --- Logs, OS & editor
+*.log
+npm-debug.log*
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
->>>>>>> deb2a054f9ba50ccbdce16ed75f04e0d155b4279
