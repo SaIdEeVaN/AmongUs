@@ -1,8 +1,0 @@
-/* Keep scrolling local to the roster on small staff screens. */
-.staff-console :is(.field, .btn, label, .chip, .hull) {
-  min-width: 0;
-  max-width: 100%;
-}
-.staff-console .chip { white-space: normal; overflow-wrap: anywhere; }
-.staff-console :is(.font-mono, .text-muted) { overflow-wrap: anywhere; }
-.staff-console table .font-mono { overflow-wrap: normal; }

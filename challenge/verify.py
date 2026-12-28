@@ -12,6 +12,7 @@ For every round:
 """
 import argparse
 import json
+import os
 import random
 import re
 import shutil
@@ -22,7 +23,7 @@ import zipfile
 from pathlib import Path
 
 from .build import DEFAULT_OUT, EDITABLE, git_env, write_tree
-from .runner import run_tests
+from .runner import lint_warnings, run_tests
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@", re.MULTILINE)
 
@@ -118,6 +119,44 @@ def harmless_edit(repo, rng, avoid):
         return
 
 
+def halves(patch):
+    """A two-file diff split into its two one-file diffs."""
+    text = patch.decode("utf-8")
+    parts = ["diff --git " + part for part in text.split("diff --git ") if part]
+    return [part.encode("utf-8") for part in parts]
+
+
+def check_cascade(tree, entry, patch, suite_dir_files, work, where):
+    """On `tree`: each half alone changes no test result and no lint finding; both together turn the detector red."""
+    failures = []
+    parts = halves(patch)
+    if len(parts) != 2:
+        return ["%s is not a diff of two files" % entry["id"]]
+    base_tree = work / ("cascade-%s-base" % entry["id"])
+    shutil.copytree(tree, base_tree)
+    write_tree(base_tree, suite_dir_files)
+    base, base_lint = run_tests(base_tree), lint_warnings(base_tree)
+    for label, diff in (("first half", parts[0]), ("second half", parts[1]), ("both halves", patch)):
+        probe = work / ("cascade-%s-probe" % entry["id"])
+        shutil.copytree(base_tree, probe, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        ok, detail = safe_apply(probe, diff)
+        if not ok:
+            failures.append("%s: the %s does not apply to %s: %s" % (entry["id"], label, where, detail))
+        else:
+            result = run_tests(probe)
+            if label == "both halves":
+                passing = [node for node in entry["detect"] if result.get(node, False) or not base.get(node, False)]
+                if passing:
+                    failures.append("%s: %s does not turn red on %s" % (entry["id"], passing, where))
+            else:
+                changed = sorted(node for node in set(base) | set(result) if base.get(node) != result.get(node))
+                if changed or lint_warnings(probe) > base_lint:
+                    failures.append("%s: the %s alone changes something on %s: %s" % (entry["id"], label, where, changed[:3]))
+        shutil.rmtree(probe, ignore_errors=True)
+    shutil.rmtree(base_tree, ignore_errors=True)
+    return failures
+
+
 def compiles(source, name):
     try:
         compile(source, name, "exec")
@@ -141,6 +180,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
     say = print if verbose else (lambda *a, **k: None)
     manifest = json.loads((pack / "manifest.json").read_text(encoding="utf-8"))
     hidden_files = {path.name: path.read_text(encoding="utf-8") for path in (pack / "hidden").glob("*.py")}
+    say("Verifying %s" % pack.resolve())
     failures = []
     rng = random.Random(seed)
     work = Path(tempfile.mkdtemp(prefix="amongus-verify-"))
@@ -154,12 +194,14 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
             start_repo(pack / info["zip"], release)
             base = snapshot(release)
             compilable = [name for name in EDITABLE if compiles(base[name].decode("utf-8"), name)]
-            patches = {entry["id"]: (pack / entry["patch"]).read_bytes() for entry in info["sabotage"] + info["herring"]}
-            reverts = {entry["id"]: (pack / entry["revert"]).read_bytes() for entry in info["sabotage"] + info["herring"]}
+            cascades = info.get("cascade", [])
+            entries = info["sabotage"] + info["herring"] + cascades
+            patches = {entry["id"]: (pack / entry["patch"]).read_bytes() for entry in entries}
+            reverts = {entry["id"]: (pack / entry["revert"]).read_bytes() for entry in entries}
             fixes = {entry["id"]: (pack / entry["fix"]).read_bytes() for entry in info["organic"]}
 
             # 2. clean apply and revert, no tests needed
-            for entry in info["sabotage"] + info["herring"]:
+            for entry in entries:
                 fresh = work / ("clean-%s" % entry["id"])
                 shutil.copytree(release, fresh)
                 ok, detail = safe_apply(fresh, patches[entry["id"]])
@@ -183,14 +225,14 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                     if not ok:
                         failures.append("solution %s does not apply: %s" % (bug_id, detail))
                 write_tree(fixed, {"hidden/" + name: text for name, text in hidden_files.items()})
-                suite = [node for node in info["hidden_suite"]]
+                suite = info["hidden_suite"] + [node for entry in cascades for node in entry["detect"]]
                 visible = [node for node in info["visible_red_at_start"]]
                 green = run_tests(fixed)
                 not_green = [node for node in suite + visible if not green.get(node, False)]
                 if not_green:
                     failures.append("R%d is not fully green after every solution: %s" % (round_no, not_green[:4]))
                 fixed_snapshot = snapshot(fixed)
-                for entry in info["sabotage"] + info["herring"]:
+                for entry in entries:
                     probe = work / ("probe-%s" % entry["id"])
                     shutil.copytree(fixed, probe)
                     ok, detail = safe_apply(probe, patches[entry["id"]])
@@ -206,11 +248,15 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                     if snapshot(probe) != fixed_snapshot or [n for n in suite if not result.get(n, False)]:
                         failures.append("%s: revert does not bring the fixed tree back to green" % entry["id"])
                     shutil.rmtree(probe, ignore_errors=True)
+                for entry in cascades:
+                    for tree, where in ((release, "the release"), (fixed, "the fixed tree")):
+                        failures.extend(check_cascade(tree, entry, patches[entry["id"]], {"hidden/" + name: text for name, text in hidden_files.items()}, work, where))
+                    say("    %s: each half alone changes nothing, both together fail (on the release and on a fixed tree)" % entry["id"])
                 say("    every patch turns its detector red on a fixed tree and its revert turns it green: %d" % len(patches))
 
             # 4. edited copies
             avoid = {}
-            for entry in info["sabotage"] + info["herring"]:
+            for entry in entries:
                 text = patches[entry["id"]].decode("utf-8")
                 for file_name in entry["files"]:
                     avoid.setdefault(file_name, []).extend(hunk_ranges(text))
@@ -248,7 +294,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Verify the Orbit Mart content pack")
-    parser.add_argument("--pack", default=str(DEFAULT_OUT))
+    parser.add_argument("--pack", default=os.environ.get("AMONGUS_PACK") or str(DEFAULT_OUT), help="default: AMONGUS_PACK, or the sample pack")
     parser.add_argument("--rounds", default="")
     parser.add_argument("--copies", type=int, default=10)
     parser.add_argument("--seed", type=int, default=7)

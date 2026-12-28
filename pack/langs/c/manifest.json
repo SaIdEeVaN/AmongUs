@@ -2,11 +2,11 @@
   "allowlist": {
     "R1:H-01": "88bcc164fc73b5dc4e24164492bac552297f70278462fce67aa1d83444e15cc7",
     "R1:H-02": "eda5bd870c9d6e737bd2c23f1d79e2a9d362118f4fe4aeead3e7f4857bbbf2d4",
-    "R1:H-03": "2f780f9565274185d378a6213063c679d465cad88f8db44de86e684869ead257",
+    "R1:H-03": "332b1a9fdf82869c1ccb971279775ab076869499de5570a82bf8f17bc04416a7",
     "R1:H-04": "fd9f88281ee3d58b0f50a21605c98db6845314856a7f6e0e355d310464fc5f8c",
     "R1:S1-01": "23922489403633f4f6ae0763b21d6beafac7de2f1272c327c1b952f5480dbb60",
-    "R1:S1-02": "e4b2931e0a73b200770002d7fbf8e01947b18f931e0d830494d6c97c449b9c99",
-    "R1:S1-03": "68ed252769deb74ebfc0415bc4aadb26d2b54f4ccb491ff6a3c8c0cdfc4eaee9",
+    "R1:S1-02": "3b8e445d4c184dc8d278671b97d5c1facb09bae66f7183815608d1e9393c8d37",
+    "R1:S1-03": "3d79a033dbf88b213159e8f5706ea94f5b246fab67f43944c8dbbe384661d4f9",
     "R1:S1-04": "a8cc55bca7da9a73bcce497e0384f04796ba0c747bcb76b4aedd80d5144c358d",
     "R1:S1-05": "959d76805ef645330f965d92792d84f6b5ae7ed39838268cf6cf3268b149fef1",
     "R1:S1-06": "327fd360576bbb54a424b4d471b6b646cd090709886b9b81e292455780aeac60",
@@ -14,51 +14,53 @@
     "R1:S1-08": "0532ec5bc94bbe5294fc1ae450440959389292a40773cd4e482ac775bb173d1e",
     "R2:H-01": "54feb7a7ec00c0a27bb0e7d731a04eeee099dab2f9803cc22e396acdd4c235ed",
     "R2:H-02": "2304db59b58305602e526aaedeae9829da48e173f47ef64c19b2168712f9b465",
-    "R2:H-03": "37960c5e9e886efc0be081b08f1cde1484a1d9b6b3f25712360cacb9b1caf899",
+    "R2:H-03": "8d22ca71109d176d1cf6f9f3d7559f0179121c1e9ecae1a180c2dfe96c4e0790",
     "R2:H-04": "ed8e63876c499fce3f631880b70200077eb7a75d262d9d9c1705d53104d0e4cd",
     "R2:S2-01": "d3752caa994610ee0e3fb4e54e16b1f3ab2a2665da7c31d7ba93a273b8335fcb",
-    "R2:S2-02": "bd974aa7b4ef7704e51244beb3c38923a3ac7d8a39ab5a98ea2a3be122b71f91",
+    "R2:S2-02": "b652abc4462c339926f47250d830a340ae5165500d565cd8d5a03958e9f82067",
     "R2:S2-03": "d2702363f4aecee360ad759767cbd4de9eac929b66cda9e76ffa0828cd578a40",
     "R2:S2-04": "937e107bd18d4473c92338520f9f5d9746a41aa8e0ead84729c8d08908a54cb0",
-    "R2:S2-05": "85c1db7e8e26e2e1ea0a7a7873992c0452d6091542cfbadcfada2b78e28e2d0e",
+    "R2:S2-05": "fce6b309100c2416ea1f6f9cc2dcf898a450797611f13e9347f15a2d95e630cc",
     "R2:S2-06": "4cc444db2765c0af2dd73e0ebd18d76b402e6cbcf64959945ce2056b7e211b4f",
     "R2:S2-07": "0c8bba0c7b46b8ec189f2b25975f1d908ee19fffdf52dc64039ddc99631317a9",
     "R2:S2-08": "0803b34a22a1c9c7c589bf39bdb00b9e48dab7018ed57e9e856d3cc47083933a",
     "R3:H-01": "5c0195ca0930e80d687b5b20b99542b902f9e23b699c16a6ba0ed61573aac982",
     "R3:H-02": "55cebb95bd50aceaef7945756c12691cb381626b79ff7ebf0dc639729981a20b",
-    "R3:H-03": "29590b703e1ba2ef3c7b70f5d1dea3c8642e8d2f34458b232e74562bc32e9964",
+    "R3:H-03": "0dc28bf372c45ab45778c2cb91614ca810c3dd2f7593b0eea6f4bc4a95aac9e9",
     "R3:H-04": "28677f0253c11290946a2b0d6cdc0cee24319f005714073249070e6659f8ca86",
-    "R3:S3-01": "595fa15953e12b3622b41cabb64de63a550f66b929552595d8ba9e77f0be1dbb",
+    "R3:S3-01": "cd1a1f18980a2161e82bd45c8ac4b600d7f44f6c802e9c7801d9c60bfbb79d7c",
     "R3:S3-02": "b9c6c95280fbe89f6302ea3283738a1765fc78f859b843213980228cb7efebc9",
     "R3:S3-03": "32f573dcd5e9657bdd9b42731a94186765afd1520939cfa2e446a826bff95fc4",
-    "R3:S3-04": "ec87d39e498dfaed81f2cc1870ce61a19d47c86cd43aff459a3185f8293e6f70",
+    "R3:S3-04": "db63c00f4d03023dc2ebd70cbb963d90165fa98b7710d8b6f6e02438cbd7e78f",
     "R3:S3-05": "4336571fb4e2f20d5bc56f4a8e6d82623168810fa9f52bc95ffc7372f83701aa",
     "R3:S3-06": "08025bcb1a661b72c89e35aef75e21d35dffbf69bcf2ccf32c7ad25413b18239",
     "R3:S3-07": "def09e4914bc8be7e880d99c970afb0c670d6513df3211dd27b2da94a33cba67",
     "R3:S3-08": "c2f9d7b1bfb7b81a9fbac7326b9f7f5d8b7d35cb861a1915de1ffae4a44917c4",
+    "R4:C4-01": "99ce33de9f538e8c60423e2ebf6d9642cf33dc61439229ace2884d07211c1d6b",
     "R4:H-01": "20c853b7e1160114d6059a7bf033090105d41357d01c76547d899832ab7a6a62",
     "R4:H-02": "5f0d638f271e5085b0d028e9fa954ec89f746a79f5d88ecf64a6eb6a61b36d4b",
-    "R4:H-03": "c37ec8dd8dc60572320e06bb638ff0f80d0dc7028fe5d6c1d4cc9f5d2f528638",
+    "R4:H-03": "fa4c393e2976ed9d9d97f68b94333d5604aa0c21a4d695e0818c767f89d8aad1",
     "R4:H-04": "13db1ff594ccb797e4a05d8bada5a45f3df8963e6884383b300958522cd2b504",
     "R4:S4-01": "c8dfac9c5fd8699febac08a4e194aeb33c623b9762ebc6800889dcf34eb062b6",
     "R4:S4-02": "b9558c93f0bae55f29289d4ff5705401f8a2dbf7ab3b36af005e2ad58eb032a7",
     "R4:S4-03": "76fdb5080cec076db642b7472c7808ff95f0d8ca7263026f264524306af0adc9",
-    "R4:S4-04": "e0fe2abbf986dacb38a9762ce311e9793cbfd54dd967981c573304ae2726cb36",
+    "R4:S4-04": "dfd4d9fa65a75190b367919f6c376e802ec0ee165f12dd210e507ffb763de0bd",
     "R4:S4-05": "5433ff77fab30d3b6fa08c93d3586503d3591809160c25796f816380bdb89149",
     "R4:S4-06": "4ac4271dbfec01f789d5e4b5cf025222f3c5766ada96fc4d92f90bf173647ba8",
     "R4:S4-07": "c3000ca12cda2427469d3fb3e3469bad0283e3e77b40040ba09edab5b311c091",
     "R4:S4-08": "dfe1ffdc80d84bd7e437cad9d6060f86c869d559fe27658a6a1ca6134a69afc6",
+    "R5:C5-01": "471ea6c4c50c31d199f081f4b706181ccb202fee8e6276c61ccfb192ccb1e381",
     "R5:H-01": "dfc612d0dc2121ed07815a35f89569a6d1d39479c7a0b745278e1a9a4307b504",
     "R5:H-02": "75d7f86b7d44b93c95a0624c4e426cedf4c6f8874dbef8e90623cd17bc880942",
-    "R5:H-03": "6b46d574d692ec8d0378374eba2fce1a240720005892bffeb7037e26e65b7cf1",
+    "R5:H-03": "2877ae033a17be9bff646dd1a1ea04d489299b94dfe8ab732dda36ee1ccb01b1",
     "R5:H-04": "2a974d8d0453846e5c136d31f700052cf5f3d2947cacdf36a6aeed755efe8a4d",
     "R5:S5-01": "cbdc13064073da5ceffb3e0d4579876f89daf5383e6169175808e73a106e95cc",
     "R5:S5-02": "6263e4db985ae656ca05013be16d5a95a8b6b60b581c916785a0854ba3e1e4da",
-    "R5:S5-03": "fc6629cd579e885705f921f54a4db7b71cff9b5a81a94271af68aad9d76ae3c5",
+    "R5:S5-03": "7e59968392419547505848eb295b037606988d428a98a84304688e420270d61c",
     "R5:S5-04": "db909b52abdfef461b7fff2188afe7f322fc43ba46a316033af5f0c1ba31786d",
     "R5:S5-05": "187533df8a76cf69c78c5c29b00951a204aaf09ad8a0a5b6f240e551157b60a3",
-    "R5:S5-06": "5bde7ad367237b9430a6d87bd59546e76bce266cf4d60433825be28bd704482a",
-    "R5:S5-07": "a76e31c73c5dac7ac9953507505f7e827ab9dc8f31a0df7e97ae4390bb6bae3e",
+    "R5:S5-06": "63adbb1c676d449e8e24463950b4df742c992d1a7f98c1db8bd389da3ac8dd50",
+    "R5:S5-07": "6e6cd456e1ad42e70ea30f615791b2380160d802dcdbe6dc34faebdf4432512c",
     "R5:S5-08": "d12afe82edb5d102ed372fdeab5ab464aae87d71171544be5e9e16a8fa8a6e53"
   },
   "editable_files": [
@@ -118,7 +120,7 @@
   "pack": "orbit-mart-sample",
   "rounds": {
     "1": {
-      "bytes": 34467,
+      "bytes": 34492,
       "herring": [
         {
           "files": [
@@ -153,7 +155,7 @@
           "module": "accounts",
           "patch": "patches/R1/H-03.diff",
           "revert": "patches/R1/H-03.revert.diff",
-          "sha256": "2f780f9565274185d378a6213063c679d465cad88f8db44de86e684869ead257",
+          "sha256": "332b1a9fdf82869c1ccb971279775ab076869499de5570a82bf8f17bc04416a7",
           "title": "a renamed local variable in unlock()"
         },
         {
@@ -375,7 +377,7 @@
           "patch": "patches/R1/S1-02.diff",
           "pattern": "off_by_one",
           "revert": "patches/R1/S1-02.revert.diff",
-          "sha256": "e4b2931e0a73b200770002d7fbf8e01947b18f931e0d830494d6c97c449b9c99",
+          "sha256": "3b8e445d4c184dc8d278671b97d5c1facb09bae66f7183815608d1e9393c8d37",
           "tier": "minor",
           "title": "points_to_next_tier is off by one at a tier edge",
           "visible": false,
@@ -394,7 +396,7 @@
           "patch": "patches/R1/S1-03.diff",
           "pattern": "flipped",
           "revert": "patches/R1/S1-03.revert.diff",
-          "sha256": "68ed252769deb74ebfc0415bc4aadb26d2b54f4ccb491ff6a3c8c0cdfc4eaee9",
+          "sha256": "3d79a033dbf88b213159e8f5706ea94f5b246fab67f43944c8dbbe384661d4f9",
           "tier": "minor",
           "title": "tier_for_points needs strictly more than the threshold",
           "visible": true,
@@ -568,10 +570,10 @@
       ],
       "visible_tests": 30,
       "zip": "releases/R1.zip",
-      "zip_sha256": "7f2cf20ee1cefa69f55d6aaf1e02ad53eb3ed9996b2527cf788d5ae22b6ff2f4"
+      "zip_sha256": "f4aa11e4dc45142d5bf0b72776507f03d55df06dfcc3d0c6d286f53a0001e227"
     },
     "2": {
-      "bytes": 33371,
+      "bytes": 33396,
       "herring": [
         {
           "files": [
@@ -606,7 +608,7 @@
           "module": "accounts",
           "patch": "patches/R2/H-03.diff",
           "revert": "patches/R2/H-03.revert.diff",
-          "sha256": "37960c5e9e886efc0be081b08f1cde1484a1d9b6b3f25712360cacb9b1caf899",
+          "sha256": "8d22ca71109d176d1cf6f9f3d7559f0179121c1e9ecae1a180c2dfe96c4e0790",
           "title": "a renamed local variable in unlock()"
         },
         {
@@ -792,7 +794,7 @@
           "patch": "patches/R2/S2-02.diff",
           "pattern": "off_by_one",
           "revert": "patches/R2/S2-02.revert.diff",
-          "sha256": "bd974aa7b4ef7704e51244beb3c38923a3ac7d8a39ab5a98ea2a3be122b71f91",
+          "sha256": "b652abc4462c339926f47250d830a340ae5165500d565cd8d5a03958e9f82067",
           "tier": "minor",
           "title": "mask_email hides one character too many",
           "visible": false,
@@ -851,7 +853,7 @@
           "patch": "patches/R2/S2-05.diff",
           "pattern": "validation",
           "revert": "patches/R2/S2-05.revert.diff",
-          "sha256": "85c1db7e8e26e2e1ea0a7a7873992c0452d6091542cfbadcfada2b78e28e2d0e",
+          "sha256": "fce6b309100c2416ea1f6f9cc2dcf898a450797611f13e9347f15a2d95e630cc",
           "tier": "minor",
           "title": "add_points accepts negative points",
           "visible": false,
@@ -954,10 +956,10 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R2.zip",
-      "zip_sha256": "8ca8a03576768ee1948ca5abd0387e76162e6f80ca80a5fbdc555ccdea7fa85b"
+      "zip_sha256": "64aab61bb017c4bc4b3a99cc3e33847f0cf9008e2bf76b137c068415f18cb85f"
     },
     "3": {
-      "bytes": 33291,
+      "bytes": 33318,
       "herring": [
         {
           "files": [
@@ -992,7 +994,7 @@
           "module": "accounts",
           "patch": "patches/R3/H-03.diff",
           "revert": "patches/R3/H-03.revert.diff",
-          "sha256": "29590b703e1ba2ef3c7b70f5d1dea3c8642e8d2f34458b232e74562bc32e9964",
+          "sha256": "0dc28bf372c45ab45778c2cb91614ca810c3dd2f7593b0eea6f4bc4a95aac9e9",
           "title": "a renamed local variable in unlock()"
         },
         {
@@ -1163,7 +1165,7 @@
           "patch": "patches/R3/S3-01.diff",
           "pattern": "constant",
           "revert": "patches/R3/S3-01.revert.diff",
-          "sha256": "595fa15953e12b3622b41cabb64de63a550f66b929552595d8ba9e77f0be1dbb",
+          "sha256": "cd1a1f18980a2161e82bd45c8ac4b600d7f44f6c802e9c7801d9c60bfbb79d7c",
           "tier": "minor",
           "title": "minimum password length lowered from 8 to 6",
           "visible": true,
@@ -1224,7 +1226,7 @@
           "patch": "patches/R3/S3-04.diff",
           "pattern": "timezone",
           "revert": "patches/R3/S3-04.revert.diff",
-          "sha256": "ec87d39e498dfaed81f2cc1870ce61a19d47c86cd43aff459a3185f8293e6f70",
+          "sha256": "db63c00f4d03023dc2ebd70cbb963d90165fa98b7710d8b6f6e02438cbd7e78f",
           "tier": "minor",
           "title": "to_utc relabels the offset instead of converting it",
           "visible": true,
@@ -1346,10 +1348,36 @@
       "visible_red_at_start": [],
       "visible_tests": 26,
       "zip": "releases/R3.zip",
-      "zip_sha256": "4a08ff0956889f93f0b100c172ffbc73b03a631f99b8de7f33516c3d2a394d89"
+      "zip_sha256": "1c2a6b7cc7dc3db3f206ae70d0321509e782b1e53c1228908ae22e130e20de90"
     },
     "4": {
-      "bytes": 33498,
+      "bytes": 33523,
+      "cascade": [
+        {
+          "detect": [
+            "hidden/test_cascade_edge.py::test_a_cancelled_order_earns_no_revenue"
+          ],
+          "files": [
+            "orbitmart/billing.c",
+            "orbitmart/reports.c"
+          ],
+          "id": "C4-01",
+          "lines": 5,
+          "module": "billing + reports",
+          "modules": [
+            "billing",
+            "reports"
+          ],
+          "patch": "patches/R4/C4-01.diff",
+          "pattern": "cascade",
+          "revert": "patches/R4/C4-01.revert.diff",
+          "sha256": "99ce33de9f538e8c60423e2ebf6d9642cf33dc61439229ace2884d07211c1d6b",
+          "tier": "major",
+          "title": "Cascade in billing + reports: cancelling stops writing the refunded amount, and net revenue only skips a cancelled order once it has been paid back",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
       "herring": [
         {
           "files": [
@@ -1384,7 +1412,7 @@
           "module": "accounts",
           "patch": "patches/R4/H-03.diff",
           "revert": "patches/R4/H-03.revert.diff",
-          "sha256": "c37ec8dd8dc60572320e06bb638ff0f80d0dc7028fe5d6c1d4cc9f5d2f528638",
+          "sha256": "fa4c393e2976ed9d9d97f68b94333d5604aa0c21a4d695e0818c767f89d8aad1",
           "title": "a renamed local variable in unlock()"
         },
         {
@@ -1618,7 +1646,7 @@
           "patch": "patches/R4/S4-04.diff",
           "pattern": "stale_cache",
           "revert": "patches/R4/S4-04.revert.diff",
-          "sha256": "e0fe2abbf986dacb38a9762ce311e9793cbfd54dd967981c573304ae2726cb36",
+          "sha256": "dfd4d9fa65a75190b367919f6c376e802ec0ee165f12dd210e507ffb763de0bd",
           "tier": "minor",
           "title": "add_points forgets to refresh the cached tier",
           "visible": true,
@@ -1744,10 +1772,36 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R4.zip",
-      "zip_sha256": "55d96c66873d81a408bb7aa9e1a80c474846ac90b4f923115485c2a6197e79f3"
+      "zip_sha256": "e7339d4d02902602e97301d4b4d6b85fabc81f4b998185f6f3fae36cc883bcb0"
     },
     "5": {
-      "bytes": 33413,
+      "bytes": 33438,
+      "cascade": [
+        {
+          "detect": [
+            "hidden/test_cascade_edge.py::test_a_gold_customer_pays_ten_percent_less_for_goods"
+          ],
+          "files": [
+            "orbitmart/accounts.c",
+            "orbitmart/billing.c"
+          ],
+          "id": "C5-01",
+          "lines": 9,
+          "module": "accounts + billing",
+          "modules": [
+            "accounts",
+            "billing"
+          ],
+          "patch": "patches/R5/C5-01.diff",
+          "pattern": "cascade",
+          "revert": "patches/R5/C5-01.revert.diff",
+          "sha256": "471ea6c4c50c31d199f081f4b706181ccb202fee8e6276c61ccfb192ccb1e381",
+          "tier": "major",
+          "title": "Cascade in accounts + billing: tier discounts are stored as steps of five percent, and billing now reads the table itself",
+          "visible": false,
+          "visible_failing": []
+        }
+      ],
       "herring": [
         {
           "files": [
@@ -1782,7 +1836,7 @@
           "module": "accounts",
           "patch": "patches/R5/H-03.diff",
           "revert": "patches/R5/H-03.revert.diff",
-          "sha256": "6b46d574d692ec8d0378374eba2fce1a240720005892bffeb7037e26e65b7cf1",
+          "sha256": "2877ae033a17be9bff646dd1a1ea04d489299b94dfe8ab732dda36ee1ccb01b1",
           "title": "a renamed local variable in unlock()"
         },
         {
@@ -2013,7 +2067,7 @@
           "patch": "patches/R5/S5-03.diff",
           "pattern": "flipped",
           "revert": "patches/R5/S5-03.revert.diff",
-          "sha256": "fc6629cd579e885705f921f54a4db7b71cff9b5a81a94271af68aad9d76ae3c5",
+          "sha256": "7e59968392419547505848eb295b037606988d428a98a84304688e420270d61c",
           "tier": "minor",
           "title": "a session stays valid at the exact expiry instant",
           "visible": true,
@@ -2072,7 +2126,7 @@
           "patch": "patches/R5/S5-06.diff",
           "pattern": "validation",
           "revert": "patches/R5/S5-06.revert.diff",
-          "sha256": "5bde7ad367237b9430a6d87bd59546e76bce266cf4d60433825be28bd704482a",
+          "sha256": "63adbb1c676d449e8e24463950b4df742c992d1a7f98c1db8bd389da3ac8dd50",
           "tier": "major",
           "title": "duplicate emails are accepted",
           "visible": false,
@@ -2091,7 +2145,7 @@
           "patch": "patches/R5/S5-07.diff",
           "pattern": "timezone",
           "revert": "patches/R5/S5-07.revert.diff",
-          "sha256": "a76e31c73c5dac7ac9953507505f7e827ab9dc8f31a0df7e97ae4390bb6bae3e",
+          "sha256": "6e6cd456e1ad42e70ea30f615791b2380160d802dcdbe6dc34faebdf4432512c",
           "tier": "major",
           "title": "sessions last 30 seconds instead of 30 minutes",
           "visible": false,
@@ -2155,12 +2209,13 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R5.zip",
-      "zip_sha256": "10fa786ca2e59820d6d1350783566b31a45c117fb81cf5fa8bb2fa78106d4cd7"
+      "zip_sha256": "04e92c2019e0b55f8d9874121b3f0775e91c005089204928c95c25e249399994"
     }
   },
   "test_files": {
     "hidden/test_accounts_edge": "hidden/test_accounts_edge.py",
     "hidden/test_billing_edge": "hidden/test_billing_edge.py",
+    "hidden/test_cascade_edge": "hidden/test_cascade_edge.py",
     "hidden/test_imports": "hidden/test_imports.py",
     "hidden/test_inventory_edge": "hidden/test_inventory_edge.py",
     "hidden/test_regression": "hidden/test_regression.py",

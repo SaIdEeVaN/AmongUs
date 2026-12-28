@@ -1,0 +1,27 @@
+diff --git a/orbitmart/billing.cpp b/orbitmart/billing.cpp
+index 58f500b61c80de4a1258e2489a1d23a1bb835000..d7b607504cf1fcd555e25a76eb3ace03fddb8984 100644
+--- a/orbitmart/billing.cpp
++++ b/orbitmart/billing.cpp
+@@ -154,8 +154,7 @@ int cancel_order(int order_id) {
+         throw std::invalid_argument("only paid orders can be cancelled");
+     }
+     order.status = "cancelled";
+-    order.refunded = order.invoice.total;
+-    return order.refunded;
++    return order.invoice.total;  // the status already says it is all going back
+ }
+ 
+ int refund(int order_id, int amount) {
+diff --git a/orbitmart/reports.cpp b/orbitmart/reports.cpp
+index 9051a8db338a52120c996f5cc240d152822b627b..6fdd4e88fdfdf8d62d77568f87d4487908ce4441 100644
+--- a/orbitmart/reports.cpp
++++ b/orbitmart/reports.cpp
+@@ -16,7 +16,7 @@ static long long half_up(long long numerator, long long denominator) {
+ }
+ 
+ int net_revenue(const Order& order) {
+-    if (order.status == "cancelled") {
++    if (order.status == "cancelled" && order.refunded > 0) {  // nothing counts once it is paid back
+         return 0;
+     }
+     return order.invoice.total;

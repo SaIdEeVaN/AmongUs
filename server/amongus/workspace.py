@@ -27,6 +27,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import config, langs, patching
+from .db import loads
 from .engine import CREW, GameError
 from .pack import PackError
 
@@ -112,6 +113,16 @@ class WorkspaceMixin:
         """Does this team work in the browser this round?"""
         return bool(number) and bool(self.db.one("SELECT 1 FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)))
 
+    def ws_edited(self, team_id, number):
+        return bool(self.db.scalar("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number), default=0))
+
+    def _ws_unused(self, team_id, number):
+        """Somebody opened the browser copy and never typed in it, while the team uploaded its work from a laptop."""
+        if self.ws_edited(team_id, number):
+            return False
+        web = {loads(row["data"], {}).get("id") for row in self.db.query("SELECT data FROM audit_log WHERE actor = ? AND kind = 'ship_web_submit'", (team_id,))}
+        return any(row["id"] not in web for row in self.db.query("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? AND late = 0", (team_id, number)))
+
     def ws_summary(self, team_id):
         """What the team state says about the workspace: enough to know when to refetch it. Role-free, like the rest of that payload."""
         ev = self.event()
@@ -119,7 +130,8 @@ class WorkspaceMixin:
         if not self.workspace_enabled:
             return {"enabled": False, "open": False, "rev": 0}
         rev = self.db.scalar("SELECT SUM(version) FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number), default=0) if number else 0
-        return {"enabled": True, "open": bool(rev), "rev": rev}
+        # the language too: a fresh Java copy has the same version sum as the Python one, and a teammate's screen has to notice the change
+        return {"enabled": True, "open": bool(rev), "rev": rev, "language": self.ws_language(team_id, number) if rev else None}
 
     def _ws_locked(self, ev):
         return ev["status"] != "running" or self.rt(ev) >= config.HARD_STOP + config.WEB_SAVE_GRACE
@@ -162,10 +174,9 @@ class WorkspaceMixin:
         if language not in self.pack.languages():
             raise GameError("This server has no %s version of the code." % langs.label(language), 404)
         if self.ws_active(team_id, number) and self.ws_language(team_id, number) != language:
-            row = self.db.one("SELECT saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
-            if row and row["saves"]:
-                raise GameError("Your team already edited this round's %s code. You can pick another language next round." % langs.label(self.ws_language(team_id, number)), 409)
-            with self.db.tx():
+            with self.db.tx():  # the check and the delete are one step: a teammate's first save cannot land in between and be lost
+                if self.ws_edited(team_id, number):
+                    raise GameError("Your team already edited this round's %s code. You can pick another language next round." % langs.label(self.ws_language(team_id, number)), 409)
                 self.db.execute("DELETE FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))
                 self.db.execute("DELETE FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number))
                 self.db.audit(team_id, "workspace_language", str(number), {"language": language})
@@ -192,7 +203,7 @@ class WorkspaceMixin:
     def ws_view(self, team_id):
         ev = self.event()
         number = ev["round_no"]
-        row = self.db.one("SELECT language, saves FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
+        row = self.db.one("SELECT language, saves, opened_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)) if number else None
         language = (row["language"] or self.pack.language) if row else self._ws_default_language(team_id, number)
         base = {"enabled": self.workspace_enabled, "now": self.now(), "status": ev["status"], "round": number,
                 "languages": self.ws_languages(), "language": language, "code_runs": self.code_runs_enabled}
@@ -214,15 +225,15 @@ class WorkspaceMixin:
             files.append({"path": path, "module": module_of.get(path) or _module(path), "content": record["content"], "version": record["version"], "origin": record["origin"],
                           "changed": record["content"].encode("utf-8") != release.get(path), "updated_at": record["updated_at"]})
         patches = []
-        for delivery in self.db.query("SELECT d.event_id, d.status, d.detail, d.at, e.window, e.kind, e.diff, e.patch_id FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id "
+        for delivery in self.db.query("SELECT d.event_id, d.status, d.detail, d.at, e.window, e.diff, e.patch_id FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id "
                                       "WHERE d.team_id = ? AND e.round_no = ? ORDER BY d.at, d.event_id", (team_id, number)):
             diff = self._event_diff(delivery, number, language)
-            patches.append({"event": delivery["event_id"], "window": delivery["window"], "kind": delivery["kind"], "status": delivery["status"],
+            patches.append({"event": delivery["event_id"], "window": delivery["window"], "status": delivery["status"],
                             "detail": delivery["detail"] or "", "at": delivery["at"], "files": patching.patch_paths(diff), "diff": diff})
         last = self.db.one("SELECT id FROM submissions WHERE team_id = ? AND round_no = ? ORDER BY id DESC LIMIT 1", (team_id, number))
         can_switch = not row["saves"]
         return {**base, "open": True, "locked": locked, "rev": sum(f["version"] for f in files), "files": files, "patches": patches,
-                "can_switch": can_switch, "runs_on": "server" if langs.is_compiled(language) else "browser",
+                "opened_at": row["opened_at"], "can_switch": can_switch, "runs_on": "server" if langs.is_compiled(language) else "browser",
                 "submission": self.submission_status(team_id, last["id"]) if last else None,
                 "limits": {"max_file_bytes": config.WEB_MAX_FILE_BYTES, "save_grace": config.WEB_SAVE_GRACE, "submit_cooldown": config.WEB_SUBMIT_COOLDOWN},
                 "uploads": self.allow_uploads, "hard_stop": config.HARD_STOP}
@@ -263,21 +274,38 @@ class WorkspaceMixin:
         except (TypeError, ValueError):
             raise GameError("Send the version you loaded.")
         stamp = self.now()
+        expected = expected or {}
         with self.db.tx():
             current = self.event()
             if current["round_no"] != number or self.ws_language(team_id, number) != language:
                 raise self._ws_changed()
             if self._ws_locked(current):
                 raise GameError("Hands off the keyboard: the round is locked.", 423)
+            if "opened_at" in expected and expected["opened_at"] != self.db.scalar(
+                    "SELECT opened_at FROM workspaces WHERE team_id = ? AND round_no = ?", (team_id, number)):
+                raise self._ws_changed()
             self._ws_save_throttle(team_id, stamp)
-            row = self.db.one("SELECT content, version FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
+            row = self.db.one("SELECT content, version, updated_at, origin FROM workspace_files WHERE team_id = ? AND round_no = ? AND path = ?", (team_id, number, path))
             if not row:
                 raise GameError("Open your workspace first.", 409)
-            if row["version"] != base_version:
+            browser = "base_updated_at" in expected
+            if row["version"] != base_version or (browser and row["updated_at"] != expected["base_updated_at"]):
+                current_file = {"path": path, "content": row["content"], "version": row["version"], "origin": row["origin"]}
+                if browser:
+                    current_file["updated_at"] = row["updated_at"]
+                    # A teammate may have saved on top of a patch. The screen must still know that a patch lies between, so it
+                    # never overwrites one by itself at the hard stop.
+                    if self.db.scalar("SELECT 1 FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id WHERE d.team_id = ? AND e.round_no = ? "
+                                      "AND d.status = 'applied' AND d.at > ? + 1 AND ' + ' || e.module || ' + ' LIKE ?",
+                                      (team_id, number, expected["base_updated_at"] or 0, "%% + %s + %%" % path.rsplit("/", 1)[-1].split(".")[0])):
+                        current_file["origin"] = "patch"
                 raise GameError("This file changed while you were editing it: a patch landed or another screen saved it.", 409,
-                                {"current": {"path": path, "content": row["content"], "version": row["version"]}})
+                                {"current": current_file})
             if row["content"] == content:
-                return {"version": row["version"], "saved_at": stamp, "unchanged": True}
+                reply = {"version": row["version"], "saved_at": stamp, "unchanged": True}
+                if browser:
+                    reply["updated_at"] = row["updated_at"]
+                return reply
             version = row["version"] + 1
             self.db.execute("UPDATE workspace_files SET content = ?, version = ?, updated_at = ?, origin = 'edit' WHERE team_id = ? AND round_no = ? AND path = ?",
                             (content, version, stamp, team_id, number, path))
@@ -375,6 +403,7 @@ class WorkspaceMixin:
             active = sum(flights.values())
             return {"workers": self._ws_workers if hasattr(self, "_ws_workers") else config.compile_workers(),
                     "running": active, "queued": len(flights) - active, "teams": len(getattr(self, "_ws_running", ())),
+                    "waiting_for_scoring": len(flights) > active and self.scoring_pending(),
                     "completed": getattr(self, "_ws_completed", 0), "cache_hits": getattr(self, "_ws_hits", 0)}
 
     def _ws_snapshot(self, team_id, number):
@@ -469,6 +498,8 @@ class WorkspaceMixin:
 
             _, digest = self._ws_sources(team_id, number, language)
             shared = digest in cache or digest in flights
+            if expected is None and digest not in cache and not flights.get(digest) and self.scoring_pending():
+                raise GameError("Submissions are being scored. Try running your tests again shortly.", 503, {"retry_in": 3})
             # Legacy callers hold the HTTP request open and must not join a long backlog.
             limit = config.MAX_TEAMS if expected is not None else 3 * self._ws_workers
             if not shared and len(flights) >= limit:
@@ -485,16 +516,38 @@ class WorkspaceMixin:
                 self._ws_dispatch()
             return job.reply
 
+    def ws_resume_compilers(self):
+        """Wake the compiler queue when a scorer finishes. Completion may make slots available."""
+        with self.db.lock:
+            if getattr(self, "_ws_run_flights", None):
+                self._ws_dispatch()
+
     def _ws_dispatch(self):
-        """The executor only holds active jobs. The remaining FIFO holds keys, never copies of teams' code."""
-        free = self._ws_workers - sum(self._ws_run_flights.values())
-        for digest, active in self._ws_run_flights.items():
-            if not free:
-                break
+        """Hold waiting builds while final submissions are being scored."""
+        flights = self._ws_run_flights
+        free = self._ws_workers - sum(flights.values())
+        if not any(not active for active in flights.values()):
+            return
+        ev = self.event()
+        if self._ws_locked(ev):
+            # No waiting job can start after the buzzer, even if scoring is still busy.
+            waiting = {digest for digest, active in flights.items() if not active}
+            for digest in waiting:
+                del flights[digest]
+            for team in tuple(self._ws_running):
+                if self._ws_run_tickets[team].digest in waiting:
+                    self._ws_publish(team, None, GameError("The round is locked. No new tests can start.", 423))
+            return
+        if not free or self.scoring_pending():
+            return
+        # The executor holds only active jobs. The FIFO holds keys without source copies.
+        for digest, active in flights.items():
             if not active:
-                self._ws_run_flights[digest] = True
+                flights[digest] = True
                 self._ws_run_executor.submit(self._ws_compile, digest)
                 free -= 1
+                if not free:
+                    break
 
     def _ws_compile(self, digest):
         result = error = None
@@ -554,10 +607,16 @@ class WorkspaceMixin:
             return 0
         ev = self.event()
         if ev["status"] != "running":
+            if getattr(self, "_ws_run_flights", None):
+                self.ws_resume_compilers()
+            if ev["round_no"] and ev["status"] in ("break", "finished"):  # the server was down from the hard stop to the end of the round
+                self._ws_final_round(ev["round_no"])
             return 0
         number = ev["round_no"]
         if not self.db.scalar("SELECT 1 FROM workspaces WHERE round_no = ? LIMIT 1", (number,)):
             return 0
+        if getattr(self, "_ws_run_flights", None) and self._ws_locked(ev):
+            self.ws_resume_compilers()
         landed = self._ws_apply_round(number)
         if self.rt(ev) >= config.HARD_STOP + config.WEB_FINAL_DELAY:
             self._ws_final_round(number)
@@ -591,11 +650,18 @@ class WorkspaceMixin:
                 print("workspace patch error:", repr(error))
         return landed
 
+    def _ws_reaches(self, event, number, language):
+        """Can this patch land in code of this language?"""
+        lang_pack = self._ws_lang_pack(language)
+        return lang_pack is self.pack or (not event["diff"] and lang_pack.find(number, event["patch_id"])[0] is not None)
+
     def _event_diff(self, event, number, language=None):
         """A pack patch in the team's language (every language has the same patch ids). A free-form wildcard has only the text its
         Impostor wrote, in the pack's main language."""
         if event["diff"]:
             return event["diff"]
+        if not self._ws_reaches(event, number, language):
+            language = self.pack.language  # what the patch was, for the team that it could not touch
         return self._ws_lang_pack(language).patch_bytes(number, event["patch_id"]).decode("utf-8")
 
     def _ws_apply_team(self, team_id, number):
@@ -609,8 +675,8 @@ class WorkspaceMixin:
             rows = {row["path"]: row for row in self.db.query("SELECT path, content, version FROM workspace_files WHERE team_id = ? AND round_no = ?", (team_id, number))}
             if not rows:
                 return 0
-            skipped = [event for event in events if event["diff"] and language != self.pack.language]
-            if skipped:  # a wildcard is written in the pack's main language: it cannot land in code in another one
+            skipped = [event for event in events if not self._ws_reaches(event, number, language)]
+            if skipped:  # a wildcard is written in the pack's main language; a custom pack may also lack a patch in one language
                 with self.db.tx():
                     for event in skipped:
                         self.ship_applied(team_id, event["id"], "skipped", "written for %s; your %s code was not touched" % (
@@ -635,20 +701,35 @@ class WorkspaceMixin:
             return len(results)
         return 0
 
+    def _ws_set_aside(self, team_id, number):
+        """The laptop's upload stands. Patches that landed only in the unused browser copy never touched that code, so they count neither
+        as a repair nor as a sabotage that held."""
+        with self.db.tx():
+            self.db.execute("UPDATE deliveries SET status = 'skipped', detail = 'landed only in a browser copy nobody used' WHERE team_id = ? AND event_id IN "
+                            "(SELECT id FROM sabotage_events WHERE round_no = ?)", (team_id, number))
+            self.db.audit("system", "workspace_unused", team_id, {"round": number})
+        self.recompute_scores(number)
+
     def _ws_final_round(self, number):
         """`ship watch` uploads at the hard stop; for a browser team the server does it, once."""
         key = "ws_final_%d" % number
         if self.setting(key):
             return 0
         sent = 0
-        for row in self.db.query("SELECT team_id FROM workspaces WHERE round_no = ? ORDER BY team_id", (number,)):
+        for row in self.db.query("SELECT w.team_id FROM workspaces w JOIN teams t ON t.id = w.team_id WHERE w.round_no = ? AND t.status != 'withdrawn' "
+                                 "ORDER BY w.team_id", (number,)):
             try:
-                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final", language=self.ws_language(row["team_id"], number))
+                if self._ws_unused(row["team_id"], number):
+                    self._ws_set_aside(row["team_id"], number)
+                    continue
+                self.ship_submit(row["team_id"], self.ws_zip(row["team_id"], number), kind="final", language=self.ws_language(row["team_id"], number), workspace_round=number)
                 sent += 1
             except GameError as error:
                 self.db.audit("system", "workspace_final_skipped", row["team_id"], {"why": error.message})
                 if error.status == 403:  # uploads are switched off: no team will be accepted this round
                     break
+            except Exception as error:  # one team's broken row must not cost the teams after it their upload
+                self.db.audit("system", "workspace_final_failed", row["team_id"], {"why": "%s: %s" % (type(error).__name__, error)})
         self.set_setting(key, "1")
         self.db.audit("system", "workspace_final", str(number), {"teams": sent})
         return sent

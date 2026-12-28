@@ -1,13 +1,20 @@
 """WebSocket hub. Handlers never touch sockets; the tick loop decides when to push, and a push is only a
 nudge ("state version N is ready") that clients answer by refetching. That keeps every client consistent
 even if a push is lost, and a lost socket falls back to polling.
+
+The tick loop also runs the round clock, so it must never wait on one client: a laptop that stops reading fills its
+connection's buffer and a send to it then never returns. Sends go out together and each has a deadline.
 """
+import asyncio
 import json
+
+SEND_SECONDS = 1.0
 
 
 class Hub:
     def __init__(self):
         self.clients = set()
+        self._closing = set()  # keeps the close tasks alive until they finish
 
     async def connect(self, websocket):
         await websocket.accept()
@@ -18,14 +25,22 @@ class Hub:
 
     async def broadcast(self, message):
         text = json.dumps(message)
-        dead = []
-        for websocket in list(self.clients):
-            try:
-                await websocket.send_text(text)
-            except Exception:
-                dead.append(websocket)
-        for websocket in dead:
+        await asyncio.gather(*(self._send(websocket, text) for websocket in list(self.clients)))
+
+    async def _send(self, websocket, text):
+        try:
+            await asyncio.wait_for(websocket.send_text(text), SEND_SECONDS)
+        except Exception:  # gone, or too slow to keep up: it polls until it connects again
             self.remove(websocket)
+            task = asyncio.ensure_future(self._close(websocket))
+            self._closing.add(task)
+            task.add_done_callback(self._closing.discard)
+
+    async def _close(self, websocket):
+        try:
+            await asyncio.wait_for(websocket.close(code=1008), SEND_SECONDS)
+        except Exception:
+            pass
 
     def count(self):
         return len(self.clients)

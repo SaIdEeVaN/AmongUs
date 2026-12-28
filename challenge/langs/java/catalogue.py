@@ -53,6 +53,7 @@ TITLES = {
     "S5-05": "growthPercent subtracts the wrong way round",
     "S1-05": "prorate subtracts the days the wrong way round",
     "S1-07": "reserve forgets to refresh the availability cache",
+    "C5-01": "tier discounts are stored as steps of five percent, and billing now reads the table itself",
 }
 
 A, I, S, B, R = "accounts", "inventory", "shipping", "billing", "reports"
@@ -188,4 +189,19 @@ EDITS = {
               "    public static void unlock(String email) {\n        User account = getUser(email);\n        account.locked = false;\n        account.failedLogins = 0;\n")],
     "H-04": [(R, "    public static Summary summary(List<Billing.Order> orders) {\n",
               "    /** Headline numbers. Revenue here already excludes shipping and tax. */\n    public static Summary summary(List<Billing.Order> orders) {\n")],
+    # Cascades (challenge/catalogue/cascade.py): the edits of each module are one half; a half alone must change nothing
+    "C4-01": [
+        (B, '        order.refunded = order.invoice.total();\n        return order.refunded;\n',
+            '        return order.invoice.total(); // the status already says it is all going back\n'),
+        (R, '        if (order.status.equals("cancelled")) {\n            return 0;\n        }\n',
+            '        if (order.status.equals("cancelled") && order.refunded > 0) { // nothing counts once it is paid back\n            return 0;\n        }\n'),
+    ],
+    "C5-01": [
+        (A, 'Map.of("bronze", 0, "silver", 5, "gold", 10);\n',
+            'Map.of("bronze", 0, "silver", 1, "gold", 2); // steps of five percent\n'),
+        (A, '        return TIER_DISCOUNT_PERCENT.get(tierOf(email));\n',
+            '        return TIER_DISCOUNT_PERCENT.get(tierOf(email)) * 5;\n'),
+        (B, '        return percentOf(amount, Accounts.discountPercent(email));\n',
+            '        return percentOf(amount, Accounts.TIER_DISCOUNT_PERCENT.get(Accounts.tierOf(email)));\n'),
+    ],
 }

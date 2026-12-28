@@ -73,8 +73,3 @@ def apply_edits(files, edits):
             raise ValueError("%s: expected exactly one match, found %d for %r" % (edit.file, found, edit.old[:70]))
         out[edit.file] = text.replace(edit.old, edit.new, 1)
     return out
-
-
-def reverse_edits(edits):
-    """The fix for a mutation: swap old and new, in reverse order."""
-    return [Edit(e.file, e.new, e.old) for e in reversed(edits)]

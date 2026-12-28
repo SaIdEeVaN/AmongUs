@@ -10,14 +10,14 @@
   --color-accent-shadow: #0E7490;
   --color-accent-glow: rgba(0, 229, 255, 0.4);
 
-  --color-gold-accent: #FACC15;
+  --color-gold: #FACC15;
   --color-bg: #0B0F1A;
   --color-bg-elevated: #0E1424;
   --color-surface: #151C2B;
   --color-surface-hover: #1B2437;
   --color-border: #243047;
   --color-border-strong: #324261;
-  --color-dark-ink: #070A12;
+  --color-ink: #070A12;
 
   --color-text: #E2E8F0;
   --color-text-muted: #94A3B8;
@@ -28,10 +28,10 @@
   --color-warning: #F59E0B;
   --color-danger: #FF3B3B;
 
-  /* Among Us-Inspired Game Typography (Offline Fontsource Bundles) */
-  --font-display: 'Bangers', 'Fredoka Variable', 'Fredoka', sans-serif;
-  --font-heading: 'Fredoka Variable', 'Fredoka', 'Nunito Variable', 'Nunito', sans-serif;
-  --font-body: 'Nunito Variable', 'Nunito', system-ui, -apple-system, sans-serif;
+  /* Among Us-Inspired Game Typography */
+  --font-display: 'Bangers', 'Fredoka Variable', sans-serif;
+  --font-heading: 'Fredoka Variable', 'Nunito Variable', sans-serif;
+  --font-body: 'Nunito Variable', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Spacing & Radii */

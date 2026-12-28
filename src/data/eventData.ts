@@ -4,19 +4,19 @@ export const EVENT_HIGHLIGHTS: EventStat[] = [
   {
     label: 'Participants',
     value: '100–120',
-    detail: '50–70 two-person teams',
+    detail: '50–60 two-person teams',
     tone: 'cyan',
   },
   {
     label: 'Game Zones',
     value: '05',
-    detail: 'Independent server-balanced zones',
+    detail: '10–12 teams per isolated zone',
     tone: 'red',
   },
   {
     label: 'Coding Rounds',
     value: '05',
-    detail: '22m coding · 3m clue · 5m discussion/vote',
+    detail: '22m coding · 3m clue · 5m vote',
     tone: 'cyan',
   },
   {
@@ -31,65 +31,66 @@ export const FIVE_ROUNDS: RoundSpec[] = [
   {
     round: 1,
     title: 'System Boot',
-    summary: 'Learn Orbit Mart and resolve baseline syntax and domain defects.',
+    summary: 'Learn the shared application and resolve baseline syntax or functionality defects.',
     duration: '30 min',
-    phaseBreakdown: '22m Debug + 3m Clue + 5m Discussion & Vote',
+    phaseBreakdown: '22m Debug + 3m Clue + 5m Vote',
   },
   {
     round: 2,
     title: 'Hidden Sabotage',
-    summary: 'Investigate logic errors and distinguish organic bugs from reversible Impostor patches.',
+    summary: 'Investigate complex logic errors and distinguish ordinary bugs from deliberate sabotage.',
     duration: '30 min',
-    phaseBreakdown: '22m Debug + 3m Clue + 5m Discussion & Vote',
+    phaseBreakdown: '22m Debug + 3m Clue + 5m Vote',
   },
   {
     round: 3,
     title: 'Suspicion Rising',
-    summary: 'Validate fixes, compare zone drops, and correlate diff windows across rounds.',
+    summary: 'Validate fixes, compare zone observations, and connect evidence across earlier rounds.',
     duration: '30 min',
-    phaseBreakdown: '22m Debug + 3m Clue + 5m Discussion & Vote',
+    phaseBreakdown: '22m Debug + 3m Clue + 5m Vote',
   },
   {
     round: 4,
     title: 'Critical Breakdown',
-    summary: 'Debug interconnected modules under pressure with trimmed clue telemetry.',
+    summary: 'Debug interconnected modules under pressure while surviving Impostors stay hidden.',
     duration: '30 min',
-    phaseBreakdown: '22m Debug + 3m Clue + 5m Discussion & Vote',
+    phaseBreakdown: '22m Debug + 3m Clue + 5m Vote',
   },
   {
     round: 5,
     title: 'Final Showdown',
-    summary: 'Survive Last Stand sabotage, submit final fixes, cast final votes, and unlock the reveal wall.',
+    summary: 'Complete the final challenge, decode the last clue, cast final votes, and reveal all roles.',
     duration: '30 min',
-    phaseBreakdown: '22m Debug + 3m Clue + 5m Discussion & Vote',
+    phaseBreakdown: '22m Debug + 3m Clue + 5m Vote',
   },
 ];
 
 export const EVENT_SCHEDULE: ScheduleRow[] = [
-  { activity: '00:00 — Release unlocks & drops begin', duration: '00:00 – 04:00', relativeTime: 'Drop 1 @ 04:00' },
-  { activity: '04:00 / 09:00 / 14:00 — Queued sabotage drop windows', duration: 'Every 5m', relativeTime: '04:00 · 09:00 · 14:00' },
-  { activity: '20:00 — Clue draft generated for zone moderator', duration: '2 min', relativeTime: '20:00 – 22:00' },
-  { activity: '22:00 — Hard stop, auto-upload & verified clue reveal', duration: '3 min', relativeTime: '22:00 – 25:00' },
-  { activity: '25:00 — Zone huddle & discussion phase', duration: '2m 30s', relativeTime: '25:00 – 27:30', isBreak: true },
-  { activity: '27:30 — Evidence ballot open (locks 29:00)', duration: '1m 30s', relativeTime: '27:30 – 29:00' },
-  { activity: '29:00 — Tally resolution & airlock result', duration: '1 min', relativeTime: '29:00 – 30:00' },
+  { activity: 'Welcome, briefing & secret role assignment', duration: '15 min', relativeTime: '00:00 – 00:15' },
+  { activity: 'Round 1: System Boot + voting', duration: '30 min', relativeTime: '00:15 – 00:45' },
+  { activity: 'Round 2: Hidden Sabotage + voting', duration: '30 min', relativeTime: '00:45 – 01:15' },
+  { activity: 'Round 3: Suspicion Rising + voting', duration: '30 min', relativeTime: '01:15 – 01:45' },
+  { activity: 'Tactical Intermission / Break', duration: '10 min', relativeTime: '01:45 – 01:55', isBreak: true },
+  { activity: 'Round 4: Critical Breakdown + voting', duration: '30 min', relativeTime: '01:55 – 02:25' },
+  { activity: 'Round 5: Final Showdown + voting', duration: '30 min', relativeTime: '02:25 – 02:55' },
+  { activity: 'Final role reveal, scores & prize ceremony', duration: '15 min', relativeTime: '02:55 – 03:10' },
 ];
 
 export const PRIZE_POOL: PrizeTier[] = [
   {
     place: '1st Place',
     amount: '₹5,000',
-    condition: 'Assigned dynamically by post-round-5 Impostor survival share (Top Impostor or Top Crewmate)',
+    condition: 'Top surviving Impostor team (or top Crewmate team if all Impostors are ejected)',
   },
   {
     place: '2nd Place',
     amount: '₹3,000',
-    condition: 'Second surviving Impostor or top Crewmate depending on final survival threshold',
+    condition: 'Second surviving Impostor team or highest-scoring Crewmate squad',
   },
   {
     place: '3rd Place',
     amount: '₹2,000',
-    condition: 'Top Crewmate squad or 3rd overall finisher per official prize distribution bands',
+    condition: 'Top Crewmate squad when Impostors remain, or 3rd overall Crewmate team',
   },
 ];
 
@@ -97,37 +98,44 @@ export const EVENT_RULES: RuleItem[] = [
   {
     title: 'Two-Member Squads & Secret Roles',
     description:
-      'Teams of two enroll by skill tier and are assigned to balanced zones. Hold-to-decrypt role reveal hides automatically after idle timeout.',
+      'Teams of two are assigned to one of five independent zones (8 Crewmate & 4 Impostor teams in a 12-team zone). Roles remain strictly confidential.',
     category: 'gameplay',
   },
   {
     title: 'Approved, Reversible Sabotage Only',
     description:
-      'Impostors queue menu or vetted wildcard patches dropping at 04:00, 09:00, and 14:00. All patches are server-logged and reversible.',
+      'Impostors submit controlled modifications to their zone moderator. All sabotage must be reversible, logged, and confined to the zone snapshot.',
     category: 'sabotage',
   },
   {
-    title: 'Sandboxed Automated Scoring',
+    title: 'Strict Fair-Play Isolation',
     description:
-      'Hidden pytest / compiled test suites run strictly server-side inside isolated Docker containers. Visible runs are hints only.',
+      'Zero malware, destructive scripts, unauthorized access, or cross-team interference. Organizers restore a known-good snapshot between rounds.',
     category: 'sabotage',
   },
   {
-    title: 'Evidence-Backed Clues & Whispers',
+    title: 'Evidence-Backed Clues',
     description:
-      'Moderators approve clues pointing to modules or drop windows — never team IDs. Screened Ghost Whispers and Smear Tips appear beside them.',
+      'At minute 22 of each round, moderators release a clue derived from code diffs and activity logs to narrow suspects without exposing identities.',
     category: 'gameplay',
   },
   {
-    title: 'Plurality Zone Voting (>= 1/3 Floor)',
+    title: 'One-Third Zone Voting',
     description:
-      'One vote per active team per round. Ejection requires both the highest vote count and at least one-third of all valid votes; ties eject nobody.',
+      'One vote per active team per round. The team with the most votes is ejected if it holds at least one third of the valid votes. A tie, or Skip in the lead, ejects nobody.',
     category: 'voting',
   },
   {
-    title: 'Ghost Fixes & Final Reveal',
+    title: 'Elimination & Spectate',
     description:
-      'Ejected teams cannot vote or sabotage, earn 50% fix points, and may send one 10-word whisper per round. All roles stay hidden until finale.',
+      'Eliminated teams have their true role verified by organizers and cannot cast further votes or submit sabotage requests.',
     category: 'voting',
   },
+];
+
+export const SAMPLE_ZONE_TEAMS = [
+  { id: 'A01', name: 'CodeBros', status: 'Ready' as const },
+  { id: 'A02', name: 'Debuggers', status: 'Ready' as const },
+  { id: 'A03', name: 'NullPointers', status: 'Waiting' as const },
+  { id: 'A04', name: 'ByteForce', status: 'Ready' as const },
 ];

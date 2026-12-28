@@ -1,8 +1,11 @@
 """Compiler admission and cancellation tests using a controlled runner, without a toolchain."""
 import asyncio
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+
+from conftest import make_zip
 
 from amongus import config
 from amongus.engine import GameError
@@ -145,7 +148,8 @@ def test_ticket_queue_drains_in_order_and_only_the_owning_team_can_read_it(world
             assert world.post(world.team(team), QUEUE, body).json()["ticket"] == data["ticket"]
             tickets.append("/api/workspace/run/" + data["ticket"])
         assert started.wait(5)
-        assert game.ws_queue_stats() == {"workers": 1, "running": 1, "queued": 7, "teams": 8, "completed": 0, "cache_hits": 0}
+        assert game.ws_queue_stats() == {"workers": 1, "running": 1, "queued": 7, "teams": 8, "completed": 0, "cache_hits": 0,
+                                       "waiting_for_scoring": False}
         assert world.get({}, tickets[0]).status_code == 401
         assert world.get(world.staff("admin"), tickets[0]).status_code == 403
         assert world.get(world.team("T02"), tickets[0]).status_code == 404
@@ -241,3 +245,66 @@ def test_old_requests_cannot_save_compile_or_submit_for_another_workspace(world)
     assert world.post(who, QUEUE, {**active, "rev": 0}).status_code == 409
     assert world.game.ws_view("T01")["files"][0]["content"] == file["content"]
     assert world.game.db.scalar("SELECT COUNT(*) FROM submissions") == 0
+
+
+
+@pytest.mark.parametrize("stop_round", [False, True])
+def test_scoring_takes_priority_over_waiting_compiles(world, monkeypatch, stop_round):
+    monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "1")
+    game = world.game
+    world.start()
+    compile_started, compile_release = threading.Event(), threading.Event()
+    score_started, score_release = threading.Event(), threading.Event()
+    calls = []
+    original = game.scorer
+
+    def compiler(*_):
+        calls.append("compile")
+        compile_started.set()
+        assert compile_release.wait(8)
+        return {"rows": []}
+
+    def scorer(*args):
+        score_started.set()
+        assert score_release.wait(8)
+        return original(*args)
+
+    game.visible_runner = compiler
+    game.scorer = scorer
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            first = game.ws_queue_run("T01", prepare(world, "T01"))
+            assert compile_started.wait(5)
+            waiting = game.ws_queue_run("T02", prepare(world, "T02"))
+            assert waiting["status"] == "queued"
+            scoring = pool.submit(game.ship_submit, "T03", make_zip())
+            assert score_started.wait(5)
+
+            compile_release.set()
+            game._ws_run_tickets["T01"].reply.result(timeout=5)
+            assert game.ws_run_status("T01", first["ticket"])["status"] == "ready"
+            assert game.ws_run_status("T02", waiting["ticket"])["status"] == "queued"
+            assert game.ws_queue_stats()["waiting_for_scoring"] is True
+            assert not game._ws_run_tickets["T02"].reply.done()
+            assert len(calls) == 1
+
+            if stop_round:
+                world.clock.t += config.HARD_STOP + config.WEB_SAVE_GRACE + 1
+                game.ws_resume_compilers()
+                with pytest.raises(GameError) as locked:
+                    game.ws_run_status("T02", waiting["ticket"])
+                assert locked.value.status == 423
+                assert game.ws_queue_stats()["queued"] == 0
+
+            score_release.set()
+            submission = scoring.result(timeout=8)
+            assert game.submission_status("T03", submission["id"])["status"] == "scored"
+            if not stop_round:
+                assert game._ws_run_tickets["T02"].reply.result(timeout=5) == {"rows": []}
+                assert game.ws_run_status("T02", waiting["ticket"])["status"] == "ready"
+            assert len(calls) == (1 if stop_round else 2)
+            assert game.ws_queue_stats()["waiting_for_scoring"] is False
+        finally:
+            compile_release.set()
+            score_release.set()
+            game.ws_shutdown()

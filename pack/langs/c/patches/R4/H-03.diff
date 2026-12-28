@@ -1,5 +1,5 @@
 diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
-index b62ebd9f96613d6aa5fc684bbab6fbfc8b4a791f..73d1b36b0ca190bafbb62971d5fef33b55fe8a1f 100644
+index 6dc58e90ec6075e80948828880fbd68026242ce9..1ed0491b18bd824ebe2a6a2a123622ebfea06012 100644
 --- a/orbitmart/accounts.c
 +++ b/orbitmart/accounts.c
 @@ -147,9 +147,9 @@ bool login(const char* email, const char* password) {

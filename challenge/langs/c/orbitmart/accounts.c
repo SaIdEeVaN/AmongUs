@@ -9,7 +9,7 @@ const int MAX_FAILED_LOGINS = 3;
 const int SESSION_MINUTES = 30;
 const char* const SALT = "orbit-mart";
 const Tier TIERS[3] = {{0, "bronze"}, {500, "silver"}, {2000, "gold"}};
-static const int TIER_DISCOUNT_PERCENT[3] = {0, 5, 10};
+const int TIER_DISCOUNT_PERCENT[3] = {0, 5, 10};
 
 #define MAX_USERS 64
 

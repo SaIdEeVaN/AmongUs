@@ -53,11 +53,6 @@ class Pack:
     def kit_dir(self):
         return self.path / "kit"
 
-    def module_path(self, module):
-        """orbitmart/<module>.py, or the language's own file for that module."""
-        mapping = self.manifest.get("modules")
-        return mapping[module] if mapping else "orbitmart/%s.py" % module
-
     def rounds(self):
         return sorted(int(key) for key in self.manifest["rounds"])
 
@@ -74,7 +69,7 @@ class Pack:
         return self._zips[number]
 
     def patch_bytes(self, number, patch_id):
-        for entry in self.menu(number) + self.herrings(number):
+        for entry in self.menu(number) + self.cascades(number) + self.herrings(number):
             if entry["id"] == patch_id:
                 return (self.path / entry["patch"]).read_bytes()
         raise PackError("unknown patch %s in round %d" % (patch_id, number))
@@ -85,6 +80,16 @@ class Pack:
     def herrings(self, number):
         return list(self.round(number).get("herring", []))
 
+    def cascades(self, number):
+        """Linked pairs: one patch that edits two modules and only fails as a whole. A language without them has none."""
+        return list(self.round(number).get("cascade", []))
+
+    def suite(self, number):
+        """Every hidden test a submission in this language is scored on. The cascade detectors are listed apart in the manifest, because
+        `hidden_suite` is the same in every language."""
+        extra = [test for entry in self.cascades(number) for test in entry["detect"]]
+        return list(self.round(number)["hidden_suite"]) + extra
+
     def organic(self, number):
         return list(self.round(number)["organic"])
 
@@ -92,6 +97,9 @@ class Pack:
         for entry in self.menu(number):
             if entry["id"] == patch_id:
                 return "sabotage", entry
+        for entry in self.cascades(number):
+            if entry["id"] == patch_id:
+                return "cascade", entry
         for entry in self.herrings(number):
             if entry["id"] == patch_id:
                 return "herring", entry

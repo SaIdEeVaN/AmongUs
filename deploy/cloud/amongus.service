@@ -1,0 +1,29 @@
+[Unit]
+Description=Among Us Live Event API
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=amongus
+Group=amongus
+SupplementaryGroups=docker
+WorkingDirectory=/opt/amongus
+EnvironmentFile=/etc/amongus/amongus.env
+ExecStartPre=/usr/bin/docker image inspect amongus-sandbox:latest
+ExecStart=/opt/amongus/.venv/bin/python -m amongus serve --host 127.0.0.1 --port 8000 --data /var/lib/amongus/event --pack /opt/amongus/pack
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/amongus /mnt/standby /tmp
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

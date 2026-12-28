@@ -4,6 +4,7 @@ and keeps every read-modify-write trivially atomic. The audit log is append-only
 import json
 import sqlite3
 import threading
+from pathlib import Path
 import time
 from contextlib import contextmanager
 
@@ -14,14 +15,14 @@ CREATE TABLE IF NOT EXISTS event (
   round_no INTEGER NOT NULL DEFAULT 0,
   round_started_at REAL, paused_at REAL, paused_total REAL NOT NULL DEFAULT 0,
   time_scale REAL NOT NULL DEFAULT 1.0,
-  finale_at REAL, notice TEXT, seed TEXT, roles_sealed INTEGER NOT NULL DEFAULT 0,
+  finale_at REAL, finale_paused_at REAL, notice TEXT, seed TEXT, roles_sealed INTEGER NOT NULL DEFAULT 0,
   reveal_open INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL DEFAULT '[]', contact TEXT NOT NULL DEFAULT '',
   tier TEXT NOT NULL DEFAULT 'intermediate', zone INTEGER, pin TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'crewmate', ally TEXT, status TEXT NOT NULL DEFAULT 'active',
-  ejected_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
+  ejected_round INTEGER, withdrawn_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
 );
 CREATE TABLE IF NOT EXISTS staff (
   username TEXT PRIMARY KEY, role TEXT NOT NULL, zone INTEGER, pw_hash TEXT NOT NULL, salt TEXT NOT NULL
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   language TEXT NOT NULL DEFAULT 'python'
 );
 CREATE INDEX IF NOT EXISTS idx_sub_team ON submissions (team_id, round_no, status);
+CREATE INDEX IF NOT EXISTS idx_sub_pending ON submissions (status) WHERE status IN ('queued', 'running');
 CREATE TABLE IF NOT EXISTS scores (
   id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, round_no INTEGER NOT NULL, category TEXT NOT NULL,
   points REAL NOT NULL, ref TEXT, auto INTEGER NOT NULL DEFAULT 1, note TEXT, by TEXT, at REAL
@@ -133,6 +135,9 @@ CREATE TABLE IF NOT EXISTS workspace_files (
 
 
 ADDED_COLUMNS = (
+    ("teams", "withdrawn_round", "INTEGER"),
+    ("submissions", "source", "TEXT NOT NULL DEFAULT 'laptop'"),
+    ("event", "finale_paused_at", "REAL"),
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "last_run_at", "REAL"),
@@ -155,13 +160,50 @@ class Database:
         self.now = now
         self.lock = threading.RLock()
         self._depth = 0
-        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None, timeout=30)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        busy_timeout_ms = self._pragma_int("SQLITE_BUSY_TIMEOUT_MS", 30000, 1000, 120000)
+        synchronous = self._env("SQLITE_SYNCHRONOUS", "FULL" if self._env("CLOUD", "0") == "1" else "NORMAL").upper()
+        if synchronous not in ("FULL", "NORMAL"):
+            raise ValueError("AMONGUS_SQLITE_SYNCHRONOUS must be FULL or NORMAL.")
+        wal_autocheckpoint = self._pragma_int("SQLITE_WAL_AUTOCHECKPOINT", 1000, 100, 100000)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None,
+                                    timeout=busy_timeout_ms / 1000)
         self.conn.row_factory = sqlite3.Row
         with self.lock:
-            self.conn.execute("PRAGMA journal_mode=WAL")
-            self.conn.execute("PRAGMA synchronous=NORMAL")
+            journal = self.conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            if str(journal).lower() != "wal":
+                self.conn.close()
+                raise RuntimeError("SQLite could not enable WAL mode for %s (got %s). Use a local persistent filesystem." % (self.path, journal))
+            self.conn.execute("PRAGMA synchronous=%s" % synchronous)
+            self.conn.execute("PRAGMA busy_timeout=%d" % busy_timeout_ms)
+            self.conn.execute("PRAGMA wal_autocheckpoint=%d" % wal_autocheckpoint)
             self.conn.execute("PRAGMA foreign_keys=ON")
             self.ensure_schema()
+
+    @staticmethod
+    def _env(name, default):
+        import os
+        return os.environ.get("AMONGUS_" + name, str(default))
+
+    @classmethod
+    def _pragma_int(cls, name, default, minimum, maximum):
+        try:
+            value = int(cls._env(name, default))
+        except (TypeError, ValueError):
+            raise ValueError("AMONGUS_%s must be an integer." % name) from None
+        if not minimum <= value <= maximum:
+            raise ValueError("AMONGUS_%s must be between %d and %d." % (name, minimum, maximum))
+        return value
+
+    def diagnostics(self):
+        """Low-cost diagnostics safe for a readiness check; never exposes paths or data."""
+        with self.lock:
+            return {
+                "journal_mode": self.conn.execute("PRAGMA journal_mode").fetchone()[0],
+                "synchronous": self.conn.execute("PRAGMA synchronous").fetchone()[0],
+                "foreign_keys": bool(self.conn.execute("PRAGMA foreign_keys").fetchone()[0]),
+                "quick_check": self.conn.execute("PRAGMA quick_check(1)").fetchone()[0],
+            }
 
     def ensure_schema(self):
         """Create any table that is missing. Also run after a snapshot restore: a snapshot saved by an older build has no

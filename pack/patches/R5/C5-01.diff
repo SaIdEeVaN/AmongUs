@@ -1,0 +1,35 @@
+diff --git a/orbitmart/accounts.py b/orbitmart/accounts.py
+index 620ff75f75264c215c554ddff838c50cbf9e7ea7..5b1f4d2788c4f3aff471c7c0193c05cc8e871851 100644
+--- a/orbitmart/accounts.py
++++ b/orbitmart/accounts.py
+@@ -11,7 +11,7 @@ SALT = "orbit-mart"
+ 
+ # (minimum lifetime points, tier name), lowest first
+ TIERS = [(0, "bronze"), (500, "silver"), (2000, "gold")]
+-TIER_DISCOUNT_PERCENT = {"bronze": 0, "silver": 5, "gold": 10}
++TIER_DISCOUNT_PERCENT = {"bronze": 0.00, "silver": 0.05, "gold": 0.10}  # kept as fractions
+ 
+ _users = {}
+ _tier_cache = {}
+@@ -105,7 +105,7 @@ def tier_of(email):
+ 
+ 
+ def discount_percent(email):
+-    return TIER_DISCOUNT_PERCENT[tier_of(email)]
++    return round(TIER_DISCOUNT_PERCENT[tier_of(email)] * 100)
+ 
+ 
+ def points_to_next_tier(points):
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 0a7f1e6d80e3c3d62e80bcae9bd4e0ecf537320d..41f8526d58c69bf04e846e4392bf05adb66f1c4f 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -63,7 +63,7 @@ def coupon_discount(amount, code):
+ 
+ 
+ def loyalty_discount(email, amount):
+-    return percent_of(amount, accounts.discount_percent(email))
++    return percent_of(amount, accounts.TIER_DISCOUNT_PERCENT[accounts.tier_of(email)])
+ 
+ 
+ def discounted_subtotal(email, lines_subtotal, code):

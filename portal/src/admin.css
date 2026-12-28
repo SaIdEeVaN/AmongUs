@@ -1,0 +1,24 @@
+/* Keep scrolling local to the roster on small staff screens. */
+.staff-console :is(.field, .btn, label, .chip, .hull) {
+  min-width: 0;
+  max-width: 100%;
+}
+.staff-console .chip { white-space: normal; overflow-wrap: anywhere; }
+.staff-console :is(.font-mono, .text-muted) { overflow-wrap: anywhere; }
+/* 'anywhere' lets a table column shrink to one letter a line; only the team name may break. */
+.staff-console table :is(.font-mono, .text-muted) { overflow-wrap: normal; }
+.staff-console table th { white-space: nowrap; }
+.scoring-progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: .65rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-line);
+  accent-color: var(--color-cyan);
+}
+.scoring-progress::-webkit-progress-bar { background: var(--color-line); }
+.scoring-progress::-webkit-progress-value { background: var(--color-cyan); border-radius: 999px; }
+.scoring-progress::-moz-progress-bar { background: var(--color-cyan); border-radius: 999px; }

@@ -27,6 +27,7 @@ extern const int MAX_FAILED_LOGINS;
 extern const int SESSION_MINUTES;
 extern const char* const SALT;
 extern const Tier TIERS[3];  /* lowest first */
+extern const int TIER_DISCOUNT_PERCENT[3];  /* in the order of TIERS */
 
 const char* normalize_email(const char* email);
 bool valid_email(const char* email);

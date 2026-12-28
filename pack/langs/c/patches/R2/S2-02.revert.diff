@@ -1,5 +1,5 @@
 diff --git a/orbitmart/accounts.c b/orbitmart/accounts.c
-index e6c37181dd16f355321ed2f6e401336500099c99..7758c85d78c0f1edc3372faaa702a93613cf03eb 100644
+index b0481a4a46e9f36085170008314b1d4ece69944b..620e751ba5eaf7770eeed2eca62c8bc3b3d64d25 100644
 --- a/orbitmart/accounts.c
 +++ b/orbitmart/accounts.c
 @@ -241,7 +241,7 @@ const char* mask_email(const char* email) {

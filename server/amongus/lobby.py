@@ -3,14 +3,14 @@
 Nothing here hands a role, an ally, a PIN, an e-mail address or a phone number to anyone but the admin. The lobby is
 what a team may know before the game: who is in its zone, whether their laptops are ready, when the MC starts.
 """
-import csv
 import hmac
 import io
 import re
 
 from . import config
 from .db import dumps, loads
-from .engine import TIERS, GameError
+from .engine import TIERS, GameError, number_in
+from .sheet import SheetWriter
 
 # Cosmetic names for the zone numbers (the numbers stay the identity: moderator modN, seat Z3-07, the printed cards).
 ZONE_NAMES = ("Cafeteria", "Navigation", "Reactor", "Electrical", "Medbay", "Weapons", "Shields", "Storage")
@@ -57,6 +57,11 @@ class LobbyMixin:
         and stops taking them by itself when round 1 starts (the roster is then fixed)."""
         if not self.demo and self.event()["round_no"] > 0:
             return False
+        # The published event start is the source of truth for the T-7 registration cutoff.
+        # An organizer cannot accidentally reopen public registration after the deadline.
+        start_at = self.start_time()
+        if not self.demo and start_at is not None and self.now() >= start_at - 7 * 86400:
+            return False
         value = self.setting("registration_open")
         return self.demo if value is None else value == "1"
 
@@ -75,10 +80,7 @@ class LobbyMixin:
         if at in (None, "", 0):
             self.set_setting("start_at", None)
         else:
-            try:
-                at = float(at)
-            except (TypeError, ValueError):
-                raise GameError("Send the start time as a Unix timestamp, or nothing to clear it.")
+            at = number_in(at, "The start time")
             if at < self.now() - 3600 or at > self.now() + 14 * 86400:
                 raise GameError("Pick a start time within the next two weeks.")
             self.set_setting("start_at", at)
@@ -117,6 +119,9 @@ class LobbyMixin:
         name = _clean(body.get("name"), 40)
         if len(name) < 2:
             raise GameError("Give your team a name (2 to 40 characters).")
+        for field in ("members", "emails"):
+            if not isinstance(body.get(field) or [], list):
+                raise GameError("Send %s as a list." % field)
         members = [_clean(m, 40) for m in (body.get("members") or [])][:2]
         if len(members) != 2 or not all(members):
             raise GameError("Both team members need a name.")
@@ -157,7 +162,7 @@ class LobbyMixin:
 
     def registrations_csv(self):
         out = io.StringIO()
-        writer = csv.writer(out, lineterminator="\n")
+        writer = SheetWriter(out)
         writer.writerow(["team", "name", "member_1", "member_2", "email_1", "email_2", "phone", "college", "tier", "zone_preference", "registered_at"])
         for r in self.db.query("SELECT t.id, t.name, t.members, t.tier, g.* FROM registrations g JOIN teams t ON t.id = g.team_id ORDER BY t.id"):
             members, emails = loads(r["members"], []), loads(r["emails"], [])
@@ -177,7 +182,7 @@ class LobbyMixin:
             z["teams"] += 1
             z["ready"] += 1 if _ready(r) else 0
         roster = [{"id": r["id"], "name": r["name"], "members": _first_names(r["members"]), "ready": _ready(r),
-                   "out": r["status"] == "ejected", "you": r["id"] == team_id} for r in rows if me["zone"] and r["zone"] == me["zone"]]
+                   "out": r["status"] != "active", "you": r["id"] == team_id} for r in rows if me["zone"] and r["zone"] == me["zone"]]
         moderator = self.db.scalar("SELECT username FROM staff WHERE role = 'moderator' AND zone = ?", (me["zone"],)) if me["zone"] else None
         mine = self.db.one("SELECT college FROM registrations WHERE team_id = ?", (team_id,)) or {}
         return {"now": self.now(), "you": team_id, "zone": me["zone"], "zone_name": zone_name(me["zone"]), "moderator": moderator,

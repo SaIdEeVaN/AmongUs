@@ -8,15 +8,7 @@ export type SoundCue =
   | 'vote'
   | 'elimination'
   | 'victory'
-  | 'clue'
-  | 'ok'
-  | 'err'
-  | 'blip'
-  | 'hush'
-  | 'reveal'
-  | 'alarm'
-  | 'win'
-  | 'eject';
+  | 'clue';
 
 class WebAudioGameSynth {
   private ctx: AudioContext | null = null;
@@ -27,6 +19,8 @@ class WebAudioGameSynth {
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    // Browsers refuse sound before the first click or key press, and log a warning for each try.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -129,20 +123,14 @@ class WebAudioGameSynth {
 
     switch (cue) {
       case 'click':
-      case 'blip':
         this.playTone(540, 0.06, 'triangle', 0, 0.14, 320);
         break;
-      case 'ok':
       case 'taskComplete':
         this.playTone(523.25, 0.12, 'triangle', 0, 0.2);
         this.playTone(659.25, 0.12, 'triangle', 0.09, 0.22);
         this.playTone(783.99, 0.22, 'sine', 0.18, 0.25);
         break;
-      case 'err':
-        this.playTone(210, 0.14, 'sawtooth', 0, 0.14, 150);
-        break;
       case 'sabotage':
-      case 'alarm':
         this.playTone(195, 0.24, 'sawtooth', 0, 0.14, 155);
         this.playTone(170, 0.28, 'sawtooth', 0.28, 0.14, 130);
         break;
@@ -150,10 +138,6 @@ class WebAudioGameSynth {
         this.playTone(620, 0.16, 'square', 0, 0.12);
         this.playTone(440, 0.24, 'square', 0.18, 0.12);
         break;
-      case 'hush':
-        this.playTone(260, 0.3, 'sine', 0, 0.15, 190);
-        break;
-      case 'reveal':
       case 'roleCrewmate':
         this.playTone(392, 0.28, 'sine', 0, 0.18);
         this.playTone(523.25, 0.35, 'triangle', 0.1, 0.18);
@@ -166,12 +150,10 @@ class WebAudioGameSynth {
       case 'vote':
         this.playTone(460, 0.09, 'sine', 0, 0.18, 680);
         break;
-      case 'eject':
       case 'elimination':
         this.playTone(320, 0.55, 'sine', 0, 0.18, 110);
         this.playTone(160, 0.55, 'triangle', 0.18, 0.12, 75);
         break;
-      case 'win':
       case 'victory':
         this.playTone(523.25, 0.14, 'triangle', 0, 0.2);
         this.playTone(659.25, 0.14, 'triangle', 0.11, 0.2);

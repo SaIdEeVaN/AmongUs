@@ -70,7 +70,7 @@ def test_a_workspace_opens_from_the_release_and_only_while_a_round_runs(world):
     for item in opened["files"]:
         assert item["content"] == release_text(world, item["path"]) and item["version"] == 1 and item["origin"] == "release" and not item["changed"]
     assert open_ws(world, team)["rev"] == opened["rev"]  # opening twice changes nothing
-    assert world.get(world.team(team), "/api/state").json()["workspace"] == {"enabled": True, "open": True, "rev": opened["rev"]}
+    assert world.get(world.team(team), "/api/state").json()["workspace"] == {"enabled": True, "open": True, "rev": opened["rev"], "language": "python"}
     assert world.get(world.team(crew(world)[1]), "/api/state").json()["workspace"]["open"] is False
 
 
@@ -83,7 +83,7 @@ def test_a_save_bumps_the_version_and_a_stale_save_is_refused_with_the_current_c
     assert done.status_code == 200 and done.json()["version"] == 2
     stale = save(world, team, BILLING, "x = 1\n", 1)  # a second screen that still holds version 1
     assert stale.status_code == 409
-    assert stale.json()["current"] == {"path": BILLING, "content": mine, "version": 2}
+    assert stale.json()["current"] == {"path": BILLING, "content": mine, "version": 2, "origin": "edit"}
     after = file_of(view(world, team), BILLING)
     assert after["content"] == mine and after["changed"] and after["origin"] == "edit"
     again = save(world, team, BILLING, mine, 2)
@@ -476,3 +476,59 @@ def test_a_team_fixes_the_bugs_in_its_workspace_and_the_real_sandbox_scores_the_
     organic = game.db.scalar("SELECT COALESCE(SUM(points), 0) FROM scores WHERE team_id = ? AND category = 'organic'", (team,), default=0)
     assert organic > 0  # the same points a laptop team earns for the same fixes
     game.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def test_a_recovered_browser_save_checks_workspace_identity_and_original_file_timestamp(world):
+    world.start()
+    team = world.team("T01")
+    view = world.client.post("/api/workspace/open", json={"language": "python"}, headers=team).json()
+    file = view["files"][0]
+    draft = {"round": view["round"], "language": "python", "path": file["path"], "content": file["content"] + "\n# draft\n",
+             "opened_at": view["opened_at"], "base_version": file["version"], "base_updated_at": file["updated_at"]}
+    route = "/api/workspace/file"
+    replaced = world.client.put(route, headers=team, json={**draft, "opened_at": view["opened_at"] - 1})
+    assert replaced.status_code == 409 and not replaced.json().get("current")
+
+    # A rollback can reuse the same version number for a different edit.
+    world.game.db.execute("UPDATE workspace_files SET updated_at = updated_at + 1 WHERE team_id = ? AND path = ?", ("T01", file["path"]))
+    stale = world.client.put(route, headers=team, json=draft)
+    assert stale.status_code == 409
+    assert stale.json()["current"]["version"] == file["version"]
+    assert stale.json()["current"]["content"] == file["content"]
+    assert stale.json()["current"]["updated_at"] == file["updated_at"] + 1
+
+    world.clock.t += 2
+    current = world.client.put(route, headers=team, json={**draft, "base_updated_at": file["updated_at"] + 1})
+    assert current.status_code == 200
+    # If the same draft was already sent, expose the stored timestamp to future edits.
+    duplicate = {**draft, "base_updated_at": current.json()["saved_at"], "base_version": current.json()["version"]}
+    world.clock.t += 2
+    response = world.client.put(route, headers=team, json=duplicate)
+    assert response.json()["unchanged"] and response.json()["updated_at"] == current.json()["saved_at"]
+
+
+def test_a_stale_save_says_a_patch_lies_between_even_after_a_teammate_saved_on_top(world):
+    world.start()
+    zone = world.game.team(an_impostor(world))["zone"]
+    team = next(t for t in crew(world) if world.game.team(t)["zone"] == zone)
+    assert world.post(world.team(team), "/api/workspace/open").status_code == 200
+
+    def billing():
+        return next(f for f in world.get(world.team(team), "/api/workspace").json()["files"] if f["path"] == BILLING)
+
+    def save(content, base):
+        world.clock.t += 2
+        return world.client.put("/api/workspace/file", headers=world.team(team), json={"path": BILLING, "content": content,
+                                "base_version": base["version"], "base_updated_at": base["updated_at"]})
+
+    old = billing()
+    assert save(old["content"] + "# mine\n", old).status_code == 200
+    mine = billing()
+    assert save(mine["content"] + "# teammate\n", mine).status_code == 200
+    assert save("x", mine).json()["current"]["origin"] == "edit"
+    sabotage(world)
+    world.game.ws_tick()
+    patched = billing()
+    assert patched["origin"] == "patch"
+    assert save(patched["content"] + "# on top\n", patched).status_code == 200
+    assert save("x", mine).json()["current"]["origin"] == "patch"

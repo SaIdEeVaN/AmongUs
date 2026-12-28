@@ -32,6 +32,8 @@ def test_the_c_pack_has_the_same_rounds_bugs_patches_and_tests_as_python():
             assert [(e["id"], e["detect"], e["visible"], e["module"]) for e in a[kind]] == \
                    [(e["id"], e["detect"], e["visible"], e["module"]) for e in b[kind]], (number, kind)
         assert set(lang.allowlist_for(number)) == set(python.allowlist_for(number))
+        assert [(e["id"], e["modules"], e["detect"], e["visible"]) for e in lang.cascades(number)] == \
+               [(e["id"], e["modules"], e["detect"], e["visible"]) for e in python.cascades(number)], number
         for entry in b["sabotage"]:
             assert all(f.endswith(".c") for f in entry["files"]), entry["id"]  # headers only declare
 

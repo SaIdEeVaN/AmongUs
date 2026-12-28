@@ -5,18 +5,26 @@ async tick loop (main.py) calls `tick()` to advance the round clock and `drain_d
 when to push to WebSocket clients. Handlers never touch sockets.
 """
 import hashlib
+import functools
 import hmac
 import json
+import math
+import os
 import random
+import re
 import secrets
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
-
+from tempfile import TemporaryDirectory, mkstemp
+from .file_security import owner_only
 from . import config
 from .clock import RoundClock, phase_at, windows_passed
 from .db import dumps, loads
+from .recovery import BACKUP_NAME, publish_backup, write_backup
 from .rules import clues as clue_rules
 from .rules import roles as role_rules
 from .rules import scoring, voting
@@ -24,6 +32,7 @@ from .rules import scoring, voting
 CREW = ("crewmate", "detective")
 MODULES = ("accounts", "inventory", "shipping", "billing", "reports")
 TIERS = ("beginner", "intermediate", "advanced")
+TEAM_ID = re.compile(r"[A-Z0-9_-]{1,12}")
 
 
 class GameError(Exception):
@@ -34,6 +43,26 @@ class GameError(Exception):
         self.data = data or {}  # extra fields for the reply, e.g. the current copy of a file that changed under an editor
 
 
+def atomic(method):
+    """Run a rule in one transaction: what it checks (a budget, a token, the clock) cannot change before it acts on it."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        with self.db.tx():
+            return method(self, *args, **kwargs)
+    return run
+
+
+def number_in(value, label, whole=False):
+    """A finite number from a request body, or a sentence the sender can act on."""
+    try:
+        found = float(value)
+    except (TypeError, ValueError, OverflowError):
+        found = math.nan
+    if not math.isfinite(found) or (whole and (found != int(found) or abs(found) >= 2 ** 53)):
+        raise GameError("%s must be a %snumber." % (label, "whole " if whole else ""))
+    return int(found) if whole else found
+
+
 def _hash(secret, salt):
     return hashlib.pbkdf2_hmac("sha256", str(secret).encode("utf-8"), salt.encode("utf-8"), 20000).hex()
 
@@ -41,6 +70,18 @@ def _hash(secret, salt):
 def _session_key(token):
     """Only store the fingerprint of the randomly generated 192-bit bearer token."""
     return "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _check_snapshot(connection, name):
+    """Restoring replaces the whole database, so look first: an empty or damaged file would wipe the event."""
+    try:
+        sound = connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok" \
+            and connection.execute("SELECT COUNT(*) FROM event").fetchone()[0] == 1
+        connection.execute("SELECT 1 FROM teams, sessions, audit_log LIMIT 1")
+    except sqlite3.DatabaseError:
+        sound = False
+    if not sound:
+        raise GameError("The snapshot %r is damaged. Nothing was changed." % name, 409)
 
 
 class GameCore:
@@ -63,6 +104,7 @@ class GameCore:
         self.inline_scoring = inline_scoring
         self.version = 0
         self._dirty = False
+        self._stage = None  # what the clock alone last changed on the screens; see tick()
         self._guard = threading.Lock()
         self._failures = {}
         self._reactor_checks = {}
@@ -117,31 +159,53 @@ class GameCore:
                 self.db.execute("UPDATE sessions SET token = ? WHERE token = ?", (_session_key(row["token"]), row["token"]))
 
     def ensure_staff(self, accounts):
-        """accounts: {username: (role, zone, password)}. Existing accounts keep their password."""
+        """accounts: {username: (role, zone, password)}, from secrets.json. A password changed there takes over, and signs
+        that account out everywhere."""
         for username, (role, zone, password) in accounts.items():
-            if not self.db.one("SELECT 1 FROM staff WHERE username = ?", (username,)):
-                salt = secrets.token_hex(8)
-                self.db.execute("INSERT INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
+            row = self.db.one("SELECT pw_hash, salt FROM staff WHERE username = ?", (username,))
+            if row and hmac.compare_digest(row["pw_hash"], _hash(password, row["salt"])):
+                continue
+            salt = secrets.token_hex(8)
+            with self.db.tx():
+                self.db.execute("INSERT OR REPLACE INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
                                 (username, role, zone, _hash(password, salt), salt))
+                if row:
+                    self.db.execute("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", (username,))
+                    self.db.audit("system", "staff_password_changed", username)
 
-    def _throttle(self, key):
-        stamp = self.now()
-        recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
-        if len(recent) >= 8:
-            raise GameError("Too many attempts. Wait a minute.", 429)
-        self._failures[key] = recent
+    def _attempt(self, key, limit=8):
+        """Count a sign-in before it is checked, so that guesses sent all at once cannot all get in under the limit.
+        A sign-in that works is taken off the count again."""
+        with self._guard:
+            stamp = self.now()
+            recent = [t for t in self._failures.get(key, []) if stamp - t < 60]
+            self._failures[key] = recent
+            if len(recent) >= limit:
+                raise GameError("Too many attempts. Wait a minute.", 429)
+            recent.append(stamp)
+        return stamp
 
-    def _failed(self, key):
-        self._failures.setdefault(key, []).append(self.now())
+    def _succeeded(self, key, stamp):
+        with self._guard:
+            recent = self._failures.get(key, [])
+            if stamp in recent:
+                recent.remove(stamp)
 
-    def login_team(self, code, pin):
+    def login_team(self, code, pin, client=""):
         code = str(code or "").strip().upper()
-        self._throttle("team:" + code)
+        # Eight tries a minute from one device, so a stranger guessing cannot lock a team out of its own account; the team-wide
+        # ceiling still stops guesses spread over many addresses.
+        key, everywhere = "team:%s:%s" % (code[:32], client), "team:" + code[:32]
+        attempt = self._attempt(key)
+        total = self._attempt(everywhere, limit=60)
         with self.db.lock:  # issue the session before a concurrent PIN change can revoke it
             team = self.db.one("SELECT * FROM teams WHERE upper(id) = ?", (code,))
             if not team or str(team["pin"]) != str(pin or "").strip():
-                self._failed("team:" + code)
                 raise GameError("Wrong team code or PIN.", 401)
+            self._succeeded(key, attempt)
+            self._succeeded(everywhere, total)
+            if team["status"] == "withdrawn":
+                raise GameError("This team has been withdrawn from the event. Ask a moderator.", 403)
             return self._open_team_session(team)
 
     def _open_team_session(self, team):
@@ -153,11 +217,12 @@ class GameCore:
 
     def login_staff(self, username, password):
         username = str(username or "").strip().lower()
-        self._throttle("staff:" + username)
+        key = "staff:" + username[:32]
+        attempt = self._attempt(key)
         row = self.db.one("SELECT * FROM staff WHERE username = ?", (username,))
         if not row or not hmac.compare_digest(row["pw_hash"], _hash(password or "", row["salt"])):
-            self._failed("staff:" + username)
             raise GameError("Wrong username or password.", 401)
+        self._succeeded(key, attempt)
         token = secrets.token_urlsafe(24)
         self.db.execute("INSERT INTO sessions (token, kind, subject, role, zone, created_at) VALUES (?, 'staff', ?, ?, ?, ?)",
                         (_session_key(token), username, row["role"], row["zone"], self.now()))
@@ -180,7 +245,7 @@ class GameCore:
 
     # ------------------------------------------------------------------------------------ teams
     def team(self, team_id):
-        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,))
+        row = self.db.one("SELECT * FROM teams WHERE id = ?", (team_id,)) if isinstance(team_id, str) else None
         if not row:
             raise GameError("Unknown team.", 404)
         return row
@@ -195,17 +260,22 @@ class GameCore:
         and role never do. After roles are sealed and before round 1 a new team is placed at once as Crew in the
         smallest zone, so a walk-in never forces a reshuffle of a role list that is already printed."""
         team_id = str(team_id).strip().upper()
+        if not TEAM_ID.fullmatch(team_id):  # the code names a folder of uploads
+            raise GameError("A team code is 1 to 12 letters, digits, - or _.")
         if tier not in TIERS:
             raise GameError("Tier must be beginner, intermediate or advanced.")
-        if self.event()["round_no"] > 0 and not allow_started:  # only a public demo lets a team in mid-event
-            raise GameError("The event has started; teams can no longer be added.")
-        if not str(name or "").strip():
+        if self.event()["round_no"] > 0 and not allow_started and not self.db.one("SELECT 1 FROM teams WHERE id = ?", (team_id,)):
+            raise GameError("The event has started; teams can no longer be added.")  # a correction (a lost or leaked PIN) is always allowed
+        if not isinstance(name, str) or not name.strip():
             raise GameError("A team needs a name.")
+        if not isinstance(members, (list, tuple)) or not all(isinstance(m, str) for m in members) \
+                or not all(isinstance(v, str) for v in (contact, seat)):
+            raise GameError("Members, contact and seat must be text.")
         with self.db.tx():
             existing = self.db.one("SELECT pin FROM teams WHERE id = ?", (team_id,))
             if not existing and self.db.scalar("SELECT COUNT(*) FROM teams", default=0) >= config.MAX_TEAMS:
                 raise GameError("At most %d teams (codes T01 to T%d)." % (config.MAX_TEAMS, config.MAX_TEAMS))
-            pin = str(pin) if pin else (existing["pin"] if existing else "%04d" % random.SystemRandom().randrange(10000))
+            pin = str(pin) if pin else (existing["pin"] if existing else "%06d" % random.SystemRandom().randrange(1000000))
             if existing:
                 if existing["pin"] != pin:
                     self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team_id,))
@@ -257,11 +327,52 @@ class GameCore:
         self.touch()
         return {"removed": team_id, "warnings": warnings}
 
+    def withdraw_team(self, team_id, reason="", actor="admin"):
+        """Take a team out once the event is running: it left, or the judges disqualified it. From this round on it has no
+        ballot, no patches, no points and no prize. What it earned in finished rounds stays in the ledger."""
+        with self.db.tx():
+            ev = self.event()
+            if ev["round_no"] < 1:
+                raise GameError("Before round 1, remove the team instead.", 409)
+            if ev["finale_at"]:
+                raise GameError("The finale has started.", 409)
+            team = self.team(str(team_id or "").strip().upper())
+            if team["status"] == "withdrawn":
+                raise GameError("That team is already withdrawn.", 409)
+            number = ev["round_no"] if ev["status"] == "running" else ev["round_no"] + 1
+            self.db.execute("UPDATE teams SET status = 'withdrawn', withdrawn_round = ? WHERE id = ?", (number, team["id"]))
+            self.db.execute("DELETE FROM sessions WHERE kind = 'team' AND subject = ?", (team["id"],))
+            self.db.execute("UPDATE sabotage_events SET status = 'rejected' WHERE team_id = ? AND status IN ('pending_approval', 'queued')", (team["id"],))
+            self.db.execute("UPDATE ejections SET status = 'none', team_id = NULL WHERE team_id = ? AND status = 'pending'", (team["id"],))
+            self.db.audit(actor, "team_withdrawn", team["id"], {"round": number, "reason": str(reason or "")[:200]})
+        self.recompute_scores(ev["round_no"])
+        self.touch()
+        warnings = []
+        if team["role"] in ("impostor", "detective"):
+            warnings.append("Zone %s is now one %s short." % (team["zone"], team["role"].title()))
+        return {"withdrawn": team["id"], "warnings": warnings}
+
+    def reinstate_team(self, team_id, actor="admin"):
+        """Undo a withdrawal. The team signs in again; patches it had queued are not restored."""
+        with self.db.tx():
+            if self.event()["finale_at"]:
+                raise GameError("The finale has started.", 409)
+            team = self.team(str(team_id or "").strip().upper())
+            if team["status"] != "withdrawn":
+                raise GameError("That team is not withdrawn.", 409)
+            self.db.execute("UPDATE teams SET status = ?, withdrawn_round = NULL WHERE id = ?",
+                            ("ejected" if team["ejected_round"] else "active", team["id"]))
+            self.db.audit(actor, "team_reinstated", team["id"])
+        for number in range(team["withdrawn_round"], self.event()["round_no"] + 1):
+            self.recompute_scores(number)
+        self.touch()
+        return {"reinstated": team["id"]}
+
     # ------------------------------------------------------------------------------------ zones and roles
-    def recommended_setup(self, count=None):
-        """Defaults for the team count: five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
+    def recommended_setup(self, count=None, zones=None):
+        """Defaults for the team count (and the zone count, when the admin has chosen one): five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
         n = self.db.scalar("SELECT COUNT(*) FROM teams", default=0) if count is None else count
-        zones = config.ZONES if n >= config.ZONES * 8 else max(1, n // 12)
+        zones = zones or (config.ZONES if n >= config.ZONES * 8 else max(1, n // 12))
         zones = max(1, min(zones, config.MAX_ZONES))
         biggest = -(-n // zones) if n else 0
         return {"zones": zones, "impostors": config.IMPOSTORS_PER_ZONE + (1 if biggest >= config.BIG_ZONE else 0),
@@ -271,6 +382,7 @@ class GameCore:
         rec = self.recommended_setup(count)
         try:
             zones = int(zones) if zones else rec["zones"]
+            rec = self.recommended_setup(count, zones)
             impostors = int(impostors) if impostors not in (None, "") else rec["impostors"]
             detectives = int(detectives) if detectives not in (None, "") else rec["detectives"]
         except (TypeError, ValueError):
@@ -311,16 +423,34 @@ class GameCore:
             return
         sealed = [{"team": r["id"], "name": r["name"], "zone": r["zone"], "role": r["role"], "ally": r["ally"]}
                   for r in self.db.query("SELECT id, name, zone, role, ally FROM teams ORDER BY zone, id")]
-        (self.data_dir / ("roles_sealed_%s.json" % seed)).write_text(json.dumps({"seed": seed, "teams": sealed}, indent=2), encoding="utf-8")
+        target = self.data_dir / ("roles_sealed_%s.json" % seed)
+        fd, temporary = mkstemp(prefix=".roles-", suffix=".tmp", dir=self.data_dir)
+        try:
+            owner_only(fd, temporary)
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump({"seed": seed, "teams": sealed}, stream, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, target)
+            owner_only(None, target)
+        finally:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
 
     def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin", detectives=None):
         ev = self.event()
         if ev["round_no"] > 0:
             raise GameError("Roles are locked once round 1 has started.")
+        if ev["reveal_open"]:  # a team may already have read its role: a second draw would leave it playing the wrong one
+            raise GameError("The role reveal is open, so teams may already know their roles. They cannot be assigned again.")
         teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
         if not teams:
             raise GameError("Add teams first.")
         seed = str(seed) if seed else secrets.token_hex(4)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", seed):
+            raise GameError("The role-assignment seed must be 1 to 64 letters, numbers, underscores or hyphens.")
         zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
         assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, detectives)
         with self.db.tx():
@@ -336,10 +466,13 @@ class GameCore:
                 "teams": len(assignment)}
 
     # ------------------------------------------------------------------------------------ rounds
+    @atomic
     def start_round(self, number, actor="admin"):
         ev = self.event()
         if ev["status"] == "running":
             raise GameError("Round %d is still running." % ev["round_no"])
+        if ev["finale_at"]:
+            raise GameError("The finale has revealed every role, so no more rounds can start.", 409)
         if number != ev["round_no"] + 1:
             raise GameError("The next round is %d." % (ev["round_no"] + 1))
         if number not in self.pack.rounds():
@@ -359,6 +492,7 @@ class GameCore:
             self.db.audit(actor, "round_start", str(number))
         self.touch()
 
+    @atomic
     def pause(self, actor="admin"):
         ev = self.event()
         if ev["status"] != "running" or ev["paused_at"]:
@@ -367,6 +501,7 @@ class GameCore:
         self.db.audit(actor, "pause")
         self.touch()
 
+    @atomic
     def resume(self, actor="admin"):
         ev = self.event()
         if not ev["paused_at"]:
@@ -375,14 +510,15 @@ class GameCore:
         self.db.audit(actor, "resume")
         self.touch()
 
+    @atomic
     def set_scale(self, scale, actor="admin"):
-        scale = float(scale)
+        scale = number_in(scale, "The time scale")
         if not 0.1 <= scale <= 120:
             raise GameError("Time scale must be between 0.1 and 120.")
         ev = self.event()
         if ev["status"] == "running":  # keep the current round time when the speed changes
             current = self.rt(ev)
-            started = self.now() - (ev["paused_total"] or 0) - current / scale
+            started = (ev["paused_at"] or self.now()) - (ev["paused_total"] or 0) - current / scale
             self.db.execute("UPDATE event SET time_scale = ?, round_started_at = ? WHERE id = 1", (scale, started))
         else:
             self.db.execute("UPDATE event SET time_scale = ? WHERE id = 1", (scale,))
@@ -394,7 +530,7 @@ class GameCore:
         ev = self.event()
         if ev["status"] != "running":
             raise GameError("No round is running.")
-        round_seconds = max(0.0, min(float(round_seconds), float(config.ROUND_SECONDS)))
+        round_seconds = max(0.0, min(number_in(round_seconds, "The round second"), float(config.ROUND_SECONDS)))
         started = self.now() - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
         if ev["paused_at"]:
             started = ev["paused_at"] - (ev["paused_total"] or 0) - round_seconds / (ev["time_scale"] or 1.0)
@@ -418,19 +554,52 @@ class GameCore:
         return row["chaos"]
 
     def set_notice(self, text, actor="admin"):
+        text = str(text or "")
         self.db.execute("UPDATE event SET notice = ? WHERE id = 1", (text.strip() or None,))
         self.db.audit(actor, "notice", text[:120])
         self.touch()
 
-    def start_finale(self, actor="admin"):
-        self.db.execute("UPDATE event SET finale_at = ? WHERE id = 1", (self.now(),))
-        self.db.audit(actor, "finale_started")
+    @atomic
+    def start_finale(self, actor="admin", early=False):
+        """Reveals every role and cannot be undone, so only after the last round, or on purpose in a break when time runs out."""
+        ev = self.event()
+        if ev["status"] != "finished" and not (early and ev["status"] == "break"):
+            raise GameError("The finale starts after the last round. To end the event early, wait for the break after a round.", 409)
+        self.db.execute("UPDATE event SET status = 'finished', finale_at = ?, finale_paused_at = NULL WHERE id = 1", (self.now(),))
+        self.db.audit(actor, "finale_started", "early" if ev["status"] == "break" else None)
+        self.touch()
+
+    @atomic
+    def finale_control(self, action, actor="admin"):
+        """The MC paces the story: hold it, carry on, or jump to the next or the previous part."""
+        ev = self.event()
+        if not ev["finale_at"]:
+            raise GameError("The finale has not started.", 409)
+        now, held, played = self.now(), ev["finale_paused_at"], self.finale_elapsed(ev)
+        marks = self.finale_marks()
+        if action == "pause":
+            held = held or now
+        elif action == "resume":
+            held = None
+        elif action == "next":
+            played = next((mark + 0.01 for mark in marks if mark > played + 0.05), played)  # just past it: screens compare strictly
+        elif action == "back":  # early in a part this goes to the one before, later it starts the part again
+            played = max([mark + 0.01 for mark in marks if mark < played - 2], default=0.0)
+        else:
+            raise GameError("Unknown action.", 404)
+        self.db.execute("UPDATE event SET finale_at = ?, finale_paused_at = ? WHERE id = 1", ((held or now) - played, held))
+        self.db.audit(actor, "finale_" + action)
         self.touch()
 
     # ------------------------------------------------------------------------------------ tick
     def tick(self):
         """Advance everything that is due. Idempotent: every step is guarded by a flag on the round row."""
         ev = self.event()
+        # The vote opening and the board's reveal come from the clock alone, and the portals only refetch on a new version.
+        stage = (ev["round_no"], self.phase(ev), self.revealed(ev))
+        if stage != self._stage:
+            self._stage = stage
+            self.touch()
         if ev["status"] != "running" or ev["paused_at"]:
             return False
         number, rt = ev["round_no"], self.rt(ev)
@@ -482,6 +651,10 @@ class GameCore:
             self.db.execute("UPDATE sabotage_events SET status = 'released', released_at = ?, signature = ? WHERE id = ?",
                             (self.now(), signature, event["id"]))
             released.append(event["id"])
+        if window == len(config.DROP_WINDOWS):  # nobody can approve a wildcard now, so it must not use up the team's one for the game
+            for event in self.db.query("SELECT id FROM sabotage_events WHERE round_no = ? AND status = 'pending_approval'", (number,)):
+                self.db.execute("UPDATE sabotage_events SET status = 'rejected' WHERE id = ?", (event["id"],))
+                self.db.audit("system", "wildcard_expired", str(event["id"]))
         self.db.audit("system", "window_released", str(window), {"round": number, "events": released})
 
     def _crew_pool(self, zone):
@@ -523,10 +696,11 @@ class GameCore:
         self.db.audit("system", "hard_stop", str(number))
 
     def _tally(self, number):
+        gone = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE status = 'withdrawn'")}
         for zone in [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")]:
             voters = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active'", (zone,))}
             ballots = [(v["voter"], v["target"]) for v in self.db.query("SELECT voter, target FROM votes WHERE round_no = ? AND zone = ?", (number, zone))
-                       if v["voter"] in voters]
+                       if v["voter"] in voters and v["target"] not in gone]
             result = voting.tally(ballots)
             status = "pending" if result.ejected else "none"
             self.db.execute("INSERT OR REPLACE INTO ejections (round_no, zone, team_id, status, tally, at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -562,18 +736,18 @@ class GameCore:
             finals[row["team_id"]] = row
         return finals
 
-    def _fixers(self, event, round_no):
+    def _fixers(self, event, uploads, landed):
+        """Crewmates in the order of their first passing upload after the patch reached their code."""
         detect = loads(event["detect"], [])
         order = []
         if not detect:
             return order
         crew = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE role IN ('crewmate', 'detective') AND zone = ?", (event["zone"],))}
-        for row in self.db.query("SELECT team_id, result, received_at FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,)):
-            if row["team_id"] in order or row["team_id"] not in crew or row["received_at"] < (event["released_at"] or 0):
+        for team_id, received_at, passed in uploads:
+            if team_id in order or team_id not in crew or received_at < landed.get(team_id, float("inf")):
                 continue
-            passed = set(loads(row["result"], {}).get("passed", []))
             if all(test in passed for test in detect):
-                order.append(row["team_id"])
+                order.append(team_id)
         return order
 
     def recompute_scores(self, round_no):
@@ -586,7 +760,11 @@ class GameCore:
         finals = self._finals(round_no)
         overrides = self.db.query("SELECT * FROM overrides WHERE round_no = ?", (round_no,))
         facts = {}
+        gone = set()
         for team in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL"):
+            if team["withdrawn_round"] is not None and team["withdrawn_round"] <= round_no:
+                gone.add(team["id"])
+                continue
             final = finals.get(team["id"])
             passed = visible = lint = None
             if final:
@@ -599,25 +777,30 @@ class GameCore:
             ejected = team["ejected_round"]
             facts[team["id"]] = scoring.TeamFacts(
                 id=team["id"], zone=team["zone"], role=team["role"],
-                ghost=team["status"] == "ejected" and ejected is not None and ejected < round_no,
+                ghost=ejected is not None and ejected < round_no,
                 ejected_now=ejected == round_no,
                 passed=frozenset(passed) if passed is not None else None,
                 visible_green=bool(visible), lint_clean=bool(lint))
         organic = [scoring.OrganicBug(b["id"], b["severity"], tuple(b["detect"])) for b in info["organic"]]
         sabotages, reactors = [], []
+        landed = self._landed(round_no)
+        uploads = [(r["team_id"], r["received_at"], set(loads(r["result"], {}).get("passed", []))) for r in self.db.query(
+            "SELECT team_id, result, received_at FROM submissions WHERE round_no = ? AND status = 'scored' AND (late = 0 OR accepted = 1) ORDER BY received_at, id", (round_no,))]
         rt_now = self.rt(ev) if ev["round_no"] == round_no else config.ROUND_SECONDS
         for event in self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND status = 'released' AND kind != 'red_herring'", (round_no,)):
             sabotages.append(scoring.SabotageFacts(
                 id=str(event["id"]), team=event["team_id"], zone=event["zone"], kind=event["kind"], tier=event["tier"] or "minor",
                 detect=tuple(loads(event["detect"], [])), module=event["module"] or "", window=event["window"] or 0,
-                fixers=self._fixers(event, round_no), points_scale=event["points_scale"] or 1.0,
+                fixers=self._fixers(event, uploads, landed.get(event["id"], {})),
+                reached=tuple(t for t, at in landed.get(event["id"], {}).items() if t in finals and finals[t]["received_at"] >= at), points_scale=event["points_scale"] or 1.0,
                 immune=tuple(r["team_id"] for r in self.db.query("SELECT team_id FROM deliveries WHERE event_id = ? AND status = 'skipped'", (event["id"],)))))
             if event["kind"] == "reactor":
                 limit = event["release_rt"] + config.REACTOR_COUNTDOWN
-                passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit))]
-                reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, meltdown_over=bool(event["settled"]) or rt_now >= limit))
+                passers = [p["team_id"] for p in self.db.query("SELECT team_id FROM reactor WHERE event_id = ? AND passed_rt <= ? ORDER BY passed_rt", (event["id"], limit)) if p["team_id"] not in gone]
+                reactors.append(scoring.ReactorFacts(str(event["id"]), event["zone"], passers, bug=event["patch_id"], exempt=tuple(r["team_id"] for r in self.db.query(
+                    "SELECT team_id FROM deliveries WHERE event_id = ? AND status IN ('conflict', 'rejected') AND resolved_by IS NULL", (event["id"],))), meltdown_over=bool(event["settled"]) or rt_now >= limit))
         votes = [scoring.VoteFacts(v["voter"], v["target"], v["module"] or "", v["window"] or 0)
-                 for v in self.db.query("SELECT * FROM votes WHERE round_no = ?", (round_no,))]
+                 for v in self.db.query("SELECT * FROM votes WHERE round_no = ?", (round_no,))] if row["tallied"] else []  # never while a ballot can still change
         double = row["double_test"] if row["chaos_at"] else None
         entries = scoring.score_round(round_no, facts, organic, sabotages, reactors, votes, double)
         with self.db.tx():
@@ -661,6 +844,10 @@ class GameCore:
         except Exception as error:  # a scoring crash must never take the server down
             outcome = ("error", None, "%s: %s" % (type(error).__name__, error))
         with self.db.tx():
+            # A snapshot restore while the scorer ran can hand this id to another team's upload: the result is not theirs.
+            now_there = self.db.one("SELECT path, status FROM submissions WHERE id = ?", (submission_id,))
+            if not now_there or now_there["path"] != row["path"] or now_there["status"] not in ("queued", "running"):
+                return
             self.db.execute("UPDATE submissions SET status = ?, result = ?, error = ?, scored_at = ?, duration = ?, runner = ? WHERE id = ?",
                             (outcome[0], outcome[1], outcome[2], self.now(), round(time.time() - started, 2), self.runner_name, submission_id))
             self.db.audit("system", "submission_" + outcome[0], row["team_id"], {"id": submission_id, "round": row["round_no"], "error": outcome[2]})
@@ -669,7 +856,12 @@ class GameCore:
                 if flags:
                     self.db.audit("system", "submission_flagged", row["team_id"], {"id": submission_id, "flags": flags[:8]})
                 self.recompute_scores(row["round_no"])
+        self.ws_resume_compilers()
         self.touch()
+
+    def scoring_pending(self):
+        """Whether submissions are waiting for a scoring worker or being scored."""
+        return bool(self.db.scalar("SELECT 1 FROM submissions WHERE status IN ('queued', 'running') LIMIT 1"))
 
     def queue_stats(self):
         rows = self.db.query("SELECT status, COUNT(*) AS n FROM submissions GROUP BY status")
@@ -678,42 +870,76 @@ class GameCore:
     def backup_to(self, *directories):
         stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.now()))
         try:
-            self._prune_sessions()
-            for directory in directories:
-                directory = Path(directory)
-                directory.mkdir(parents=True, exist_ok=True)
-                self.db.backup(directory / "event-latest.sqlite")
+            with TemporaryDirectory(prefix=".backup-", dir=self.data_dir) as scratch:
+                copy = Path(scratch) / BACKUP_NAME
+                write_backup(self, copy)
+                failed = []
+                for directory in directories:  # one full or unplugged disk must not cost the copy on the other
+                    try:
+                        publish_backup(copy, directory)
+                    except OSError as error:
+                        failed.append(str(error))
+                if failed:
+                    raise OSError("; ".join(failed))
             self.backup_status = {"last": self.now(), "error": None, "stamp": stamp}
         except Exception as error:
             self.backup_status = {"last": self.backup_status.get("last"), "error": str(error)}
         return self.backup_status
 
+    @staticmethod
+    def _snapshot_name(name):
+        if not isinstance(name, str) or len(name) > 60:
+            raise GameError("A snapshot name is up to 60 characters of text.")
+        return "".join(ch for ch in name if ch.isascii() and (ch.isalnum() or ch in "-_"))
+
     def snapshot(self, name):
-        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "event"
+        safe = self._snapshot_name(name) or "event"
         self._prune_sessions()
-        self.db.backup(self.data_dir / "snapshots" / (safe + ".sqlite"))
+        # Written aside and moved into place, so a full disk never leaves half a file under the name. The time goes with it:
+        # a restored round resumes from there.
+        target = self.data_dir / "snapshots" / (safe + ".sqlite")
+        with TemporaryDirectory(prefix=".snapshot-", dir=target.parent) as scratch:
+            copy = Path(scratch) / target.name
+            with self.db.lock:
+                taken = self.now()
+                self.db.backup(copy)
+            with closing(sqlite3.connect(copy)) as connection, connection:
+                connection.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('snapshot_at', ?)", (str(taken),))
+            copy.replace(target)
         self.db.audit("admin", "snapshot", safe)
         return safe
 
     def restore_snapshot(self, name, keep_sessions=False):
         """Put the database back to a saved snapshot (e.g. after the dry round) without restarting."""
-        import sqlite3
-        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_")
+        safe = self._snapshot_name(name)
         path = self.data_dir / "snapshots" / (safe + ".sqlite")
         if not path.exists():
             raise GameError("No snapshot called %r." % name, 404)
         source = sqlite3.connect(str(path))
         try:
+            _check_snapshot(source, name)
             with self.db.lock:
                 self._prune_sessions()
                 active = self.db.query("SELECT * FROM sessions")
+                staff = self.db.query("SELECT username, role, zone, pw_hash, salt FROM staff")  # a rotated password stays rotated
+                pins = self.db.query("SELECT id, name, pin FROM teams")  # so does a changed PIN: the team holds the new card
                 source.backup(self.db.conn)
                 self.db.ensure_schema()
+                # A snapshot of a running round comes back paused at the moment it was taken, like a recovered backup.
+                # Running on from the old start time would fire every transition since, the hard stop included.
+                taken = self.db.scalar("SELECT value FROM settings WHERE key = 'snapshot_at'")
+                self.db.execute("UPDATE event SET paused_at = ? WHERE status = 'running' AND paused_at IS NULL",
+                                (float(taken) if taken else path.stat().st_mtime,))
                 # A restore may retain live sessions, but must never revive a signed-out token.
                 # Manual restores also drop sessions created after the snapshot.
                 saved = {token if token.startswith("sha256:") else _session_key(token)
                          for (token,) in self.db.conn.execute("SELECT token FROM sessions")}
                 with self.db.tx():
+                    for row in pins:
+                        self.db.execute("UPDATE teams SET pin = ? WHERE id = ? AND name = ?", (row["pin"], row["id"], row["name"]))
+                    for row in staff:
+                        self.db.execute("INSERT OR REPLACE INTO staff (username, role, zone, pw_hash, salt) VALUES (?, ?, ?, ?, ?)",
+                                        (row["username"], row["role"], row["zone"], row["pw_hash"], row["salt"]))
                     self.db.execute("DELETE FROM sessions")
                     for row in active:
                         if not keep_sessions and row["token"] not in saved:
@@ -725,4 +951,5 @@ class GameCore:
         finally:
             source.close()
         self.db.audit("admin", "snapshot_restored", safe)
+        self.recover_queue()  # uploads that were waiting when the snapshot was taken have no worker any more
         self.touch()

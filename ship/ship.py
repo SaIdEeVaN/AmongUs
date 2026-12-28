@@ -14,6 +14,7 @@ Patches are DATA: unified diffs applied with `git apply --3way`. This tool never
 import argparse
 import hashlib
 import hmac
+import http.client
 import io
 import json
 import os
@@ -180,7 +181,7 @@ class Ship:
             except Exception:
                 detail = error.reason
             return error.code, {"error": detail}
-        except (urllib.error.URLError, socket.timeout, ConnectionError) as error:
+        except (urllib.error.URLError, socket.timeout, ConnectionError, http.client.HTTPException, ValueError) as error:  # the last two: a reply cut short
             raise ShipError("Cannot reach the game server: %s" % getattr(error, "reason", error))
 
     def ok(self, method, path, **kw):
@@ -229,9 +230,20 @@ class Ship:
         if status["status"] != "running":
             raise ShipError("No round is running yet. The next release stays locked until the MC starts the clock.")
         number = status["round"]
+        if root:  # remembered, so `ship watch` and the next rounds use the same place
+            self.config["root"] = str(Path(root).resolve())
         workdir = self.workdir(number, root)
+        run, stamp = status.get("run"), workdir / ".ship" / "run"
         if (workdir / ".git").exists():
-            return workdir, number, False
+            if not run or not stamp.exists() or stamp.read_text(encoding="utf-8") == run:
+                self.config["current"] = {"round": number, "dir": str(workdir)}
+                self.save()
+                return workdir, number, False
+            # The round was started again, after a dry run for example: that folder holds the old one's edits and patches.
+            try:
+                workdir.rename(workdir.with_name("%s-old-%d" % (workdir.name, int(time.time()))))
+            except OSError:
+                raise ShipError("%s is left from an earlier run of this round and is in use. Close it in your editor; ship will try again." % workdir) from None
         reply_status, data = self.call("GET", "/api/ship/release")
         if reply_status != 200:
             raise ShipError(data.get("error", "release not available"))
@@ -247,6 +259,8 @@ class Ship:
         git(["add", "-A"], workdir, check=True)
         git(["commit", "-q", "-m", "release R%d" % number], workdir, check=True)
         (workdir / ".ship").mkdir(exist_ok=True)
+        if run:
+            stamp.write_text(run, encoding="utf-8")
         self.config["current"] = {"round": number, "dir": str(workdir)}
         self.save()
         self.event("start", {"round": number})
@@ -347,25 +361,36 @@ class Ship:
         return None
 
     # --- watch loop
+    def reload_login(self):
+        """After a server failover every laptop runs `ship login` again. A watch that is already running picks up that new sign-in."""
+        try:
+            fresh = json.loads(self.config_path.read_text())
+        except (OSError, ValueError):
+            return
+        if fresh.get("team") == self.config.get("team"):
+            self.config.update({key: fresh[key] for key in ("server", "token") if key in fresh})
+
     def watch(self, root=None, log=print, once=False, stop=lambda: False):
         self.refresh()
         submitted = set()
-        current = None
+        current = run = None
         while not stop():
             try:
                 status = self.status()
                 if status["status"] != "running":
                     log("[%s] waiting for the MC to start the round (status: %s)" % (time.strftime("%H:%M:%S"), status["status"]))
                 else:
-                    if current != status["round"]:
+                    if (current, run) != (status["round"], status.get("run")):
                         self.refresh()
                         workdir, number, fresh = self.start(root)
-                        current = number
+                        if current == number:
+                            submitted.discard(number)  # the same round, started again
+                        current, run = number, status.get("run")
                         log("[R%d] release ready in %s%s" % (number, workdir, " (new)" if fresh else ""))
                     workdir = self.workdir(current, root)
                     if status["team_status"] == "active":
-                        for patch_id, result, detail in self.watch_once(workdir):
-                            log("[R%d] patch %s: %s%s" % (current, patch_id, result.upper(), " - " + detail if detail else ""))
+                        for _patch_id, result, detail in self.watch_once(workdir):  # the id would tell a red herring from a sabotage
+                            log("[R%d] patch: %s%s" % (current, result.upper(), " - " + detail if detail else ""))
                             if result == "conflict":
                                 log("      A volunteer must apply it by hand; the sabotage still counts. Saved in .ship/conflicts/.")
                     hard_stop = status["hard_stop"]
@@ -377,6 +402,7 @@ class Ship:
                     self.flush_outbox(workdir)
             except ShipError as error:
                 log("[%s] %s" % (time.strftime("%H:%M:%S"), error))
+                self.reload_login()
             if once:
                 return
             delay = self.server_config.get("poll", 10)

@@ -1,268 +1,77 @@
 # CLAUDE.md
 
-Working notes for Claude Code (and any other coding agent) in this repository. Read it before you change anything. It is short on
-purpose: `README.md` says what the project does, `docs/RUNBOOK.md` how to run an event, `docs/DECISIONS.md` why it is built this way.
-This file says how to work on it without breaking it. If a command here drifts, `.github/workflows/ci.yml` is the reference.
+Among Us style live coding event: FastAPI + SQLite game server, React portal, one-file laptop client, content pack.
+This file loads into every session, so keep it under 100 lines. Detail lives in `docs/AGENT_NOTES.md`.
 
-## What this is
+## Spend few tokens
 
-A LAN game server, a React portal, a one-file laptop client and a content pack for a live team-coding event in the style of Among Us.
-60 to 70 teams of two fix bugs in a small shop app ("Orbit Mart", five modules) over five rounds of 30 minutes. Impostor teams queue
-sabotage patches that land in the Crewmates' code, a clue is revealed, everyone discusses, then they vote a team out. A team codes on
-its own laptop (the `ship` CLI) or in the browser (the Mission console: editor, Run code, Submit fix).
+- Do one job at a time, and start no parallel or helper agents unless the user asks.
+- `grep -n` first, then read only the line range you need. Most core files are 25 to 40 KB, so do not read them whole.
+- Never open generated or bulky files: `portal/dist/`, `portal/public/runtime/`, `pack/`, `*package-lock.json`, images, PDF.
+- Run the tests for what you changed (table below). Run the full suite once, before the final push: it takes about 5 minutes.
+- Pipe long output through `tail -n 30`. Do not re-read a file you just edited, and do not poll CI in a loop.
+- In long docs, find the heading with `grep -n '^## '` and read that section only.
+- Finish with a few lines: what changed, what you ran, what you did not run.
 
-One round, in round-seconds: `0:00` start, `4:00` `9:00` `14:00` patch drop windows, `20:00` clue draft, **`22:00` hard stop**
-(auto-upload, sandbox scoring, clue shown), `25:00` discussion, `27:30` to `29:00` vote, `29:00` tally. A leader needs **a third of the
-valid votes**, not a majority; a tie ejects nobody. Every number lives in `server/amongus/config.py`.
+## Rules
 
-## Rules that do not bend
+- Finished work goes straight to `main` in small slices, after `git fetch`. Never force-push. No PR unless asked.
+- A push to `main` redeploys Vercel, Render and Railway, so never push during a live round.
+- Never commit secrets, PINs, rosters, role lists, databases or contact details. They live in `data/` (git-ignored).
+- Hidden tests never leave the scorer. Roles stay secret until the finale: no team, lobby, board or projector view may show one.
+- Nothing may need the internet at runtime: no CDN, remote font or remote image.
+- Server dependencies stay at fastapi, uvicorn and websockets. `ship/ship.py` is one stdlib-only file.
+- `patching.py` and `ship/ship.py` hold the same patcher: change both.
+- Every state change goes through a `Game` method that calls `touch()`. Time in rules is round-seconds, never the wall clock.
+- Only Docker is a security boundary. The local runner is not.
+- CI runs Python 3.11 and 3.12, so use no newer syntax.
+- No AI model name, version or id in repo files. Stop only the processes you started.
 
-- **This repository is public.** Never commit a PIN, role list, staff password, signing key, roster, database, contact detail or token.
-  They live in `data/`, which is git-ignored (`secrets.json`, `*.sqlite*`, `roles_sealed*`, `team_cards*.html`, `.env*`). `pack/` is
-  *sample* material whose hidden tests anyone can read; a real event points `AMONGUS_PACK` at a private pack. Keep personal details of
-  organizers and participants out of code, docs, fixtures and commit messages.
-- **No identifier of the coding assistant's own model (name, version or id) in any repo file**: code, comments, docs, PR text. Commit
-  trailers follow what the harness asks for. The README's credit for the image models that made the art is provenance, and stays.
-- **Finished work goes straight to `main` of `origin`, in small slices, after `git fetch`** (other sessions push there too). That is the
-  owner's standing rule and this file records it, so a harness-assigned branch name such as `claude/...` is not a reason to push
-  elsewhere; only an instruction from the user in the current session overrides it. Never force-push. No PR unless asked. Delete no
-  branch you did not create (the two other branches in `git branch -r` are kept on purpose).
-- **Hidden tests never leave the scorer.** A browser gets only the visible tests, `conftest.py` and `pytest.ini` (`ws_kit`).
-- **Roles are secret until the finale.** No team-facing read model, the lobby, the public board or the projector may carry a role, or
-  anything that spells one out. `test_game_flow.py` and `test_lobby.py` pin this: extend them whenever you add a field to a view.
-- **Nothing may need the internet at runtime.** The event runs on a venue LAN. Fonts, art and the Pyodide runtime are bundled and served
-  by the game server. No CDN, remote font, remote image or analytics tag.
-- **Stop only the processes you started** (note the pid or task id when you start one).
+## Map
+
+| Path | What |
+| --- | --- |
+| `server/amongus/engine.py` `actions.py` `config.py` | round clock and rules; team, Impostor and staff actions; every number |
+| `server/amongus/views.py` `lobby.py` `api.py` `guard.py` | what each viewer sees; registration; routes; rate limits |
+| `server/amongus/workspace.py` `patching.py` `sandbox.py` `langs.py` | browser workspace; patches; code runners and scoring; Java, C++, C |
+| `server/amongus/recovery.py` `main.py` `db.py` | restore from backup; app and loops; SQLite |
+| `portal/src/*.jsx`, `portal/src/mission/` | screens; the in-browser editor |
+| `portal/dist/` | committed build, served by the game server |
+| `challenge/` → `pack/` | sources (bugs in `catalogue/`, ports in `langs/`) → generated content pack |
+| `sim/` `deploy/` `docs/` | bots and load tool; Dockerfiles; RUNBOOK (event day), DECISIONS (why) |
+| `src/` `public/` `server/src/` `server/prisma/`, root `package.json` | teammate's TypeScript prototype, parked: touch only if asked |
 
 ## Commands
 
-Python commands run from the repository root with the venv active (`source .venv/bin/activate`; on Windows `.venv\Scripts\activate`).
-Without it, call `.venv/bin/python`: the system Python has no fastapi. The `node e2e/...` scripts also run from the repository root.
+From the repo root, with the venv active (`source .venv/bin/activate`).
 
 ```bash
-make setup                  # venv, server deps, root npm deps   (Windows: run the commands in the Makefile directly)
-python -m pytest            # 240+ tests in about a minute; the Docker tests skip without Docker. Do NOT add -q (see Gotchas)
-make ui                     # rebuild root dist/ via tsc -b && vite build
-make pack && make verify    # regenerate and prove the sample pack; run after touching challenge/
-make pack-java              # python -m challenge.build_lang java: rebuild and prove pack/langs/java (needs a JDK, about 3 minutes)
-make pack-cpp               # the same for pack/langs/cpp (needs g++, about 9 minutes)
-make pack-c                 # the same for pack/langs/c (needs gcc, about 2 minutes)
-make demo-fast              # 60 bot teams, 20x speed, nothing real runs: every screen in minutes (make demo-lite is real time)
-python -m amongus rehearse --teams 12 --port 8210 --data /tmp/rehearsal   # a REAL event with no bots; writes rehearsal.json
-python -m amongus serve     # a real event: AMONGUS_RUNNER=docker, docs/RUNBOOK.md has the rest
-python -m amongus credentials             # print the staff passwords
-python -m amongus seed --csv teams.csv    # import teams, then assign roles
-python -m amongus export scores           # CSV on stdout: scores, totals, votes, audit, roles, registrations (contact details: never commit)
-npm run dev                 # Vite on :5173 serving root src/; proxies /api and /ws to FastAPI on :8000
+make setup                                    # once: venv, server and portal dependencies
+python -m pytest server/tests/test_rules.py   # one file; add -k name for one test. Never add -q, it is already set
+python -m pytest                              # everything; Docker tests skip without Docker
+make demo-fast                                # 60 bot teams at 20x speed, on :8000
+cd portal && npm run dev                      # portal on :5173, proxies to :8000
+make ui                                       # rebuild portal/dist, then commit it
 ```
 
-Browser checks need a running server and Chromium. Start servers from the repo root and stop only the pids you started. Where no
-browser is preinstalled, run `npx playwright install chromium` once from the repository root. Playwright is pinned to 1.63.0; only Chromium is tested.
-
-```bash
-# from the repo root
-python -m amongus demo --lite --teams 40 --port 8100 --host 127.0.0.1 --data "$(mktemp -d)" &
-AMONGUS_RUNS=1 AMONGUS_RUNNER=local python -m amongus rehearse --teams 12 --port 8210 --host 127.0.0.1 --data /tmp/rehearsal &
-
-node e2e/runner.mjs                                 # in-browser pytest (Pyodide) agrees with the scorer in all five rounds; needs no server
-BASE_URL=http://127.0.0.1:8100 node e2e/smoke.mjs   # register, sign in, every screen, staff consoles, phone width
-BASE_URL=http://127.0.0.1:8210 ROSTER=/tmp/rehearsal/rehearsal.json node e2e/mission.mjs   # edit in Monaco, run, sabotage, submit, scored
-```
+| Changed | Run (`server/tests/`) |
+| --- | --- |
+| `engine.py` `actions.py` `config.py` | `test_rules.py` `test_game_flow.py` |
+| `workspace.py` `patching.py` `ship.py` | `test_workspace.py` `test_e2e_ship.py` |
+| `lobby.py` `views.py` | `test_lobby.py` `test_game_flow.py` |
+| `api.py` `guard.py` `main.py` | `test_guard.py` `test_static.py` `test_sessions.py` |
+| `sandbox.py`, compile queue | `test_sandbox.py` `test_compile_queue.py` `test_compiler_capacity.py` |
+| `langs.py` | `test_languages.py` `test_cpp.py` `test_c.py` |
+| `recovery.py` | `test_recovery.py` |
+| scorer, uploads, `ship.py` | `test_lost_work.py` |
+| `challenge/` | `make pack && make verify` (Python), or `make pack-java`, `pack-cpp`, `pack-c` (2 to 11 minutes each); commit `pack/` |
+| `portal/src` | `make ui`; for queue or drafts also `node --test portal/e2e/queue.test.mjs portal/e2e/drafts.test.mjs` |
 
 ## Session checklist
 
-For each addition, run this load check against an isolated demo. Use two terminals, wait for the demo to be ready and
-stop it after the check. Keep real rosters and hosted services out of the test.
+- A fix or a new rule has a test. Docs change if organizers would notice the difference.
+- After changing request paths, live updates or limits, run the 170-player load check (`docs/AGENT_NOTES.md`, "Session checklist").
+- After the push, check CI once. It has the Docker, browser, load and pack jobs, so do not repeat those locally without a reason.
+- Update "Current handoff" in `docs/AGENT_NOTES.md` only when the next session needs to know something.
 
-```bash
-python -m amongus demo --lite --host 127.0.0.1 --teams 85 --scale 60 --port 8120 --data "$(mktemp -d)"
-python -m sim.portal_load --url http://127.0.0.1:8120 --teams 85 --per-team 2 --require-live --seconds 30 --p95-budget 2500
-```
-
-- Require all 170 players plus six staff consoles and one projector to be connected together. Check failed logins,
-  errors, reconnects, p95 by endpoint and the separate workspace refusal count. Loopback skips the address limits.
-- Review the change for access control, private data and resource limits. Add regression tests for security fixes and
-  repeat the load check after changes. Keep the release and security checks below.
-- Before finishing, refresh the handoff below with results, gaps and concrete questions for the next improvements.
-  Fetch, commit directly to `main`, push without force and check CI.
-
-### Simultaneous compilation
-
-After a compiler or workspace change, build the Docker image from `deploy/sandbox.Dockerfile` and run
-`python -m pytest -s server/tests/test_sandbox.py -k compile_burst_for_170_players`. The Docker CI job runs this too.
-Require a pass, since a skip means the compiler image is unavailable. The test uses 170 authenticated sessions in one
-ASGI process, two compiler slots and the sample pack. Check the separate 170-player socket test for actual connections.
-The lite demo blocks compilation. For an editing-only mix add `--run-every 0` to `sim.portal_load`.
-
-## If you change... run...
-
-Test files live in `server/tests/`; run one as `python -m pytest server/tests/<file>`.
-
-| Area | Run |
-| --- | --- |
-| Rules, scoring, voting (`engine.py`, `actions.py`, `config.py`) | `test_rules.py`, `test_game_flow.py` |
-| Workspace or patching (`workspace.py`, `patching.py`, `ship/ship.py`) | `test_workspace.py`, `test_e2e_ship.py`. The parity test makes both patchers agree on every pack patch |
-| Lobby, registration, read models (`lobby.py`, `views.py`) | `test_lobby.py`, `test_game_flow.py` (the role-leak tests) |
-| Limits, caching, static files (`guard.py`, `api.py`, `main.py`) | `test_guard.py`, `test_static.py`, then `sim.portal_load` |
-| Sandbox (`sandbox.py`) | `test_sandbox.py` (the isolation tests need Docker; CI has a job for them) |
-| `challenge/` or `pack/` | `make pack && make verify`, and commit the regenerated pack |
-| `challenge/langs/`, `langs.py`, compiled-language paths in `sandbox.py` or `workspace.py` | `make pack-java` / `make pack-cpp` / `make pack-c` (commit `pack/langs/`), `test_languages.py`, `test_cpp.py`, `test_c.py`, and `test_sandbox.py` with Docker |
-| Anything in `src/` | `npm run build` / `make ui`, then `smoke.mjs`; the Mission console or workspace also `runner.mjs` and `mission.mjs` |
-| `src/mission/runner.py`, `results.ts`, `public/runtime/` | `node e2e/runner.mjs` |
-
-Done means: the change has a test (a new guard or limit also gets a mutation check: remove the guard and the test must fail), `pytest`
-exits 0, `npm run build` updates `dist/` cleanly, and docs are updated if organizer-visible behaviour changed. Say what you ran and what you did not.
-
-## Layout
-
-```
-server/amongus/   the game server: FastAPI + SQLite, three runtime dependencies on purpose
-  __main__.py     CLI: serve, rehearse, demo, seed, credentials, export
-  main.py         app factory; tick, backup and workspace loops; runner and public-host rules
-  api.py          routes; ViewCache (shared read models); static files (gzip cache, .wasm type); SPA fallback
-  guard.py        ASGI abuse limits per session, per address, per failed sign-in, per socket; loopback is exempt
-  hub.py          WebSocket nudges: "version N is ready", never data
-  engine.py       GameCore: state machine, round clock, rules; touch() bumps the state version
-  actions.py      team, Impostor and staff actions, and the ship API (ship_pending, ship_submit, ship_doctor ...)
-  views.py        read models (team, board, projector, moderator, admin): decides what each viewer may see
-  lobby.py        registration (with an optional event code), lobby, ballot
-  workspace.py    the browser workspace: files, versions, patch application, submit, the hard-stop upload
-  patching.py     `git apply --3way` on a throw-away repo; mirrors ship/ship.py:apply_patch
-  sandbox.py      runners (Docker is the only security boundary; Local; lite), the scorer, and Java compile-and-run
-  langs.py        other languages: test id translation, the Java judge command and limits
-  clock.py config.py db.py pack.py demo.py game.py   (Game = GameCore + Actions + Views + Lobby + Workspace mixins)
-server/tests/     conftest.py: World = 12 teams, a fake clock and a fake scorer; fixtures `world` and `bare`; world.at(seconds) moves the clock
-src/              Sole consolidated React 18 + Vite 6 + TypeScript frontend (`pages/*`, `pages/staff/*`, `mission/*` with offline Monaco & Pyodide)
-  dist/           Vite production build (git-ignored locally on dev; served by FastAPI `REPO / "dist"` & Docker build stage)
-  public/assets/backgrounds/*.webp   Optimized offline backdrop artwork; public/runtime/ holds vendored Pyodide + pytest wheels
-e2e/              Root Playwright & Node verification scripts (smoke.mjs, mission.mjs, runner.mjs, queue.test.mjs, pack_bundles.py)
-ship/ship.py      the laptop client: ONE file, standard library only
-challenge/        builds the pack: orbitmart/ (the clean app), catalogue/ (organic bugs, sabotage, herrings), pool/ (test pools)
-  langs/java/     the Java port: orbitmart/*.java, testkit/ (Check, Judge), pool/, catalogue.py; build_lang.py builds it
-  langs/cpp/      the C++ port: orbitmart/*.hpp + *.cpp, testkit/ (check.hpp, calendar.hpp, runner.cpp, judge.py), pool/, catalogue.py
-  langs/c/        the C port: orbitmart/*.h + *.c, testkit/ (check.h, calendar.h, support.h, runner.c, judge.py: the same judge as C++)
-pack/             the generated SAMPLE pack: releases, patches, visible and hidden tests, solutions, manifest.json; langs/java/ the Java pack
-sim/              bots.py (real pipeline), lite.py (in-process bots), portal_load.py (browser-like load tool)
-deploy/           Dockerfile (hosted lite showcase), sandbox.Dockerfile (the scoring sandbox image)
-docs/             RUNBOOK.md (event day), DECISIONS.md (numbered; the latest is #37)
-```
-
-## Architecture you must not break
-
-- **One process, one SQLite connection behind an RLock.** Handlers run in a thread pool; the async tick loop owns time. Every state
-  change goes through a `Game` method that calls `touch()` (bumps `version`, marks dirty). The loop then *nudges* every socket, at least
-  `AMONGUS_NUDGE_GAP` apart, and clients refetch. A socket never carries data, and a lost socket falls back to polling. A private change
-  that must not wake 280 screens (a team saving a file) does not `touch()`.
-- **Read models are cached.** `ViewCache` reuses a build while `game.version` is unchanged, for at most `AMONGUS_VIEW_CACHE` seconds, so a
-  value that changes with the clock but not the version can be that stale: bump the version or accept it. `now` is always injected fresh.
-- **Time is round-seconds** (`clock.py`, with a scale factor). Rule and API tests move it with `world.at(seconds)` and never sleep (only
-  the tests that start a real server poll with short sleeps); no wall clock inside a rule.
-- **The ship API is the single rulebook.** A laptop and the browser workspace are two clients of the same endpoints (decision #32):
-  releases, patch drops, readiness, reactor, revert, submit. In a round a team has one client: opening the workspace moves that round's
-  patches there and re-delivers what a laptop already took, so switching never escapes a sabotage. A laptop's `ship doctor` outranks a
-  browser's readiness report.
-- **A patch is applied with `git apply --3way` after the release is committed** (`patching.py`, as in `ship/ship.py`). Change one patcher
-  and you change the other, then run the parity test. Submission zips are deterministic (fixed timestamps) so a repeat is recognised.
-- **Scoring copies only the allowlisted source files** from a submission and overlays pristine tests. `LocalRunner` is *not* a security
-  boundary; only Docker is. The lite scorer believes the zip's own `result.json` and runs nothing, so it never shares a server with open
-  uploads (`main.py` forces them off). A public host (`AMONGUS_PUBLIC=1`) takes no uploads with a non-Docker runner unless `AMONGUS_UPLOADS=1`.
-- **The browser workspace is not a second game.** Files live in `workspaces` and `workspace_files`, one row per file with a version; a
-  stale save gets 409 and the current copy. Run code is real pytest 9 on Pyodide (CPython 3.14) in a Web Worker with a 25 s hard stop,
-  entirely client-side. The server uploads a team's files itself at hard stop + 3 s, in its own loop so git never blocks the clock.
-- **Dependencies stay tiny.** `ship/ship.py` is one stdlib-only file (teams copy it to a laptop) and the server needs only fastapi,
-  uvicorn and websockets, because an organizer may install from an offline wheel folder. Anything new must be vendored or stdlib.
-
-## Modes and environment
-
-| Command | Teams | Code runs | Use |
-| --- | --- | --- | --- |
-| `serve` | real | the sandbox: set `AMONGUS_RUNNER=docker` | the event |
-| `rehearse` | 12, no bots, roles sealed, round 1 live | the sandbox (`auto`) | dress rehearsal and the browser tests |
-| `demo` | bots | real git and pytest, through the sandbox (`auto`) | the full pipeline on one machine |
-| `demo --lite` | in-process bots | nothing | the hosted showcase and screen tours |
-
-`AMONGUS_RUNNER=auto` (the default) uses Docker when it is there and **silently falls back to the local runner**, which is not a security
-boundary, so a real event sets `docker` explicitly. `/api/health` reports the runner that is live.
-
-All variables are `AMONGUS_*`: `DATA` `PACK` `UI` `RUNNER` (`auto` `docker` `local`) `RUNS` `WORKERS` `SANDBOX_IMAGE` `STANDBY_DIR`
-`STAFF_PASSWORD` `LITE` `DEMO` `PUBLIC` `UPLOADS` `WORKSPACE` (`0` is off) `REGISTRATION_CODE` `VIEW_CACHE` `NUDGE_GAP` `GUARD` (`0` is
-off) `RATE` `BURST` `IP_RATE` `IP_BURST` `AUTH_FAILS` `WS_PER_IP` `TRUST_PROXY` `MAX_CONNECTIONS`; the ship CLI reads `SHIP_HOME`.
-`TRUST_PROXY=N` only behind N proxies that write `X-Forwarded-For`: on a LAN any laptop could claim any address. A demo server uses a
-well-known staff password, so set `AMONGUS_STAFF_PASSWORD` on any demo you expose and never put real data on one.
-
-## Gotchas
-
-- **pytest `addopts` already holds `-q`.** A second `-q` hides the final "N passed" line. Run plain `pytest` or trust the exit code.
-- CI runs the server tests on **Python 3.11 and 3.12** while a local venv may be newer, so use no newer syntax.
-- Built without `VITE_PREVIEW=1`: Showcase quick-try buttons are gated at runtime by backend `/api/health` (`demo: true`).
-- CI cancels a run that is still going when you push to the same ref again (`concurrency`). A "cancelled" run is not a failure, but a run
-  that had already finished stands on its own: check every run you caused, not only the last (`gh api repos/<owner>/<repo>/actions/runs`).
-- A test that expects equal content to be equal bytes must pin its zip timestamps. The server recognises a resubmission by the hash of the
-  raw bytes, and `zipfile` stamps entries with the wall clock at two-second resolution, so two builds can differ by luck (one CI run
-  failed on it). Use `make_zip()` from `conftest.py`; the server's own workspace zip is pinned the same way.
-- Pyodide in Node wants `new Uint8Array(buffer)` for `unpackArchive`, not a `Buffer`. pytest 9 imports pygments when it loads, so pygments
-  is vendored with the wheels. Do not bump runtime versions casually: `runner.mjs` is what proves the browser and the scorer agree on which tests fail.
-- `test_smoke.py` maps to `null` in the manifest's `module_map`: it is not a module, so never group it.
-- Phones: a grid child with long content widens the whole page. Use `grid-cols-[minmax(0,1fr)]` and look at 390 px wide; the e2e scripts assert no sideways scroll.
-- Server error strings reach participants verbatim (`GameError` becomes `error.message`). Write them as plain sentences.
-- A free Render host sleeps and loses its disk, so it can only be a showcase, never an event server.
-
-## UI
-
-The owner rejected a generic, template-looking interface twice and supplied a screen recording to match. The look is a spaceship at night:
-dark glass panels with thin cyan borders, red calls to action, italic comic titles (Bangers), Fredoka and Nunito text, JetBrains Mono for
-digits, a perspective ship interior behind every screen and a full-body crew character in twelve suit colours. Tokens are `--color-*` and `--font-*` variables in `src/styles/tokens.css` and `src/index.css`; the original root `Navbar.tsx` is preserved across all screens.
-
-- Stay inside that language and reuse `HudPanel`, `TacticalButton`, `StatusBadge`, `CrewmateSprite`, and `SpaceshipBridgeBackground` (for Member 8 staff consoles, `src/pages/staff/{ui,crew,art}.tsx`). Avoid stock SaaS templates or placeholder filler.
-- No screen says "demo" unless it is gated by `health.demo`. Say "showcase" or "Try as a Crewmate". Every screen runs on real data and has empty and error states.
-- White text on the red CTA stays high-contrast.
-- All runtime frontend source lives in `src/`.
-
-## Hosting
-
-The consolidated frontend is served from Vercel using root directory `./` (branch `shyam`, build `npm run build` -> `dist/`). Two settings decide which game server the hosted frontend talks to, and they must name the **same** server: root `vercel.json` rewrites `/api/:path*` to it, and the Vercel project's build variable `VITE_WS_ORIGIN` (`wss://` plus the host; or `.env` for custom builds) points the live-update WebSocket to it. The Render
-service builds `deploy/Dockerfile`: the lite showcase, uploads off, real time, a fresh event after each finale. Vercel and Render deploy
-from `main`. Those accounts also hold unrelated projects: touch only this repository's own.
-
-## What is proven, and what is not
-
-CI runs seven jobs: server tests on 3.11 and 3.12, the Docker sandbox, the content pack, the portal build, a 170-player load smoke, and the
-browser job (smoke, runner and mission). A fresh `main` should be green on all of them. Not proven: a real LAN with 70 physical laptops,
-the browser-to-Docker submit path end to end (the Docker sandbox has its own job, and `mission.mjs` scores with the local runner), and
-any browser but Chromium.
-
-## Current handoff
-
-The portal uses bearer headers for staff downloads. The public socket carries only time and version updates.
-Sign-out revokes the calling session. A snapshot restore cannot reactivate it. Keep the portal bundle and server in sync.
-The first 170-player CI run exceeded the 2.5 s budget. Screen refreshes now group SQLite reads, and the simulator
-gives each browser its own HTTP connections so one large connection pool cannot stall the whole room.
-The latest local run reached 177 simultaneous connections, 4,288 successful requests, zero request errors, failed
-logins or reconnects, and a worst endpoint p95 of 60 ms. It counted 330 expected workspace refusals separately.
-These numbers cover the lite demo with 85 typists on loopback. Compare future results using the same simulator.
-
-The browser uses a team-scoped compiler ticket. One outstanding revision per team can join the bounded FIFO.
-Two teammates and identical releases share work. The editor shows progress and ignores results when the saved
-revision changes. Waiting stale jobs are skipped, and no waiting build starts past the hard stop.
-The Docker rehearsal submits 170 presses against three equal releases, then 85 distinct builds without resubmission.
-Read the "Compile rehearsal" log lines for the runner's measured completion time and gameplay latency.
-
-Compiler slots respect the available CPU and RAM, including container quotas. `AMONGUS_COMPILE_WORKERS` overrides
-the estimate. `AMONGUS_WORKERS` still controls scoring and is the legacy compiler override when the dedicated
-setting is absent. The admin console shows aggregate compiler demand. Keep profiling visible runs and submission
-scoring together before increasing the slot count.
-
-Team and staff sessions expire after 12 hours by default (`AMONGUS_SESSION_HOURS`, from 1 to 168).
-Existing sessions migrate to token hashes in SQLite. Rotation of a team PIN revokes its sessions.
-Remove or protect old backup copies according to the organiser's retention plan, since they predate the migration.
-
-The portal now coalesces live reads and stops polling health while a team is signed in. Verify navigation and forms
-on a phone, the vote receipt and leaderboard, compiler status in Mission, and compiler metrics and masked PINs in Admin.
-Run `node --test e2e/queue.test.mjs` for the browser's retry and cancellation behavior.
-
-Questions for the next session
-
-- Can the venue machine handle simultaneous scoring and visible builds within the submission deadline?
-- Where is the browser build tail highest when we sweep compiler slots from two to eight on the event machine?
-- How many players can share the event Wi-Fi and one gateway through reconnection and a round boundary?
-- Can one coordinator rehearse standby recovery without leaving players on a stale round or workspace?
+More in `docs/AGENT_NOTES.md`: browser checks, architecture, environment variables, gotchas, UI style, hosting, current handoff.

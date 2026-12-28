@@ -10,6 +10,7 @@ This is also the playbook's 60-client load script and its mock-round acceptance 
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import sys
@@ -235,9 +236,9 @@ def last_stand_patch(bot):
 class Director(threading.Thread):
     """The MC, the moderators and the admin, automated."""
 
-    def __init__(self, url, data_dir, stats, stop, loop=False):
+    def __init__(self, url, data_dir, stats, stop):
         super().__init__(daemon=True, name="director")
-        self.url, self.stats, self.stop_event, self.loop = url, stats, stop, loop
+        self.url, self.stats, self.stop_event = url, stats, stop
         secrets = json.loads((Path(data_dir) / "secrets.json").read_text())["staff"]
         self.clients = {}
         for name, password in secrets.items():
@@ -279,7 +280,7 @@ class Director(threading.Thread):
             if rt > 8 and ev["round"] not in self.chaos_done:
                 self.chaos_done.add(ev["round"])
                 self.c("mc", "POST", "/api/admin/chaos")
-            for zone in range(1, 6):
+            for zone in sorted({team["zone"] for team in over["teams"] if team["zone"]}):
                 mod = "mod%d" % zone
                 status, overview = self.c(mod, "GET", "/api/mod/overview")
                 if status != 200:
@@ -303,12 +304,16 @@ class Director(threading.Thread):
             self.stats.bump("finale")
 
 
-def run_event(url, pack_dir, data_dir, teams=None, scale=1.0, loop=False, report_every=15, seed=1):
+def run_event(url, pack_dir, data_dir, teams=None, scale=None, report_every=15, seed=1):
     """Play a whole event. Returns the stats object once the event is finished."""
     data_dir = Path(data_dir)
     stats, stop = Stats(), threading.Event()
-    director = Director(url, data_dir, stats, stop, loop)
+    director = Director(url, data_dir, stats, stop)
     admin = director.clients["admin"]
+    if scale:
+        status, reply = admin.call("POST", "/api/admin/round/scale", {"scale": scale})
+        if status != 200:
+            raise SystemExit("Could not set the time scale: %s" % reply.get("error"))
     status, over = admin.call("GET", "/api/admin/overview")
     rows = over["teams"][: teams] if teams else over["teams"]
     root = data_dir / "bots"
@@ -338,10 +343,12 @@ def run_event(url, pack_dir, data_dir, teams=None, scale=1.0, loop=False, report
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--pack", default=str(Path(__file__).resolve().parents[1] / "pack"))
-    parser.add_argument("--data", default=str(Path(__file__).resolve().parents[1] / "data"))
+    parser.add_argument("--pack", default=os.environ.get("AMONGUS_PACK") or str(Path(__file__).resolve().parents[1] / "pack"),
+                        help="the pack the server runs (default: AMONGUS_PACK, or the sample pack)")
+    parser.add_argument("--data", default=os.environ.get("AMONGUS_DATA") or str(Path(__file__).resolve().parents[1] / "data"),
+                        help="the server's data folder: staff passwords are read from its secrets.json")
     parser.add_argument("--teams", type=int, default=0)
-    parser.add_argument("--scale", type=float, default=1.0, help="1 is real time")
+    parser.add_argument("--scale", type=float, default=None, help="set the server's clock speed first (1 is real time: a whole event takes over 2.5 hours; default: leave it as it is)")
     arguments = parser.parse_args(argv)
     stats = run_event(arguments.url, arguments.pack, arguments.data, arguments.teams or None, arguments.scale)
     print(json.dumps({"counts": stats.counts, "errors": stats.errors[:20]}, indent=2))

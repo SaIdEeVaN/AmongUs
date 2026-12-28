@@ -38,7 +38,7 @@ def inspect_zip(data):
         raise SubmissionError("zip is larger than %d KB" % (MAX_ZIP_BYTES // 1024))
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+    except Exception:  # a damaged directory also raises NotImplementedError, UnicodeDecodeError and others
         raise SubmissionError("not a zip file")
     infos = archive.infolist()
     if len(infos) > MAX_MEMBERS:
@@ -49,6 +49,12 @@ def inspect_zip(data):
         name = info.filename
         if name.startswith("/") or ".." in name.replace("\\", "/").split("/") or ":" in name.split("/")[0]:
             raise SubmissionError("unsafe path in zip: %r" % name)
+    try:  # sizes are bounded above; a member that cannot be read (bad checksum, encrypted) is found now, not in the scorer
+        damaged = archive.testzip()
+    except Exception:
+        damaged = True
+    if damaged:
+        raise SubmissionError("the zip is damaged")
     return archive
 
 
@@ -106,18 +112,23 @@ SUSPECT_MODULES = {
     "urllib", "http", "requests", "sqlite3", "faulthandler", "traceback", "site", "runpy", "code", "pty", "fcntl",
 }
 SUSPECT_CALLS = {"open", "exec", "eval", "compile", "__import__", "getattr", "setattr", "delattr", "globals", "locals", "vars", "breakpoint", "input", "exit", "quit"}
-SUSPECT_DUNDERS = {"__subclasses__", "__globals__", "__builtins__", "__bases__", "__mro__", "__code__", "__closure__", "__getattribute__", "__loader__"}
+SUSPECT_DUNDERS = {"__subclasses__", "__globals__", "__builtins__", "__bases__", "__mro__", "__code__", "__closure__", "__getattribute__", "__loader__", "__dict__", "__import__"}
 
 
 def _signals(source):
     import ast
     tree = ast.parse(source)
     imports, calls, dunders = set(), set(), set()
+    own = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)} | {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             imports |= {alias.name.split(".")[0] for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             imports.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Name) and node.id in SUSPECT_DUNDERS:
+            dunders.add(node.id)
+        elif isinstance(node, ast.Name) and node.id not in own:  # any mention, not only a call: `run = eval` hides the call
+            calls.add(node.id)
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
             calls.add(node.func.id)
         elif isinstance(node, ast.Attribute) and node.attr in SUSPECT_DUNDERS:
@@ -264,7 +275,7 @@ def _clean_env():
     return env
 
 
-def _limits():  # POSIX only; skipped on Windows
+def _limits(timeout):  # POSIX only; skipped on Windows
     try:
         import resource
     except ImportError:
@@ -272,10 +283,38 @@ def _limits():  # POSIX only; skipped on Windows
 
     def apply():
         os.setsid()
-        resource.setrlimit(resource.RLIMIT_CPU, (config.SANDBOX_TIMEOUT + 5, config.SANDBOX_TIMEOUT + 5))
+        resource.setrlimit(resource.RLIMIT_CPU, (timeout + 5, timeout + 5))
         resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
         resource.setrlimit(resource.RLIMIT_AS, (1536 * 1024 * 1024, 1536 * 1024 * 1024))
     return apply
+
+
+def _pytest_limits(timeout):
+    """One endless loop costs its own test two seconds, not the whole run: pytest stops it and goes on, and stops itself in time to write
+    the results it has. The caller's hard limit is the fallback for code that pytest cannot interrupt."""
+    return ["-o", "timeout=%d" % min(config.PYTEST_TEST_TIMEOUT, max(1, timeout // 2)), "-o", "session_timeout=%d" % max(1, timeout - 5)]
+
+
+def pytest_targets(ids):
+    """Test files plus a -k filter, never bare ids: pytest refuses the whole run when one id cannot be collected, so a syntax error in one
+    module would hide the results of the other four."""
+    names = sorted({test.split("::")[-1].split("[")[0] for test in ids})
+    return [*sorted({test.split("::")[0] for test in ids}), "-k", " or ".join(names)]
+
+
+def run_suite(runner, tree, ids):
+    """One pytest run of the round's visible and hidden tests. When the run dies without a result (a loop at import time, a killed
+    process), every test file runs alone, so only the files that touch the broken module fail."""
+    results = runner.run(tree, pytest_targets(ids), timeout=config.PYTEST_TIMEOUT)
+    if not results:
+        for name in sorted({test.split("::")[0] for test in ids}):
+            _drop_report(tree)
+            results.update(runner.run(tree, pytest_targets([t for t in ids if t.startswith(name + "::")]), timeout=config.PYTEST_FILE_TIMEOUT))
+    return results
+
+
+def _drop_report(tree):
+    (Path(tree) / ".junit.xml").unlink(missing_ok=True)
 
 
 class LocalRunner:
@@ -288,10 +327,10 @@ class LocalRunner:
         junit = Path(tree) / ".junit.xml"
         command = [sys.executable, "-m", "pytest", "--continue-on-collection-errors", "--junitxml", str(junit), *targets]
         if _has_timeout_plugin():
-            command += ["-o", "timeout=%d" % max(2, timeout // 2)]
+            command += _pytest_limits(timeout)
         kwargs = {"cwd": tree, "env": _clean_env(), "capture_output": True, "timeout": timeout}
         if os.name == "posix":
-            kwargs["preexec_fn"] = _limits()
+            kwargs["preexec_fn"] = _limits(timeout)
         try:
             subprocess.run(command, **kwargs)
         except subprocess.TimeoutExpired:
@@ -315,6 +354,10 @@ class LocalRunner:
         return len([line for line in (done.stdout + done.stderr).splitlines() if line.strip()])
 
 
+class SandboxUnavailable(RuntimeError):
+    """Docker could not start the sandbox. That is the organizer's problem to fix, never a team's score of zero."""
+
+
 class DockerRunner:
     """Production runner: no network, 256 MB, 1 CPU, 128 pids, read-only code mount."""
 
@@ -336,15 +379,20 @@ class DockerRunner:
             command += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
         command += ["-v", "%s:/work" % tree, "-w", "/work", self.image, *inner]
         try:
-            return subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
+            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "kill", name], capture_output=True)
             return None
+        except OSError as error:
+            raise SandboxUnavailable("Docker could not be started: %s" % error) from error
+        if done.returncode == 125:  # docker itself failed (no image, daemon down): the tests never ran, so there is no result to record
+            raise SandboxUnavailable("the sandbox did not start: %s" % (done.stderr.strip()[:300] or "docker run failed"))
+        return done
 
     def run(self, tree, targets, timeout=None):
         timeout = timeout or config.SANDBOX_TIMEOUT
         inner = ["python", "-m", "pytest", "--continue-on-collection-errors", "--junitxml", "/work/.junit.xml",
-                 "-o", "timeout=%d" % max(2, timeout // 2), *targets]
+                 *_pytest_limits(timeout), *targets]
         self._docker(str(tree), inner, timeout)
         return parse_junit(Path(tree) / ".junit.xml")
 
@@ -396,6 +444,15 @@ def _has_timeout_plugin():
     return _TIMEOUT_PLUGIN[0]
 
 
+def require_runner():
+    """Called before a server opens its doors. AMONGUS_RUNNER=docker without the image would otherwise look healthy until scoring."""
+    if config.env("RUNNER", "auto").lower() == "docker" and not DockerRunner.available():
+        raise SandboxUnavailable(
+            "AMONGUS_RUNNER=docker, but Docker has no image %s (or Docker is not running). Build it with "
+            "'docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .', or load a saved copy with 'docker load -i amongus-sandbox.tar'."
+            % config.env("SANDBOX_IMAGE", "amongus-sandbox:latest"))
+
+
 def select_runner(mode=None):
     mode = (mode or config.env("RUNNER", "auto")).lower()
     if mode == "docker":
@@ -421,7 +478,7 @@ def make_scorer(pack, runner, runs=None):
 
     def compiled(lang_pack, round_no, zip_bytes, only):
         info = lang_pack.round(round_no)
-        hidden = info["hidden_suite"]
+        hidden = lang_pack.suite(round_no)
         with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
             tree = Path(temp)
             build_tree(lang_pack, round_no, zip_bytes, tree)
@@ -445,22 +502,18 @@ def make_scorer(pack, runner, runs=None):
         if language and language != pack.language:
             return compiled(pack.lang(language), round_no, zip_bytes, only)
         info = pack.round(round_no)
-        hidden = info["hidden_suite"]
+        hidden = pack.suite(round_no)
         with tempfile.TemporaryDirectory(prefix="amongus-score-") as temp:
             tree = Path(temp)
             build_tree(pack, round_no, zip_bytes, tree)
-            if only is not None:
-                targets, known, repeat = list(only), list(only), 1
-            else:
-                targets, known, repeat = ["tests"] + list(hidden), None, runs
-            collected = []
-            for _ in range(repeat):
-                junit = tree / ".junit.xml"
-                if junit.exists():
-                    junit.unlink()
-                collected.append(runner.run(tree, targets))
-            if known is None:
-                known = list(hidden) + list(info["visible_ids"])
+            known = list(only) if only is not None else list(hidden) + list(info["visible_ids"])
+            collected, repeat = [], 1 if only is not None else runs
+            while len(collected) < repeat:
+                started = time.monotonic()
+                _drop_report(tree)
+                collected.append(runner.run(tree, pytest_targets(known)) if only is not None else run_suite(runner, tree, known))
+                if time.monotonic() - started > config.SANDBOX_TIMEOUT:  # endless loops do not fail by luck, and other teams are waiting
+                    repeat = len(collected)
             median = median_results(collected, known)
             lint = runner.lint(tree) if only is None else None
         flags = scan_submission(pack.release_zip(round_no), zip_bytes, pack.editable) if zip_bytes else []
@@ -511,7 +564,7 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
     survival share, so a patch nobody can detect is refused (it would be free points).
     """
     info = pack.round(round_no)
-    suite = ["tests"] + list(info["hidden_suite"])
+    suite = list(info["hidden_suite"]) + list(info["visible_ids"])  # no cascade detector: those belong to the Cascades
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME")}
     env.update({"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
 
@@ -531,14 +584,18 @@ def dynamic_vet(pack, round_no, diff_text, runner, max_detectors=10):
         check = git(["apply", "--check", "-"], tree, stdin=diff_text.encode("utf-8"))
         if check.returncode != 0:
             return {"ok": False, "reasons": ["the patch does not apply to the clean release: " + check.stderr.decode("utf-8", "replace").strip()[:160]], "detectors": []}
-        before = runner.run(tree, suite)
+        before = run_suite(runner, tree, suite)
+        release = {name: (tree / name).read_bytes() for name in pack.editable}
         git(["apply", "-"], tree, stdin=diff_text.encode("utf-8"))
         for name in pack.editable:
+            if (tree / name).read_bytes() == release[name]:
+                continue  # round 1's release has a syntax error of its own, which is not the patch's doing
             try:
                 compile((tree / name).read_text(encoding="utf-8"), name, "exec")
             except SyntaxError as error:
                 return {"ok": False, "reasons": ["the patch breaks %s: %s" % (name, error.msg)], "detectors": []}
-        after = runner.run(tree, suite)
+        _drop_report(tree)
+        after = run_suite(runner, tree, suite)
     detectors = sorted(test for test, ok in before.items() if ok and not after.get(test, False))
     if not detectors:
         return {"ok": False, "reasons": ["no test can see the change, so it cannot be scored"], "detectors": []}
@@ -560,7 +617,7 @@ def make_lite_scorer(pack):
         raw = read_member(archive, "result.json")
         verdict = json.loads(raw) if raw else {}
         info = pack.round(round_no)
-        known = list(only) if only is not None else list(info["hidden_suite"]) + list(info["visible_ids"])
+        known = list(only) if only is not None else pack.suite(round_no) + list(info["visible_ids"])
         passed = set(verdict.get("passed", []))
         if verdict.get("visible", True):
             passed |= set(info["visible_ids"])

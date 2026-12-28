@@ -10,8 +10,7 @@ https://amongus-live-demo.onrender.com
 (sign in as team `T05` with PIN `1005`; open `/projector` on a second screen. The first request after
 15 idle minutes takes about a minute to wake the instance.)
 The same interface is also served from Vercel at https://amongus-titanium.vercel.app: static files there, with `/api`
-proxied to the server above (see [Hosting the interface on Vercel](#hosting-the-interface-on-vercel-optional)), so it
-shares the same wake-up delay.
+proxied to a second showcase server on Railway (see [Hosting the interface on Vercel](#hosting-the-interface-on-vercel-optional)).
 
 **Design:** the Claude Design canvas for the interface is
 https://claude.ai/artifact/LinWYHrTzKRRjrWF6ZAgNP (private to the owner).
@@ -19,7 +18,7 @@ https://claude.ai/artifact/LinWYHrTzKRRjrWF6ZAgNP (private to the owner).
 https://www.figma.com/board/dvonhhE25SWtDH8ZbhQmqW (private to the owner; the same architecture is drawn below).
 
 > Everything below runs on one machine with Python. Node is only needed to *change* the UI;
-> the built UI compiles into root `dist/` from `src/`.
+> the built UI is committed in `portal/dist`.
 
 ## Code in the browser
 
@@ -64,7 +63,7 @@ python -m amongus demo --lite --teams 70 --loop              # no --scale means 
 | Open | Who it is for |
 | --- | --- |
 | http://localhost:8000/ | The landing page. Teams sign in at `/login` as `T05` / PIN `1005` (any `T01`..`T70`, PIN `1001`..`1070`), or register a new team at `/register` |
-| http://localhost:8000/projector | The one global screen: timer, leaderboard, Reactor alarm, finale |
+| http://localhost:8000/projector | The one global screen: timer, who is still in, Reactor alarm, finale |
 | http://localhost:8000/mod | Zone moderators: `mod1`..`mod8` (one per zone, five by default), password `demo` |
 | http://localhost:8000/admin | Admin, MC and judges: `admin`, `mc`, `judge1`, `judge2`, password `demo` |
 
@@ -124,12 +123,24 @@ differ). It follows a screen recording of a themed event site that the organizer
 | 09 Clue reveal | `/clues` | The moderator-approved clue, published tips, the zone's clue log |
 | 10 Voting | `/voting` | The ballot: a card per team, Skip, evidence, the turnout count. The rule is this repository's (a third of the valid votes), not a majority |
 | 11 Round result | `/result` | The tally and, if someone is ejected, their role |
-| 12 Leaderboard and podium | `/leaderboard` | Totals all game; roles and the fixes / sabotage / votes split only after the MC starts the finale |
+| 12 Leaderboard and podium | `/leaderboard` | Who is still in during the game; totals, roles and the fixes / sabotage / votes split once the finale reaches the results |
 | 13 Admin dashboard | `/admin` | Also `/mod` (moderators) and `/projector` (the one global screen) |
 
-* **Screen tour.** Showcase quick-try roles (`Try as a Crewmate`, `Try as Detective`, `Try as Impostor`) appear on Landing **only** when `/api/health` reports `demo: true`. A real event never shows them, and no screen says "demo".
-* **Sound** is synthesized in the browser (`src/utils/soundEngine.ts`), muted until someone unmutes it, and remembered per device.
-* **Tokens and classes** live in `src/styles/tokens.css` and `src/index.css`; the visual backdrops live in `public/assets/backgrounds/*.webp` (offline-optimized WebP derivatives) alongside `src/assets/characters/CrewmateSprite.tsx` and `src/pages/staff/{art,crew}.tsx`. Fonts (`Bangers`, `Fredoka Variable`, `Nunito Variable`, `JetBrains Mono`) are offline-bundled via Fontsource in `package.json`, and Monaco Editor is bundled locally (`monaco-editor` + Vite workers), so it works offline on the LAN.
+* **Screen tour.** Only a showcase server (it says so in `/api/health`) offers a pill that opens a tour of screens 01 to 12 on sample data, as
+  a Crewmate, an Impostor or a Detective. It never calls the server. A real event does not show it, and no screen says "demo".
+* **Sound** is synthesized in the browser (`portal/src/audio.js`), muted until someone unmutes it, and remembered per device.
+* **Tokens and classes** live in `portal/src/index.css`; the artwork is `portal/src/art.jsx` (scenes) and `portal/src/crew.jsx` (the
+  crew). Fonts (Fredoka, Nunito, Bangers, JetBrains Mono) are bundled, so it works offline on the LAN. `/lab` shows every scene and
+  every suit colour.
+* **Artwork.** The scene backdrops (`portal/public/art/*.webp`, about 100 KB each, served by the game server so a venue LAN needs no
+  internet) are 3D-style images generated with Figma AI from text descriptions written for this project (models
+  `gemini-3.1-flash-image` and `gpt-image-2.5-flare`). Nothing from the supplied recording or any site was used as an input or an
+  asset. The vector scenes in `portal/src/art.jsx` stay as the fallback if an image fails to load, and `portal/src/crew.jsx` draws
+  the small team avatars in SVG. The characters are a fan-style mascot for an unofficial event, in the genre's style; the generated
+  pictures may resemble the game publisher's characters. The playbook says to use original crew icons and sounds, so if the event
+  is commercial, sponsored or public, read the publisher's fan-content policy first, or replace the images and `<CrewFull>`. The
+  footer says the event is unofficial and not affiliated with the publisher. To change a scene, regenerate it and overwrite the file
+  of the same name in `portal/public/art/`.
 
 ## How a round works
 
@@ -161,10 +172,13 @@ python ship.py test       # the visible tests: a hint, not the score
 | `ship/ship.py` | The team-laptop CLI: login, doctor, start, watch, test, submit, revert, hint, reactor |
 | `challenge/` | The Orbit Mart reference app, the bug and sabotage catalogue (as text mutations), and the pack builder and verifier |
 | `pack/` | **Sample** content pack: 5 releases, 34 organic bugs, 40 sabotage patches, 20 red herrings, hidden tests |
-| `src/` | Sole primary React 18 + Vite 6 + TypeScript + Tailwind + Framer Motion UI (`src/pages/*` for all 13 team screens, `src/pages/staff/*` for Admin/Mod/Projector, `src/mission/*` for offline Monaco + Pyodide IDE). `public/runtime/` holds the vendored Pyodide runtime; `public/assets/backgrounds/*.webp` holds offline scene backdrops |
+| `portal/` | React + Vite + Tailwind UI (team, projector, moderator, admin). Built output is committed. `portal/public/runtime/` is the vendored in-browser Python (see its README) |
 | `sim/` | `bots.py` (real HTTP, real git, real sandbox) and `lite.py` (in-process, no code runs) |
 | `deploy/` | `Dockerfile` (hosted demo), `sandbox.Dockerfile` (scoring sandbox image) |
 | `docs/` | `RUNBOOK.md` (event day), `DECISIONS.md` (how the playbook gaps were closed, what is assumed) |
+| `src/`, `public/`, `index.html`, `package.json`, `vite.config.ts` | **Prototype, not the product.** A teammate's React + Vite frontend on mock data (branch `shyam`); see [The TypeScript prototype](#the-typescript-prototype-branch-shyam) |
+| `server/src/`, `server/prisma/` | The prototype's Express + Prisma API (PostgreSQL). Nothing calls it |
+| `event-draft.pdf`, `design-reference.png` | The prototype's inputs: an early draft of the rules (superseded) and a design reference |
 
 ```
  team laptops x70            moderators (one per zone), admin, MC, judges, projector
@@ -183,38 +197,63 @@ python ship.py test       # the visible tests: a hint, not the score
                ... SQLite backup every 60 s to a standby copy
 ```
 
+## The TypeScript prototype (branch `shyam`)
+
+A teammate built a second, separate version of the event site in TypeScript. It is kept here with its history (the `shyam` branch stays),
+but it is a prototype, not the product: the Python server and `portal/` are what an event runs.
+
+* **What it is.** A React 19 + Vite + Tailwind frontend at the repository root (`src/`, `public/`, `index.html`, `package.json`): 13 screens
+  on mock data kept in the browser, with no calls to the game server. And an Express + Prisma + Socket.io API for PostgreSQL in
+  `server/src` and `server/prisma`, which nothing calls yet.
+* **Build it.** `npm ci && npm run build` at the root. The API needs `cd server && npm ci && npx prisma generate && npm run build`, then
+  PostgreSQL, `npm run prisma:deploy` to create the tables and `npm start` (see `server/.env.example`). Nothing in it creates a staff
+  account yet.
+* **Why it is parked.** Its fonts and code editor come from public CDNs and the event is offline; its vote rule is the early draft's
+  majority (ours is a third); its login accepts demo codes written into the client; its API, though its default secrets and open
+  registration are now closed, has had no load test and no real event; and its images carry no "unofficial"
+  footer. Nothing serves, builds or deploys it: CI skips it and the Docker images leave it out (`.dockerignore`).
+* `event-draft.pdf` is an early draft of the rules and `design-reference.png` a design reference. `docs/DECISIONS.md` (38) and
+  `server/amongus/config.py` replace the draft.
+* To use a piece of it, port that piece into `portal/` or `server/amongus/` and test it there.
+
 ## Hosting the interface on Vercel (optional)
 
 The game server is one stateful process (a SQLite file, a tick loop that owns every phase change, in-process bots in
 the demo, WebSockets). Vercel's functions are stateless and scale to zero, so the server itself stays on a LAN laptop
-or a container host. What Vercel can serve is the **interface**: the root app builds to static files (`dist/`),
-`vercel.json` rewrites `/api/*` to a running game server, and the build variable `VITE_WS_ORIGIN` points the
+or a container host. What Vercel can serve is the **interface**: `portal/` builds to static files,
+`portal/vercel.json` rewrites `/api/*` to a running game server, and the build variable `VITE_WS_ORIGIN` points the
 live-update socket straight at it.
 
-1. Create a Vercel project from this repository with **Root Directory** `./` (production branch `shyam`, framework: Vite, build command: `npm run build`, output directory: `dist`).
-2. Set the environment variable `VITE_WS_ORIGIN`, for the hosted demo `wss://amongus-live-demo.onrender.com`.
-3. Edit the rewrite destination in `vercel.json` if your game server is somewhere else.
+1. Create a Vercel project from this repository with **Root Directory** `portal` (framework: Vite).
+2. Set the rewrite destination in `portal/vercel.json` to your game server.
+3. Set the environment variable `VITE_WS_ORIGIN` to `wss://` plus the **same** host. If the two differ, live updates come from one server
+   and data from another.
 
 At a real event none of this applies: the game server hands out the same interface on the LAN, with no internet.
+
+## Cloud deployment (authoritative Python backend)
+
+The event server can run on a cloud Linux VM with a persistent block volume and a TLS reverse proxy. It remains a **single application process**: do not enable multiple workers or replicas while the event uses SQLite, the in-process clock and scoring queues. The production service unit, environment template, readiness probe and recovery guidance are in [`deploy/cloud/README.md`](deploy/cloud/README.md). Cloud mode fails closed unless public request protection, Docker-isolated scoring, and an independent backup target are configured.
 
 ## Running a real event
 
 1. Build your **own** content pack in a private repository or folder (see the warning below) and point
-   `AMONGUS_PACK` at it. `python -m challenge.build --out DIR` regenerates the sample; `python -m challenge.verify`
+   `AMONGUS_PACK` at it. The [runbook](docs/RUNBOOK.md) (section 2a) has the steps, one build per language; `python -m challenge.verify --pack DIR`
    proves every patch applies to a clean release and to randomly edited copies.
 2. Build the sandbox image once: `docker build -f deploy/sandbox.Dockerfile -t amongus-sandbox .`
-   (or `docker save` it on a machine with internet and `docker load` it on the organizer laptop).
+   (or `docker save` it on a machine with internet and `docker load` it on the organizer laptop). The standby needs it too.
 3. Teams register at `/register` (open it in `/admin`, *Registration and schedule*, and close it at T-7), or load
-   `python -m amongus seed --csv teams.csv`, or paste teams in `/admin`. Then **Assign zones and roles**. Contact details are
+   `python -m amongus seed --csv teams.csv` (which also assigns the roles), or paste teams in `/admin`. Then **Assign zones and roles** once. Contact details are
    admin-only (`registrations.csv`). Print the team cards and paper ballots from `/admin`. Optionally set the *scheduled start* there:
-   the lobby counts down to it (a hint; the MC still starts the clock).
-4. `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop; copy `data/` to the standby with
-   `AMONGUS_STANDBY_DIR` set for the 60-second backup.
+   the lobby counts down to it (a hint; the admin still starts the clock).
+4. Run `AMONGUS_RUNNER=docker python -m amongus serve` on the server laptop. Set `AMONGUS_STANDBY_DIR` for
+   portable backups and rehearse the recovery steps in the [runbook](docs/RUNBOOK.md).
 5. Follow `docs/RUNBOOK.md`.
 
-Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_RUNNER` (`auto`, `docker`, `local`),
+Environment variables: `AMONGUS_DATA`, `AMONGUS_PACK`, `AMONGUS_UI` (the built portal), `AMONGUS_SANDBOX_IMAGE`,
+`AMONGUS_SESSION_HOURS` (how long a sign-in lasts, default 12), `AMONGUS_WORKERS` and `AMONGUS_COMPILE_WORKERS` (see *Sizing*), `AMONGUS_RUNNER` (`auto`, `docker`, `local`),
 `AMONGUS_RUNS` (runs per submission, default 3), `AMONGUS_STANDBY_DIR`, `AMONGUS_STAFF_PASSWORD`,
-`AMONGUS_UPLOADS`, `AMONGUS_LITE`, `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
+`AMONGUS_UPLOADS`, `AMONGUS_LITE` and `AMONGUS_DEMO` (`1` for a showcase, never an event), `AMONGUS_WORKSPACE` (`0` switches the browser workspace off),
 `AMONGUS_REGISTRATION_CODE` (registration by invitation: the form asks for it), `AMONGUS_PUBLIC` (`1` on a public address: no uploads
 unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_VIEW_CACHE` (seconds a read model is shared, default 1, 0 is off),
 `AMONGUS_NUDGE_GAP` (seconds between live-update nudges, default 1.5), and the abuse limits under *Security and secrets*.
@@ -222,11 +261,10 @@ unless the runner is Docker or you set `AMONGUS_UPLOADS=1` knowingly), `AMONGUS_
 ## Tests
 
 ```bash
-python -m pytest               # 230+ server, rules, sandbox and end-to-end tests
-node e2e/smoke.mjs             # a browser against a running showcase: register, sign in, all 13 screens, Admin/Mod/Projector, offline/phone width
-node e2e/runner.mjs            # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
-BASE_URL=http://127.0.0.1:8210 ROSTER=data/rehearsal.json node e2e/mission.mjs  # a real rehearsal event: Monaco edit, Pyodide, sabotage, submit, scored
-node --test e2e/queue.test.mjs # compiled-language queue retry & cancellation unit tests
+python -m pytest               # 350+ server, rules, sandbox and end-to-end tests
+(cd portal && BASE_URL=http://127.0.0.1:8000 node e2e/smoke.mjs)   # a browser against a running showcase: register, sign in, every screen, the tour, a phone width (CI runs it)
+(cd portal && node e2e/runner.mjs)  # the in-browser pytest agrees with the scorer's red tests in all five rounds, and fixed code is green
+(cd portal && BASE_URL=http://127.0.0.1:8210 ROSTER=../data/rehearsal.json node e2e/mission.mjs)  # a real rehearsal event: edit, run, sabotage, submit, scored
 python -m challenge.build      # rebuilds the pack and proves every mutation against the test pools
 python -m challenge.verify     # every patch applies, flips its detector and reverts, on 50 edited copies
 ```
@@ -263,6 +301,6 @@ submission; a full lite event through the finale.
 
 ## Not built (the playbook's own "cut first" list)
 
-Encrypted pre-staging of the next release (releases unlock at the start of each round instead), the Cascade
-linked-patch mechanic, and per-zone leaderboards beyond the top five on the projector. See `docs/DECISIONS.md`
+Encrypted pre-staging of the next release (releases unlock at the start of each round instead)
+and per-zone leaderboards beyond the top five on the projector. See `docs/DECISIONS.md`
 for every interpretation made and the questions that still need an organizer's answer.
