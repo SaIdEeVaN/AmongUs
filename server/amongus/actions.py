@@ -22,8 +22,12 @@ class ActionsMixin:
 
     def _in_play(self, team_id):
         team = self.team(team_id)
+        if team["status"] == "suspended":
+            raise GameError("This team is temporarily suspended.", 403)
+        if team["status"] == "withdrawn":
+            raise GameError("This team has been withdrawn.", 403)
         if team["status"] != "active":
-            raise GameError("This team has been withdrawn." if team["status"] == "withdrawn" else "Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
+            raise GameError("Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
         return team
 
     def _uses(self, team_id, kind, round_no=None):
@@ -787,3 +791,122 @@ class ActionsMixin:
         self.add_points(team_id, category, points, reason, actor)
         self.db.audit(actor, "score_" + category, team_id, {"points": points, "reason": reason})
         self.touch()
+
+    @atomic
+    def record_incident(self, team_id, description, actor, penalty_points=None, suspension_rounds=None):
+        description = str(description or "").strip()[:500]
+        if not description:
+            raise GameError("An incident description is required.")
+
+        ev = self.event()
+        if ev["round_no"] < 1 or ev["finale_at"]:
+            raise GameError("Incidents can only be recorded during the event.", 409)
+
+        team = self.team(str(team_id or "").strip().upper())
+        if team["status"] in ("withdrawn", "ejected"):
+            raise GameError("This team is no longer eligible for disciplinary action.", 409)
+
+        incident_no = self.db.scalar(
+            "SELECT COUNT(*) FROM disciplinary_incidents WHERE team_id = ?",
+            (team["id"],), default=0
+        ) + 1
+
+        actions = {
+            1: "warning",
+            2: "point_penalty",
+            3: "suspension",
+            4: "disqualification",
+        }
+        action = actions[min(incident_no, 4)]
+
+        number = ev["round_no"] if ev["status"] == "running" else ev["round_no"] + 1
+        if number not in self.pack.rounds():
+            raise GameError("No remaining round is available for disciplinary action.", 409)
+        points = None
+        suspension_start = None
+        suspension_until = None
+
+        if action == "point_penalty":
+            points = number_in(penalty_points, "Penalty points")
+            if points <= 0 or points > 10000:
+                raise GameError("Penalty points must be between 0 and 10000.")
+
+        elif action == "suspension":
+            rounds = number_in(suspension_rounds, "Suspension rounds", whole=True)
+            if rounds < 1 or number + int(rounds) - 1 > self.pack.last_round():
+                raise GameError("Suspension must fit within the remaining event rounds.")
+            suspension_start = number
+            suspension_until = number + int(rounds) - 1
+
+            self.db.execute(
+                "UPDATE teams SET status = 'suspended', suspended_until_round = ? WHERE id = ?",
+                (suspension_until, team["id"])
+            )
+            self.db.execute(
+                "DELETE FROM sessions WHERE kind = 'team' AND subject = ?",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE sabotage_events SET status = 'rejected' "
+                "WHERE team_id = ? AND status IN ('pending_approval', 'queued')",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE ejections SET status = 'none', team_id = NULL "
+                "WHERE team_id = ? AND status = 'pending'",
+                (team["id"],)
+            )
+
+        elif action == "disqualification":
+            self.db.execute(
+                "UPDATE teams SET status = 'withdrawn', withdrawn_round = ? WHERE id = ?",
+                (number, team["id"])
+            )
+            self.db.execute(
+                "DELETE FROM sessions WHERE kind = 'team' AND subject = ?",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE sabotage_events SET status = 'rejected' "
+                "WHERE team_id = ? AND status IN ('pending_approval', 'queued')",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE ejections SET status = 'none', team_id = NULL "
+                "WHERE team_id = ? AND status = 'pending'",
+                (team["id"],)
+            )
+
+        self.db.execute(
+            "INSERT INTO disciplinary_incidents "
+            "(team_id, incident_no, round_no, description, action, penalty_points, "
+            "suspension_rounds, suspension_start_round, suspension_until_round, logged_by, at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (team["id"], incident_no, number, description, action, points,
+             suspension_rounds if action == "suspension" else None,
+             suspension_start, suspension_until, actor, self.now())
+        )
+
+        if action == "point_penalty":
+            self.add_points(
+                team["id"], "penalty", -points, description, actor, round_no=number
+            )
+
+        self.db.audit(actor, "disciplinary_incident", team["id"], {
+            "incident_no": incident_no,
+            "action": action,
+            "description": description,
+            "penalty_points": points,
+            "suspension_start_round": suspension_start,
+            "suspension_until_round": suspension_until,
+        })
+
+        self.recompute_scores(ev["round_no"])
+        self.touch()
+
+        return {
+            "team": team["id"],
+            "incident_no": incident_no,
+            "action": action,
+            "round": number,
+        }

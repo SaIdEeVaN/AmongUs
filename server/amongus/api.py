@@ -463,7 +463,15 @@ def build_router(game):
     def admin_adjust(body: dict = Body(...), s=Depends(judge_or_admin)):
         game.adjust_score(body.get("team"), body.get("points"), body.get("reason", ""), s["subject"], body.get("category", "adjust"))
         return {"ok": True}
-
+    @router.post("/admin/incidents")
+    def admin_incident(body: dict = Body(...), s=Depends(judge_or_admin)):
+        return game.record_incident(
+            body.get("team"),
+            body.get("description", ""),
+            s["subject"],
+            body.get("penalty_points"),
+            body.get("suspension_rounds"),
+        )
     @router.post("/admin/override")
     def admin_override(body: dict = Body(...), s=Depends(judge_or_admin)):
         game.override_test(number_in(body.get("round"), "The round", whole=True), body.get("team") or None, body.get("test"), bool(body.get("pass")), body.get("reason", ""), s["subject"])

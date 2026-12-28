@@ -49,7 +49,16 @@ def test_a_deleted_file_falls_back_to_the_release_copy(tmp_path):
     assert (tmp_path / "orbitmart" / "billing.py").read_text() == release_files()["orbitmart/billing.py"]
 
 
-@pytest.mark.parametrize("bad", [b"not a zip", zip_of({"../evil.py": "x"}), zip_of({"/etc/passwd": "x"}), b"x" * (3 * 1024 * 1024)])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        b"not a zip",
+        zip_of({"../evil.py": "x"}),
+        zip_of({"/etc/passwd": "x"}),
+        b"x" * (3 * 1024 * 1024),
+    ],
+    ids=["not_zip", "traversal", "absolute_path", "oversized_input"],
+)
 def test_malformed_or_hostile_zips_are_refused(bad):
     with pytest.raises(sandbox.SubmissionError):
         sandbox.inspect_zip(bad)
