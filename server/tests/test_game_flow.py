@@ -6,7 +6,7 @@ import types
 import zipfile
 
 import pytest
-
+import os
 from conftest import World, make_zip
 
 from amongus import config
@@ -830,3 +830,36 @@ def test_moderator_accounts_exist_for_every_possible_zone(tmp_path):
     w = World(tmp_path, teams=12)
     assert all(("mod%d" % z) in w.secrets for z in range(1, 9))
     assert w.game.db.scalar("SELECT COUNT(*) FROM staff WHERE role = 'moderator'", default=0) == 8
+
+
+def test_moderator_free_hint_is_minute_ten_round_one_and_has_no_point_cost(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    moderator = world.staff("mod1")
+    before = world.game.total(team_id)
+    early = world.post(moderator, "/api/mod/free-hint", {"team": team_id})
+    assert early.status_code == 409
+    world.post(world.team(team_id), "/api/ship/test-report", {"modules": {"billing": {"passed": 1, "failed": 1}}})
+    world.at(600)
+    granted = world.post(moderator, "/api/mod/free-hint", {"team": team_id})
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["cost"] == 0
+    assert granted.json()["module"] in {bug["module"] for bug in world.pack.organic(1)}
+    assert world.game.total(team_id) == before
+    assert world.post(moderator, "/api/mod/free-hint", {"team": team_id}).status_code == 409
+    assert world.game.db.scalar("SELECT COUNT(*) FROM audit_log WHERE actor = 'mod1' AND kind = 'moderator_free_hint'") == 1
+
+
+def test_sealed_role_roster_is_owner_only(world):
+    sealed = world.game.data_dir / "roles_sealed_test-seed.json"
+    assert sealed.exists()
+
+    # POSIX permission bits are meaningful on Linux/macOS, not Windows.
+    if os.name != "nt":
+        assert sealed.stat().st_mode & 0o777 == 0o600
+
+
+def test_role_assignment_seed_cannot_escape_data_directory(bare, tmp_path):
+    with pytest.raises(GameError, match="seed"):
+        bare.game.assign_roles(seed="../../outside")
+    assert not (tmp_path.parent / "outside.json").exists()

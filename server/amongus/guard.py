@@ -28,7 +28,7 @@ from . import config
 
 EXEMPT = {"127.0.0.1", "::1", "localhost", "testclient"}
 AUTH_PATHS = {"/api/login", "/api/staff/login", "/api/register", "/api/demo/login"}
-PUBLIC_PATHS = {"/api/health", "/api/time", "/api/board", "/api/projector"} | AUTH_PATHS  # budgeted per address, never per session
+PUBLIC_PATHS = {"/api/health", "/api/ready", "/api/time", "/api/board", "/api/projector"} | AUTH_PATHS  # budgeted per address, never per session
 
 
 def proxy_hops():

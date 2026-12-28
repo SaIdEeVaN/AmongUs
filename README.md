@@ -231,6 +231,10 @@ live-update socket straight at it.
 
 At a real event none of this applies: the game server hands out the same interface on the LAN, with no internet.
 
+## Cloud deployment (authoritative Python backend)
+
+The event server can run on a cloud Linux VM with a persistent block volume and a TLS reverse proxy. It remains a **single application process**: do not enable multiple workers or replicas while the event uses SQLite, the in-process clock and scoring queues. The production service unit, environment template, readiness probe and recovery guidance are in [`deploy/cloud/README.md`](deploy/cloud/README.md). Cloud mode fails closed unless public request protection, Docker-isolated scoring, and an independent backup target are configured.
+
 ## Running a real event
 
 1. Build your **own** content pack in a private repository or folder (see the warning below) and point
