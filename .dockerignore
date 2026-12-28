@@ -4,6 +4,13 @@ data
 dist
 node_modules
 server/node_modules
+portal
+server/src
+server/prisma
+server/package.json
+server/package-lock.json
+server/tsconfig.json
+server/dist
 challenge/_work
 pack/_work
 **/__pycache__
@@ -12,3 +19,7 @@ pack/_work
 .github
 docs
 e2e
+**/.env
+**/.env.*
+event-draft.pdf
+design-reference.png

@@ -6,10 +6,11 @@ import types
 import zipfile
 
 import pytest
-
+import os
 from conftest import World, make_zip
 
 from amongus import config
+from amongus.engine import GameError
 
 
 # ----------------------------------------------------------------------------- setup and roles
@@ -59,8 +60,30 @@ def test_role_pages_answer_403_to_teams_without_that_role(world):
 
 def test_roles_lock_once_round_one_starts(world):
     world.start()
-    with pytest.raises(Exception):
+    with pytest.raises(GameError, match="round 1 has started"):
         world.game.assign_roles(seed="again", zones=1)
+
+
+def test_roles_can_be_drawn_again_only_until_the_reveal_opens(bare):
+    admin = bare.staff("admin")
+    drawn = lambda: [tuple(r.values()) for r in bare.game.db.query("SELECT id, zone, role, ally FROM teams ORDER BY id")]
+    assert bare.post(admin, "/api/admin/roles/assign", {"seed": "first", "zones": 1}).status_code == 200
+    first = drawn()
+    assert bare.post(admin, "/api/admin/roles/assign", {"seed": "second", "zones": 1}).status_code == 200
+    second = drawn()
+    assert second != first
+    bare.game.open_reveal()
+    refused = bare.post(admin, "/api/admin/roles/assign", {"seed": "first", "zones": 1})
+    assert refused.status_code == 400 and "reveal is open" in refused.json()["error"]
+    assert drawn() == second and bare.game.event()["seed"] == "second"
+
+
+def test_judges_see_flagged_submissions_and_the_console_lists_the_zones_in_use(world, monkeypatch):
+    flagged = [{"id": 7, "team": "T03", "round": 1, "flags": ["imports os"]}]
+    monkeypatch.setattr(world.game, "flagged_submissions", lambda: flagged)
+    assert world.get(world.staff("judge1"), "/api/admin/disputes").json()["flagged"] == flagged
+    assert world.get(world.team("T01"), "/api/admin/disputes").status_code == 403
+    assert world.get(world.staff("mod1"), "/api/mod/overview").json()["zones"] == [1]
 
 
 # ----------------------------------------------------------------------------- the round clock
@@ -232,7 +255,7 @@ def test_wildcards_are_vetted_then_approved_by_the_zone_moderator(world):
     assert world.post(world.staff("mod1"), "/api/mod/wildcard/%d/approve" % event_id).json()["status"] == "queued"
     world.at(241)
     patch = world.get(world.team(world.with_role("crewmate")[0]), "/api/ship/pending").json()["patches"][0]
-    assert patch["diff"] == diff and patch["kind"] == "wildcard"
+    assert patch["diff"] == diff and "kind" not in patch
 
 
 def test_smear_tip_costs_fifteen_points_and_appears_on_the_clue_board(world):
@@ -344,6 +367,7 @@ def test_the_first_three_fixers_of_a_sabotage_earn_a_bonus(world):
     world.at(300)
     crew = world.with_role("crewmate")
     for team_id in crew[:4]:
+        deliver(world, team_id)
         world.clock.t += 5
         world.client.post("/api/ship/submit", headers=world.team(team_id), content=make_zip(passed=patch["detect"]))
     firsts = [r["team_id"] for r in world.game.db.query("SELECT team_id FROM scores WHERE category = 'sabotage_fix_first'")]
@@ -409,6 +433,12 @@ def test_strategy_points_are_capped_at_ten_a_game_and_adjustments_need_a_reason(
 
 
 # ----------------------------------------------------------------------------- clues, votes, ejection
+def deliver(world, team_id, status="applied"):
+    """The team's laptop takes every patch that waits for it, as `ship watch` does."""
+    for patch in world.get(world.team(team_id), "/api/ship/pending").json()["patches"]:
+        assert world.post(world.team(team_id), "/api/ship/applied", {"event": patch["id"], "status": status}).status_code == 200
+
+
 def drop_sabotage(world, patch="S1-01", at=300):
     imp_id = an_impostor(world)
     world.post(world.team(imp_id), "/api/role/sabotage", {"patch": patch})
@@ -561,6 +591,7 @@ def test_a_full_round_scores_survival_misdirection_and_sabotage_points(world):
     imp_id = drop_sabotage(world, "S1-01")
     patch = world.pack.menu(1)[0]
     crew = world.with_role("crewmate")
+    deliver(world, crew[0])
     world.client.post("/api/ship/submit", headers=world.team(crew[0]), content=make_zip(passed=patch["detect"]))
     world.at(1660)
     victim = crew[1]
@@ -683,13 +714,15 @@ def test_snapshots_restore_the_event_after_a_dry_round(world):
 def test_the_projector_is_public_and_shows_no_roles(world):
     world.start()
     text = world.client.get("/api/projector").text
-    assert "impostor" not in text and "crewmate" not in text and '"leaderboard"' in text
+    assert "impostor" not in text and "crewmate" not in text and '"roster"' in text
 
 
 def test_the_finale_reveals_every_role_and_replays_sabotage_with_authors(world):
     world.start()
     imp_id = drop_sabotage(world)
-    world.post(world.staff("mc"), "/api/admin/finale")
+    assert world.post(world.staff("mc"), "/api/admin/finale").status_code == 409  # it cannot be undone, so never mid-event
+    world.game.db.execute("UPDATE event SET status = 'finished' WHERE id = 1")
+    assert world.post(world.staff("mc"), "/api/admin/finale").status_code == 200
     finale = world.client.get("/api/projector").json()["finale"]
     assert {t["id"]: t["role"] for t in finale["teams"]}[imp_id] == "impostor"
     assert finale["replay"]["1"][0]["team"] == imp_id
@@ -797,3 +830,36 @@ def test_moderator_accounts_exist_for_every_possible_zone(tmp_path):
     w = World(tmp_path, teams=12)
     assert all(("mod%d" % z) in w.secrets for z in range(1, 9))
     assert w.game.db.scalar("SELECT COUNT(*) FROM staff WHERE role = 'moderator'", default=0) == 8
+
+
+def test_moderator_free_hint_is_minute_ten_round_one_and_has_no_point_cost(world):
+    world.start()
+    team_id = world.with_role("crewmate")[0]
+    moderator = world.staff("mod1")
+    before = world.game.total(team_id)
+    early = world.post(moderator, "/api/mod/free-hint", {"team": team_id})
+    assert early.status_code == 409
+    world.post(world.team(team_id), "/api/ship/test-report", {"modules": {"billing": {"passed": 1, "failed": 1}}})
+    world.at(600)
+    granted = world.post(moderator, "/api/mod/free-hint", {"team": team_id})
+    assert granted.status_code == 200, granted.text
+    assert granted.json()["cost"] == 0
+    assert granted.json()["module"] in {bug["module"] for bug in world.pack.organic(1)}
+    assert world.game.total(team_id) == before
+    assert world.post(moderator, "/api/mod/free-hint", {"team": team_id}).status_code == 409
+    assert world.game.db.scalar("SELECT COUNT(*) FROM audit_log WHERE actor = 'mod1' AND kind = 'moderator_free_hint'") == 1
+
+
+def test_sealed_role_roster_is_owner_only(world):
+    sealed = world.game.data_dir / "roles_sealed_test-seed.json"
+    assert sealed.exists()
+
+    # POSIX permission bits are meaningful on Linux/macOS, not Windows.
+    if os.name != "nt":
+        assert sealed.stat().st_mode & 0o777 == 0o600
+
+
+def test_role_assignment_seed_cannot_escape_data_directory(bare, tmp_path):
+    with pytest.raises(GameError, match="seed"):
+        bare.game.assign_roles(seed="../../outside")
+    assert not (tmp_path.parent / "outside.json").exists()

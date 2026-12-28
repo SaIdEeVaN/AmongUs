@@ -6,7 +6,7 @@ import secrets as pysecrets
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-
+from .file_security import owner_only
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
@@ -15,11 +15,12 @@ from . import config, sandbox
 from .api import build_router, install_error_handlers, spa_response
 from .db import Database
 from .game import Game
-from .guard import Guard
+from .guard import Guard, RequestBodies
 from .hub import Hub
 from .pack import Pack
 
 REPO = Path(__file__).resolve().parents[2]
+PING_GAP = 0.2
 STAFF = {"admin": ("admin", None), "mc": ("mc", None), "judge1": ("judge", None), "judge2": ("judge", None)}
 
 
@@ -33,11 +34,62 @@ def load_secrets(data_dir, demo):
         missing = [name for name in staff_names() if name not in data["staff"]]
         if missing:  # a file written for five zones gains mod6..mod8 without touching the passwords already printed
             data["staff"].update({name: make() for name in missing})
-            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            _write_secret_file(path, data)
+        try:
+            owner_only(None, path)
+        except OSError:
+            pass
         return data
-    data = {"hmac_key": pysecrets.token_hex(16), "staff": {name: make() for name in staff_names()}}
-    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    data = {"hmac_key": pysecrets.token_hex(32), "staff": {name: make() for name in staff_names()}}
+    _write_secret_file(path, data)
     return data
+
+
+def _write_secret_file(path, data):
+    """Atomically persist credentials with owner-only permissions."""
+    import tempfile
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".secrets-", dir=path.parent)
+    try:
+        owner_only(fd, temporary)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        owner_only(None, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def validate_cloud_configuration(data_dir, demo):
+    """Fail closed on common unsafe cloud deployment configurations."""
+    if config.env("CLOUD") != "1":
+        return
+    problems = []
+    if demo or config.env("DEMO") == "1":
+        problems.append("demo mode must be disabled")
+    if Path(data_dir).resolve() != Path(config.env("DATA", data_dir)).resolve():
+        problems.append("AMONGUS_DATA must point at the persistent volume")
+    if config.env("PUBLIC") != "1":
+        problems.append("AMONGUS_PUBLIC=1 is required behind the internet-facing proxy")
+    if config.env("TRUST_PROXY", "0") != "1":
+        problems.append("AMONGUS_TRUST_PROXY=1 is required for the single trusted TLS proxy")
+    if config.env("GUARD", "1") == "0":
+        problems.append("request protection cannot be disabled")
+    if config.env("API_DOCS", "0") == "1":
+        problems.append("API docs must be disabled in production")
+    if config.env("RUNNER", "local").lower() != "docker":
+        problems.append("AMONGUS_RUNNER=docker is required for isolated code execution")
+    if config.env("UPLOADS", "1") != "1":
+        problems.append("AMONGUS_UPLOADS=1 is required for event submissions")
+    if not config.env("STANDBY_DIR"):
+        problems.append("AMONGUS_STANDBY_DIR must point to an independent durable backup target")
+    if problems:
+        raise RuntimeError("Unsafe cloud configuration: " + "; ".join(problems))
 
 
 def staff_names():
@@ -52,10 +104,32 @@ def staff_accounts(secret_staff):
     return accounts
 
 
+def lock_data_dir(data_dir):
+    """One server per data folder: a second one would run the same clock and release every patch twice. The operating system
+    drops the lock when the process ends, however it ends. Returns the open file that holds it."""
+    held = open(Path(data_dir) / "server.lock", "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            held.seek(0)
+            msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        if os.name != "nt" and not isinstance(error, BlockingIOError):
+            print("warning: this filesystem cannot lock %s, so a second server would not be noticed: %s" % (data_dir, error))
+            return held
+        held.close()
+        raise RuntimeError("Another server is already running on %s. Stop it first, or choose another --data folder." % data_dir) from None
+    return held
+
+
 def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=None, inline_scoring=False, start_loops=True, lite=None):
     data_dir = Path(data_dir or config.env("DATA", REPO / "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
     demo = bool(config.env("DEMO") == "1") if demo is None else demo
+    validate_cloud_configuration(data_dir, demo)
     pack = Pack(pack_dir or config.env("PACK", REPO / "pack"))
     secrets = load_secrets(data_dir, demo)
     db = Database(data_dir / "event.sqlite", now=now)
@@ -82,10 +156,12 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     hub = Hub()
     dist = Path(config.env("UI", REPO / "dist"))
     standby = config.env("STANDBY_DIR")
+    game.standby_dir = standby
 
     @asynccontextmanager
     async def lifespan(app):
         tasks = []
+        lock = lock_data_dir(data_dir) if start_loops else None  # before the queue is picked up
         if start_loops:
             game.recover_queue()
             tasks.append(asyncio.create_task(tick_loop()))
@@ -97,6 +173,8 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
         game.ws_shutdown()
+        if lock:
+            lock.close()
 
     nudge_gap = float(config.env("NUDGE_GAP", "1.5"))
 
@@ -142,9 +220,9 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             targets = [data_dir / "backups"] + ([standby] if standby else [])
             await run_in_threadpool(game.backup_to, *targets)
 
-    public = config.env("PUBLIC") == "1"  # an internet-facing demo hides the API browser
+    api_docs = config.env("API_DOCS") == "1"  # the API browser is for development: at the event it would list every staff route
     app = FastAPI(title="Among Us Live Event", version="0.1.0", lifespan=lifespan,
-                  docs_url=None if public else "/api/docs", openapi_url=None if public else "/api/openapi.json")
+                  docs_url="/api/docs" if api_docs else None, openapi_url="/api/openapi.json" if api_docs else None)
     install_error_handlers(app)
     guard = Guard(app)  # wraps the whole app below; see guard.py
     app.state.guard = guard
@@ -160,13 +238,29 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
         try:
             await websocket.send_text(json.dumps({"t": "hello", "now": game.now(), "v": game.version}))
             while True:
-                message = await websocket.receive_text()
-                if message == "ping":
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("text") == "ping":
                     await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+                await asyncio.sleep(PING_GAP)  # a screen pings now and then; a flood is read no faster than this
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
             hub.remove(websocket)
+
+    @app.get("/api/ready", include_in_schema=True)
+    def readiness():
+        try:
+            diagnostics = db.diagnostics()
+            if diagnostics["quick_check"] != "ok" or diagnostics["journal_mode"].lower() != "wal":
+                raise RuntimeError("database check failed")
+            db.one("SELECT 1")
+            return {"ready": True, "database": {"journal_mode": diagnostics["journal_mode"],
+                    "synchronous": diagnostics["synchronous"], "foreign_keys": diagnostics["foreign_keys"]}}
+        except Exception:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"ready": False, "error": "storage unavailable"}, status_code=503)
 
     @app.get("/{path:path}", include_in_schema=False)
     def portal(path: str, request: Request):
@@ -183,7 +277,7 @@ class GuardMiddleware:
     """Starlette middleware shim around the shared Guard, so its counters stay reachable from app.state."""
 
     def __init__(self, app, guard):
-        guard.app = app
+        guard.app = RequestBodies(app)
         self.guard = guard
 
     async def __call__(self, scope, receive, send):
@@ -204,6 +298,8 @@ class GuardMiddleware:
 
 def app_from_env():
     """uvicorn amongus.main:app_from_env --factory"""
+    if config.env("LITE") != "1":
+        sandbox.require_runner()
     return create_app()
 
 

@@ -1,6 +1,7 @@
 """Shared fixtures: a whole event in a temp directory, a fake clock and a scorer that reads its verdict from the zip."""
 import io
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -17,6 +18,13 @@ from amongus.pack import Pack  # noqa: E402
 PACK = ROOT / "pack"
 
 
+def pytest_sessionfinish(session):
+    """AMONGUS_NO_SKIPS=1 (the Docker job in CI): a skipped test means the sandbox was not really tested, so the run fails."""
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if os.environ.get("AMONGUS_NO_SKIPS") == "1" and session.exitstatus == 0 and reporter and reporter.stats.get("skipped"):
+        session.exitstatus = 1
+
+
 class Clock:
     def __init__(self):
         self.t = 1_700_000_000.0
@@ -31,7 +39,7 @@ def fake_scorer(pack):
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
             verdict = json.loads(archive.read("result.json")) if "result.json" in archive.namelist() else {}
         info = pack.round(round_no)
-        known = list(info["hidden_suite"]) + list(info["visible_ids"])
+        known = pack.suite(round_no) + list(info["visible_ids"])
         passed = set(verdict.get("passed", []))
         if verdict.get("visible", True):
             passed |= set(info["visible_ids"])

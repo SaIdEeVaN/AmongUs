@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from conftest import PACK
 
-from amongus import config, langs, patching, sandbox  # noqa: E402
+from amongus import config, patching, sandbox  # noqa: E402
 from amongus.main import create_app  # noqa: E402
 from amongus.pack import Pack  # noqa: E402
 from amongus.rules import scoring  # noqa: E402
@@ -35,6 +35,8 @@ def test_the_java_pack_has_the_same_rounds_bugs_patches_and_tests_as_python():
                    [(e["id"], e["detect"], e["visible"], e["module"]) for e in b[kind]], (number, kind)
         assert [e["id"] for e in a["herring"]] == [e["id"] for e in b["herring"]]
         assert set(java.allowlist_for(number)) == set(python.allowlist_for(number))
+        assert [(e["id"], e["modules"], e["detect"], e["visible"]) for e in java.cascades(number)] == \
+               [(e["id"], e["modules"], e["detect"], e["visible"]) for e in python.cascades(number)], number
 
 
 def test_every_canonical_test_id_has_a_java_name_and_back():

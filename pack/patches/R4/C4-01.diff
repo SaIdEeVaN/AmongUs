@@ -1,0 +1,27 @@
+diff --git a/orbitmart/billing.py b/orbitmart/billing.py
+index 45d7296bfd11ef78499b4db2b29ebe7ea7816daf..e7b781503964c29ff050764ed93881880d7820ec 100644
+--- a/orbitmart/billing.py
++++ b/orbitmart/billing.py
+@@ -136,8 +136,7 @@ def cancel_order(order_id):
+     if order["status"] != "paid":
+         raise ValueError("only paid orders can be cancelled")
+     order["status"] = "cancelled"
+-    order["refunded"] = order["invoice"]["total"]
+-    return order["refunded"]
++    return order["invoice"]["total"]  # the status already says it is all going back
+ 
+ 
+ def refund(order_id, amount):
+diff --git a/orbitmart/reports.py b/orbitmart/reports.py
+index fa9d8d66975b6ac51f8519d3c603d0193a3f9c3c..faac0deb42d3cb6fe008b4127324f3ead279d0bd 100644
+--- a/orbitmart/reports.py
++++ b/orbitmart/reports.py
+@@ -8,7 +8,7 @@ from . import billing, inventory
+ 
+ 
+ def net_revenue(order):
+-    if order["status"] == "cancelled":
++    if order["status"] == "cancelled" and order["refunded"] > 0:  # nothing counts once it is paid back
+         return 0
+     return order["invoice"]["total"]
+ 

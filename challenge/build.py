@@ -19,6 +19,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from .catalogue.cascade import CASCADES
 from .catalogue.model import MODULE_FILES, apply_edits
 from .catalogue.herring import HERRINGS
 from .catalogue.organic import ORGANIC
@@ -161,6 +162,71 @@ def sabotage_for(round_no):
     return [m for m in SABOTAGE if m.round == round_no]
 
 
+def cascade_for(round_no):
+    return [c for c in CASCADES if c.round == round_no]
+
+
+def prove_cascade(cascade, base, base_results, base_lint, run_variant, where, problems):
+    """Each half alone changes no test result and adds no lint finding; both together turn the detector red."""
+    for module, half in zip(cascade.modules, cascade.halves):
+        results, lint = run_variant(apply_edits(base, half), "cascade")
+        changed = sorted(node for node in set(base_results) | set(results) if base_results.get(node) != results.get(node))
+        if changed:
+            problems.add("%s: the %s half alone changes test results on %s: %s" % (cascade.id, module, where, changed[:3]))
+        if lint > base_lint:
+            problems.add("%s: the %s half alone adds a lint finding or warning on %s" % (cascade.id, module, where))
+    results, lint = run_variant(apply_edits(base, cascade.edits), "cascade")
+    for node in cascade.detect:
+        if not base_results.get(node):
+            problems.add("%s: detector %s does not pass on %s" % (cascade.id, node, where))
+        if results.get(node):
+            problems.add("%s: detector %s still passes with both halves on %s" % (cascade.id, node, where))
+    if lint > base_lint:
+        problems.add("%s adds a lint finding or warning on %s" % (cascade.id, where))
+    return results
+
+
+def prove_cascades(cascades, module_files, same_round, tripped, clean, clean_results, clean_lint, run_variant, problems):
+    """Every cascade on the clean app, against everything else in the catalogue. `tripped` is what each other mutation turns red."""
+    for cascade in cascades:
+        if len(set(cascade.modules)) != 2 or len(cascade.halves) != 2:
+            raise BuildError("%s needs two halves in two different modules" % cascade.id)
+        for module, half in zip(cascade.modules, cascade.halves):
+            if {edit.file for edit in half} != {module_files[module]}:
+                raise BuildError("%s: the %s half must edit %s and nothing else" % (cascade.id, module, module_files[module]))
+        combined = prove_cascade(cascade, clean, clean_results, clean_lint, run_variant, "the clean app", problems)
+        broke = failed_ids(clean_results, combined)
+        for other in same_round[cascade.round]:
+            if broke.intersection(other.detect):
+                problems.add("%s also breaks the detector of %s" % (cascade.id, other.id))
+        # no other mutation, in any round, may trip the detector (a module that cannot import masks everything, by design)
+        for other_id, failed in sorted(tripped.items()):
+            if failed.intersection(cascade.detect):
+                problems.add("%s trips the detector of cascade %s" % (other_id, cascade.id))
+
+
+def write_cascade(cascade, release_files, editable, round_dir, clean, clean_results, visible_ids, run_variant):
+    """Write the one diff of both halves (and its revert) into the round's patches, and return its manifest entry."""
+    forward, revert = git_patches(release_files, cascade.edits)
+    files, lines = patch_stats(forward)
+    if lines > 15:
+        raise BuildError("%s changes %d lines; the vet limit is 15" % (cascade.id, lines))
+    if len(files) != 2 or any(f not in editable for f in files):
+        raise BuildError("%s must be one diff of two editable files, got %s" % (cascade.id, files))
+    (round_dir / (cascade.id + ".diff")).write_bytes(forward)
+    (round_dir / (cascade.id + ".revert.diff")).write_bytes(revert)
+    failed = failed_ids(clean_results, run_variant(apply_edits(clean, cascade.edits), "cascade")[0])
+    shipped_failing = sorted(n for n in failed if n in visible_ids)
+    return {
+        "id": cascade.id, "modules": list(cascade.modules), "module": " + ".join(cascade.modules), "tier": "major",
+        "pattern": "cascade", "title": "Cascade in %s: %s" % (" + ".join(cascade.modules), cascade.title),
+        "detect": list(cascade.detect), "files": files, "lines": lines,
+        "patch": "patches/R%d/%s.diff" % (cascade.round, cascade.id),
+        "revert": "patches/R%d/%s.revert.diff" % (cascade.round, cascade.id),
+        "sha256": sha256(forward), "visible": bool(shipped_failing), "visible_failing": shipped_failing,
+    }
+
+
 def shipped_visible(round_no, base, extra):
     names = list(base)
     for mutation in organic_for(round_no) + sabotage_for(round_no):
@@ -200,6 +266,8 @@ def build(out=DEFAULT_OUT, verbose=True):
     visible_base = read_dir(POOL / "visible")
     visible_extra = read_dir(POOL / "visible_extra")
     hidden = read_dir(POOL / "hidden")
+    # Cascade detectors sit apart: they are scored in their round, but hidden_suite (which the finale tie-break counts) leaves them out
+    hidden.update(read_dir(POOL / "cascade"))
 
     # one scratch tree with every pool file, so any variant can be run and compared
     all_tests = {"tests/conftest.py": conftest, "hidden/conftest.py": conftest, "pytest.ini": PYTEST_INI}
@@ -291,6 +359,15 @@ def build(out=DEFAULT_OUT, verbose=True):
             if lint > clean_lint:
                 problems.add("red herring %s adds a pyflakes finding" % herring["id"])
         problems.raise_if_any()
+        say("      each half of a cascade must change nothing, both together must fail ...")
+        tripped = {m.id: organic_info[m.id]["failed"] for m in ORGANIC if m.category != "syntax"}
+        tripped.update({m.id: sabotage_info[m.id]["failed"] for m in SABOTAGE})
+        for herring in HERRINGS:
+            tripped[herring["id"]] = failed_ids(clean_results, run_variant(apply_edits(clean, herring["edits"]), "herring")[0])
+        same_round = {n: organic_for(n) + sabotage_for(n) for n in ROUNDS}
+        prove_cascades(CASCADES, MODULE_FILES, same_round, tripped, clean, clean_results, clean_lint, run_variant, problems)
+        problems.raise_if_any()
+        say("      %d cascades verified" % len(CASCADES))
         say("[4/5] releases, patches, solutions ...")
         if out.exists():  # the other languages' packs live in out/langs and are rebuilt by challenge.build_lang
             for item in out.iterdir():
@@ -310,7 +387,8 @@ def build(out=DEFAULT_OUT, verbose=True):
                 raise BuildError("round %d needs exactly one critical patch" % round_no)
 
             claimed = {}
-            for mutation in organics + sabotages:
+            cascades = cascade_for(round_no)
+            for mutation in organics + sabotages + cascades:
                 for node in mutation.detect:
                     if node in claimed:
                         raise BuildError("round %d: %s and %s share detector %s" % (round_no, claimed[node], mutation.id, node))
@@ -340,6 +418,10 @@ def build(out=DEFAULT_OUT, verbose=True):
                 failed = failed_ids(clean_results, run_variant(apply_edits(clean, edits), "release-fix-syntax")[0])
                 if failed.intersection(bug.detect):
                     problems.add("R%d: fixing the syntax bug %s does not turn its detector green" % (round_no, bug.id))
+            if cascades:  # the same proof again on the release the teams actually hold, bugs and all
+                buggy_results, buggy_lint = run_variant(buggy, "release-cascade-base")
+                for cascade in cascades:
+                    prove_cascade(cascade, buggy, buggy_results, buggy_lint, run_variant, "release R%d" % round_no, problems)
             shipped = shipped_visible(round_no, visible_base, visible_extra)
             release_files = dict(buggy)
             release_files["pytest.ini"] = PYTEST_INI
@@ -364,7 +446,7 @@ def build(out=DEFAULT_OUT, verbose=True):
                                  if node.startswith("tests/") and node.split("::")[0] in shipped_files)
             visible_red = sorted(node for node in visible_ids if not start_results.get(node, False))
 
-            suite = sorted(set(claimed) | set(regression))
+            suite = sorted({node for m in organics + sabotages for node in m.detect} | set(regression))
             round_dir = out / "patches" / ("R%d" % round_no)
             solution_dir = out / "solutions" / ("R%d" % round_no)
             round_dir.mkdir(parents=True)
@@ -416,6 +498,8 @@ def build(out=DEFAULT_OUT, verbose=True):
                     "revert": "patches/R%d/%s.revert.diff" % (round_no, herring["id"]), "sha256": sha256(forward),
                 })
 
+            cascade_entries = [write_cascade(c, release_files, EDITABLE, round_dir, clean, clean_results, visible_ids, run_variant) for c in cascades]
+
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no,
                 "zip": "releases/R%d.zip" % round_no, "zip_sha256": sha256(archive), "bytes": len(archive),
@@ -424,6 +508,8 @@ def build(out=DEFAULT_OUT, verbose=True):
                 "hidden_suite": suite, "regression": regression,
                 "organic": organic_entries, "sabotage": sabotage_entries, "herring": herring_entries,
             }
+            if cascade_entries:  # its own key: hidden_suite and the sabotage menu stay the same in every language
+                manifest["rounds"][str(round_no)]["cascade"] = cascade_entries
             say("      R%d %-18s %2d visible tests (%d red at start) | %2d hidden | %d bugs | %d patches" % (
                 round_no, title, len(visible_ids), len(visible_red), len(suite), len(organics), len(sabotages)))
 
@@ -433,7 +519,7 @@ def build(out=DEFAULT_OUT, verbose=True):
         write_tree(out / "clean", {"orbitmart/__init__.py": clean["orbitmart/__init__.py"]})
         manifest["allowlist"] = {
             "R%s:%s" % (key, entry["id"]): entry["sha256"]
-            for key, info in manifest["rounds"].items() for entry in info["sabotage"] + info["herring"]
+            for key, info in manifest["rounds"].items() for entry in info["sabotage"] + info["herring"] + info.get("cascade", [])
         }
         manifest["module_map"] = {
             "tests/" + name: module_of(text) for name, text in {**visible_base, **visible_extra}.items()

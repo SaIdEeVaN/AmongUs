@@ -38,14 +38,45 @@ def seed_demo(game, teams=60, seed="demo", zones=None):
 
 
 def import_csv(game, path):
-    """name,member1,member2,contact,tier  (a header row is optional); codes T01.. are generated."""
+    """name,member1,member2,contact,tier  (a header row is optional). New teams take the codes after the highest one in use, so teams
+    that registered on the web are never overwritten; a name already in the event is skipped, so running it twice adds nothing.
+    Every row is checked before the first one is written. Returns ([(code, name, pin)], [skipped names])."""
     import csv
-    rows = [r for r in csv.reader(Path(path).read_text(encoding="utf-8").splitlines()) if r and any(c.strip() for c in r)]
-    if rows and rows[0][0].strip().lower() in ("name", "team", "team name"):
+
+    from . import config
+    from .db import dumps
+    from .engine import TIERS, GameError
+    try:
+        text = Path(path).read_text(encoding="utf-8-sig")  # Excel's "CSV UTF-8" starts with a byte order mark
+    except UnicodeDecodeError:
+        raise GameError("%s is not UTF-8. In Excel, save it as 'CSV UTF-8 (Comma delimited)'." % path) from None
+    rows = [(n, [cell.strip() for cell in row]) for n, row in enumerate(csv.reader(text.splitlines()), start=1) if any(c.strip() for c in row)]
+    if rows and rows[0][1][0].lower() in ("name", "team", "team name"):
         rows = rows[1:]
+    existing = game.db.query("SELECT id, name FROM teams")
+    names = {row["name"].strip().lower() for row in existing}
+    new, known = [], []
+    for line, row in rows:
+        name, m1, m2, contact, tier = (row + [""] * 5)[:5]
+        tier = (tier or "intermediate").lower()
+        if not name:
+            raise GameError("Line %d has no team name." % line)
+        if tier not in TIERS:
+            raise GameError("Line %d: the tier must be beginner, intermediate or advanced, not %r." % (line, tier))
+        if name.lower() in names:
+            known.append(name)
+            continue
+        names.add(name.lower())
+        new.append((name, [m for m in (m1, m2) if m], contact, tier))
+    highest = max([int(row["id"][1:]) for row in existing if row["id"][1:].isdecimal()], default=0)
+    if highest + len(new) > config.MAX_TEAMS:
+        raise GameError("%d more teams would go past T%d, the last code." % (len(new), config.MAX_TEAMS))
     made = []
-    for index, row in enumerate(rows, start=1):
-        name, m1, m2, contact, tier = (row + ["", "", "", "", ""])[:5]
-        team_id, pin = game.add_team("T%02d" % index, name, [m1, m2], contact, (tier or "intermediate").strip().lower())
-        made.append((team_id, name, pin))
-    return made
+    with game.db.tx():
+        for number, (name, members, contact, tier) in enumerate(new, start=highest + 1):
+            team_id, pin = game.add_team("T%02d" % number, name, members, contact, tier)
+            emails, phone = ([contact], "") if "@" in contact else ([], contact)
+            game.db.execute("INSERT OR REPLACE INTO registrations (team_id, phone, emails, source, created_at) VALUES (?, ?, ?, 'csv', ?)",
+                            (team_id, phone, dumps(emails), game.now()))  # so registrations.csv lists every team's contact
+            made.append((team_id, name, pin))
+    return made, known

@@ -44,6 +44,8 @@ challenge/_work/
 # --- Logs, OS & editor
 *.log
 npm-debug.log*
+event-draft.pdf
+design-reference.png
 .DS_Store
 Thumbs.db
 .idea/

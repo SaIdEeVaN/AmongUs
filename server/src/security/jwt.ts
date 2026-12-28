@@ -19,11 +19,12 @@ export function signAuthToken(claims: AuthTokenClaims): string {
 
 export function verifyAuthToken(token: string): AuthTokenClaims {
   const decoded = jwt.verify(token, env.JWT_SECRET, {
+    algorithms: ['HS256'],
     issuer: 'among-us-platform',
     audience: 'among-us-clients',
   });
 
-  if (typeof decoded === 'string' || !decoded.sub || !decoded.accountRole) {
+  if (typeof decoded === 'string' || typeof decoded.sub !== 'string' || !decoded.accountRole) {
     throw new Error('Malformed token claims');
   }
 

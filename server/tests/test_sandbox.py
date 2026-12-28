@@ -349,7 +349,9 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
     from amongus.main import create_app
 
     monkeypatch.setenv("AMONGUS_RUNNER", "docker")
+    monkeypatch.setenv("AMONGUS_WORKERS", "1")
     monkeypatch.setenv("AMONGUS_COMPILE_WORKERS", "2")
+    monkeypatch.setenv("AMONGUS_RUNS", "1")
     app = create_app(data_dir=tmp_path, pack_dir=PACK, start_loops=False, demo=False, lite=False)
     game = app.state.game
     assert game.runner_name == "docker" and game.code_runs_enabled
@@ -399,16 +401,18 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
                 players.append({"Authorization": "Bearer " + login.json()["token"]})
         assert len({p["Authorization"] for p in players}) == 170
 
-        async def press(player):
+        async def start_run(player):
             team = teams[player // 2][0]
             view = game.ws_view(team)
             snapshot = {key: view[key] for key in ("round", "language", "rev")}
             response = await http.post("/api/workspace/run?queue=true", json=snapshot, headers=players[player])
             assert response.status_code in (200, 202), response.text
-            job = response.json()
+            return response.json()
+
+        async def finish_run(player, job):
             ticket = job["ticket"]
             saw_queue = job["status"] == "queued"
-            while response.status_code == 202:
+            while job["status"] != "ready":
                 assert job["status"] in ("queued", "running")
                 await asyncio.sleep((job["poll_ms"] + player % 21 * 10) / 1000)
                 response = await http.get("/api/workspace/run/" + ticket, headers=players[player])
@@ -418,8 +422,12 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
             assert job["status"] == "ready"
             result = job["result"]
             assert result["exit"] == 0 and not result.get("timedOut"), result.get("summary")
-            assert {r["id"] for r in result["rows"]} == set(pack.lang(view["language"]).round(1)["visible_ids"])
+            language = languages[(player // 2) % len(languages)]
+            assert {r["id"] for r in result["rows"]} == set(pack.lang(language).round(1)["visible_ids"])
             return ticket, saw_queue
+
+        async def press(player):
+            return await finish_run(player, await start_run(player))
 
         # Two teammates share each run and three identical releases need only three builds.
         start = time.monotonic()
@@ -465,6 +473,90 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
         report("85 distinct builds passed %s in %.2fs without resubmission, %d queued, %d state reads, p95 %.0fms" %
                (dict(builds), time.monotonic() - start, queued, len(reads), p95 * 1000))
         assert p95 < 2.5
+
+        await rehearse_scoring_priority(http, players, start_run, finish_run)
+
+    async def rehearse_scoring_priority(http, players, start_run, finish_run):
+        # Use four of the C teams from the 170-player wave. Comments keep the three
+        # visible builds distinct from one another and from the existing cache.
+        c_players = [i * 2 for i in range(len(teams)) if languages[i % len(languages)] == "c"]
+        first, second, waiting, submitting = c_players[:4]
+        markers = {player: "// scoring rehearsal %s" % player for player in (first, second, waiting)}
+        for player, marker in markers.items():
+            team = teams[player // 2][0]
+            item = game.ws_view(team)["files"][0]
+            game.ws_save(team, item["path"], item["content"] + "\n" + marker + "\n", item["version"])
+
+        start_together = threading.Event()
+        scorer_ready = threading.Event()
+        score_computed = threading.Event()
+        publish_score = threading.Event()
+        timings = {}
+        real_scoring = game.scorer
+
+        def measured_visible(language, number, files):
+            player = next(player for player, marker in markers.items()
+                          if any(marker.encode() in source for source in files.values()))
+            if player != waiting:
+                assert start_together.wait(15), "Scoring did not reach the combined rehearsal"
+            started = time.monotonic()
+            result = run(language, number, files)
+            timings[player] = (started, time.monotonic())
+            return result
+
+        def measured_scoring(*args, **kwargs):
+            scorer_ready.set()
+            assert start_together.wait(15), "Visible builds did not reach the combined rehearsal"
+            started = time.monotonic()
+            result = real_scoring(*args, **kwargs)
+            timings["score"] = (started, time.monotonic())
+            score_computed.set()
+            # Keep scoring marked active until we inspect the queue with both
+            # visible slots idle. This prevents hardware speed changing the order.
+            assert publish_score.wait(45), "Timed out waiting to check scoring priority"
+            return result
+
+        game.visible_runner = measured_visible
+        game.scorer = measured_scoring
+        try:
+            async with asyncio.timeout(75):
+                active_jobs = await asyncio.gather(start_run(first), start_run(second))
+                assert all(job["status"] == "running" for job in active_jobs)
+                queued = await start_run(waiting)
+                assert queued["status"] == "queued"
+
+                response = await http.post("/api/workspace/submit", headers=players[submitting])
+                assert response.status_code == 200 and not response.json()["late"], response.text
+                assert await asyncio.to_thread(scorer_ready.wait, 10)
+                submission = "/api/ship/submission/%d" % response.json()["id"]
+                start_together.set()
+
+                await asyncio.gather(finish_run(first, active_jobs[0]), finish_run(second, active_jobs[1]))
+                assert await asyncio.to_thread(score_computed.wait, 35)
+                status = await http.get(submission, headers=players[submitting])
+                assert status.status_code == 200 and status.json()["status"] == "running", status.text
+                ticket_path = "/api/workspace/run/" + queued["ticket"]
+                response = await http.get(ticket_path, headers=players[waiting])
+                assert response.status_code == 202 and response.json()["status"] == "queued", response.text
+                assert waiting not in timings
+                assert game.ws_queue_stats()["waiting_for_scoring"]
+                resumed = time.monotonic()
+                publish_score.set()
+
+                await finish_run(waiting, queued)
+                status = await http.get(submission, headers=players[submitting])
+                assert status.status_code == 200 and status.json()["status"] == "scored", status.text
+                verdict = status.json()["summary"]
+                assert verdict["visible_green"] and verdict["hidden_passed"] == len(pack.lang("c").round(1)["hidden_suite"])
+                assert timings[waiting][0] >= resumed
+                score_started, score_done = timings["score"]
+                assert any(max(score_started, timings[player][0]) < min(score_done, timings[player][1])
+                           for player in (first, second))
+                report("C grading overlapped visible builds, scored in %.2fs, queued build resumed in %.2fs" %
+                       (score_done - score_started, timings[waiting][0] - resumed))
+        finally:
+            start_together.set()
+            publish_score.set()
 
     async def main():
         async with app.router.lifespan_context(app):

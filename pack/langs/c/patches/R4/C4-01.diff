@@ -1,0 +1,27 @@
+diff --git a/orbitmart/billing.c b/orbitmart/billing.c
+index 9d3fc9ea865b2325b88dd6e3ebc7e315affda76d..0c7690b0a6906111675a27b5a73815e39d8fdf31 100644
+--- a/orbitmart/billing.c
++++ b/orbitmart/billing.c
+@@ -201,8 +201,7 @@ int cancel_order(int order_id) {
+         return -1;
+     }
+     snprintf(order->status, sizeof order->status, "cancelled");
+-    order->refunded = order->invoice.total;
+-    return order->refunded;
++    return order->invoice.total;  /* the status already says it is all going back */
+ }
+ 
+ int refund(int order_id, int amount) {
+diff --git a/orbitmart/reports.c b/orbitmart/reports.c
+index 8eb4245019db33abc7a2f8cd03b1bb9b97ffdc18..e6ae5a4710160ee0f32adf5d114c6c3bf0452bca 100644
+--- a/orbitmart/reports.c
++++ b/orbitmart/reports.c
+@@ -15,7 +15,7 @@ static long long half_up(long long numerator, long long denominator) {
+ }
+ 
+ int net_revenue(const Order* order) {
+-    if (strcmp(order->status, "cancelled") == 0) {
++    if (strcmp(order->status, "cancelled") == 0 && order->refunded > 0) {  /* nothing counts once it is paid back */
+         return 0;
+     }
+     return order->invoice.total;

@@ -7,7 +7,7 @@
 
 The Python catalogue says WHAT each bug and sabotage is (id, round, module, tier, detectors, visible hints); the language's own
 catalogue says how it is written there. Every mutation is proven against the language's own tests exactly as challenge.build proves
-the Python ones, and the test names must match the Python pool one for one, so detectors and scores mean the same in every language.
+the Python ones (Cascades included), and the test names must match the Python pool one for one, so detectors and scores mean the same in every language.
 """
 import argparse
 import dataclasses
@@ -21,7 +21,8 @@ from pathlib import Path
 from amongus import langs as runtime
 
 from .build import (FIXED_ZIP_TIME, POOL, REPO, ROUNDS, BuildError, Problems, git_diff_pair, git_patches, make_zip, module_of,
-                    patch_stats, read_dir, sha256, write_tree)
+                    patch_stats, prove_cascade, prove_cascades, read_dir, sha256, write_cascade, write_tree)
+from .catalogue.cascade import CASCADES
 from .catalogue.herring import HERRINGS
 from .catalogue.model import MODULES, Edit, apply_edits
 from .catalogue.organic import ORGANIC
@@ -142,9 +143,11 @@ def build(lang_name, out=None, verbose=True):
 
     # ------------------------------------------------------------------ the two pools, side by side
     py_visible, py_extra, py_hidden = read_dir(POOL / "visible"), read_dir(POOL / "visible_extra"), read_dir(POOL / "hidden")
+    py_cascade = read_dir(POOL / "cascade")  # hidden tests too, but not part of any round's hidden_suite
     test_files = {}  # native key (no extension) -> canonical python path
     native_text = {}
-    for folder, names, source in (("tests", py_visible, "visible"), ("tests", py_extra, "visible_extra"), ("hidden", py_hidden, "hidden")):
+    for folder, names, source in (("tests", py_visible, "visible"), ("tests", py_extra, "visible_extra"), ("hidden", py_hidden, "hidden"),
+                                  ("hidden", py_cascade, "cascade")):
         for name in names:
             native = lang.test_file(folder, name)
             path = lang.folder / "pool" / source / native.split("/", 1)[1]
@@ -169,6 +172,15 @@ def build(lang_name, out=None, verbose=True):
     organic = [translate(m) for m in ORGANIC]
     sabotage = [translate(m) for m in SABOTAGE]
     herrings = [{**h, "edits": edits_for(h["id"])} for h in HERRINGS]
+
+    def translate_cascade(cascade):
+        edits = edits_for(cascade.id)
+        halves = tuple(tuple(e for e in edits if e.file == lang.module_files[module]) for module in cascade.modules)
+        if sum(map(len, halves)) != len(edits) or not all(halves):
+            raise BuildError("%s: %s must edit %s and %s, each of them" % (lang.name, cascade.id, *cascade.modules))
+        return dataclasses.replace(cascade, halves=halves, title=lang.catalogue.TITLES.get(cascade.id, cascade.title))
+
+    cascades = [translate_cascade(c) for c in CASCADES]
     organic_for = lambda n: [m for m in organic if m.round == n]  # noqa: E731
     sabotage_for = lambda n: [m for m in sabotage if m.round == n]  # noqa: E731
 
@@ -189,7 +201,7 @@ def build(lang_name, out=None, verbose=True):
         conftest = (POOL / "conftest.py").read_text(encoding="utf-8")
         write_tree(reference_tree, {**python_clean, "pytest.ini": PYTEST_INI, "tests/conftest.py": conftest, "hidden/conftest.py": conftest,
                                     **{"tests/" + n: t for n, t in {**py_visible, **py_extra}.items()},
-                                    **{"hidden/" + n: t for n, t in py_hidden.items()}})
+                                    **{"hidden/" + n: t for n, t in {**py_hidden, **py_cascade}.items()}})
         python_ids = set(run_tests(reference_tree))
 
         say("[2/5] clean %s app against every test ..." % lang.name)
@@ -233,12 +245,18 @@ def build(lang_name, out=None, verbose=True):
                     problems.add("organic %s also breaks the detector of sabotage %s" % (bug.id, patch.id))
                 if info[patch.id].intersection(bug.detect):
                     problems.add("sabotage %s also breaks the detector of organic %s" % (patch.id, bug.id))
+        herring_failed = {}
         for herring in herrings:
             results, lint = run_variant(apply_edits(clean, herring["edits"]), "herring")
             broke = sorted(failed_ids(clean_results, results))
+            herring_failed[herring["id"]] = set(broke)
             if broke or lint > clean_lint:
                 problems.add("red herring %s changes something: %s (lint %d)" % (herring["id"], broke[:3], lint))
+        tripped = {m.id: info[m.id] for m in organic + sabotage if m.category != "syntax"}
+        same_round = {n: organic_for(n) + sabotage_for(n) for n in ROUNDS}
+        prove_cascades(cascades, lang.module_files, same_round, {**tripped, **herring_failed}, clean, clean_results, clean_lint, run_variant, problems)
         problems.raise_if_any()
+        say("      %d cascades verified" % len(cascades))
         say("      %d bugs, %d patches, %d herrings verified" % (len(organic), len(sabotage), len(herrings)))
 
         say("[4/5] releases, patches, solutions ...")
@@ -250,6 +268,7 @@ def build(lang_name, out=None, verbose=True):
                     "rounds": {}}
         for round_no, title in ROUNDS.items():
             organics, sabotages = organic_for(round_no), sabotage_for(round_no)
+            linked = [c for c in cascades if c.round == round_no]
             claimed = {node: m.id for m in organics + sabotages for node in m.detect}
             buggy = apply_edits(clean, [e for m in organics for e in m.edits])
             syntax_bugs = [m for m in organics if m.category == "syntax"]
@@ -272,6 +291,11 @@ def build(lang_name, out=None, verbose=True):
                 failed = failed_ids(clean_results, run_variant(apply_edits(clean, edits), "release-fix-syntax")[0])
                 if failed.intersection(bug.detect):
                     problems.add("R%d: fixing the syntax bug %s does not turn its detector green" % (round_no, bug.id))
+
+            if linked:  # the same proof again on the release the teams actually hold, bugs and all
+                buggy_results, buggy_lint = run_variant(buggy, "release-cascade-base")
+                for cascade in linked:
+                    prove_cascade(cascade, buggy, buggy_results, buggy_lint, run_variant, "release R%d" % round_no, problems)
 
             shipped_canon = sorted({"tests/" + n for n in py_visible} | {"tests/" + name for m in organics + sabotages for name in m.vis})
             shipped = [translator.native(path) + lang.ext for path in shipped_canon]
@@ -329,6 +353,7 @@ def build(lang_name, out=None, verbose=True):
                     "patch": "patches/R%d/%s.diff" % (round_no, herring["id"]), "revert": "patches/R%d/%s.revert.diff" % (round_no, herring["id"]),
                     "sha256": sha256(forward),
                 })
+            cascade_entries = [write_cascade(c, release_files, lang.editable, round_dir, clean, clean_results, visible_ids, run_variant) for c in linked]
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no, "zip": "releases/R%d.zip" % round_no,
                 "zip_sha256": sha256(archive), "bytes": len(archive), "visible_dir": "visible/R%d" % round_no,
@@ -336,6 +361,8 @@ def build(lang_name, out=None, verbose=True):
                 "lint_baseline": start_lint, "hidden_suite": suite, "regression": regression,
                 "organic": organic_entries, "sabotage": sabotage_entries, "herring": herring_entries,
             }
+            if cascade_entries:
+                manifest["rounds"][str(round_no)]["cascade"] = cascade_entries
             say("      R%d %-18s %2d visible tests (%d red at start) | %2d hidden | %d bugs | %d patches" % (
                 round_no, title, len(visible_ids), len(visible_red), len(suite), len(organics), len(sabotages)))
         problems.raise_if_any()
@@ -344,7 +371,7 @@ def build(lang_name, out=None, verbose=True):
         write_tree(out / "hidden", {path.split("/", 1)[1]: text for path, text in native_text.items() if path.startswith("hidden/")})
         write_tree(out / "kit", kit)
         manifest["allowlist"] = {"R%s:%s" % (key, entry["id"]): entry["sha256"]
-                                 for key, round_info in manifest["rounds"].items() for entry in round_info["sabotage"] + round_info["herring"]}
+                                 for key, round_info in manifest["rounds"].items() for entry in round_info["sabotage"] + round_info["herring"] + round_info.get("cascade", [])}
         manifest["module_map"] = {"tests/" + name: module_of(text) for name, text in {**py_visible, **py_extra}.items()}
         (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         say("pack written to %s" % out)

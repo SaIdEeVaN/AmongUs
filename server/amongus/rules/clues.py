@@ -16,6 +16,7 @@ import random
 from ..clock import window_label
 
 CHANGE_TYPES = {
+    "cascade": "Two modules were changed, and neither change does harm alone.",
     "constant": "A numeric constant was changed, not control flow.",
     "off_by_one": "A boundary was shifted by exactly one.",
     "flipped": "A comparison was flipped.",
@@ -99,7 +100,8 @@ def build_clue(events, heat_totals, crew_pool, round_no, zone, seed, reroll=0):
     level = level_for_heat(heat_totals.get(event["team_id"], event["heat"]))
     if event["kind"] == "reactor":
         level = max(level, 2)  # the alarm was public: module and window are always known
-    parts = [pick(MODULE_FRAMES).format(module=event["module"])]
+    module = (event["module"] or "").split(" + ")[0]  # a Cascade touches two modules: the clue gives one away and the teams find the other
+    parts = [pick(MODULE_FRAMES).format(module=module)]
     window = event.get("window")
     if level >= 2 and window:
         parts.append(pick(WINDOW_FRAMES).format(window=window_label(window)))
@@ -114,5 +116,5 @@ def build_clue(events, heat_totals, crew_pool, round_no, zone, seed, reroll=0):
         cleared = sorted(pool[: len(pool) // 2])  # Crewmate teams only, at most half of them
         if cleared:
             parts.append(pick(CLEARED_FRAMES).format(names=human_list(cleared)))
-    return {"text": " ".join(parts), "level": level, "source_event_id": event["id"], "module": event["module"],
+    return {"text": " ".join(parts), "level": level, "source_event_id": event["id"], "module": module,
             "window": window, "change_type": change, "cleared": cleared}

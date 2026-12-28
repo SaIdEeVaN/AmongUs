@@ -16,6 +16,7 @@ MODULE_FILES = {
 TITLES = {
     "O1-02": "valid_zip is missing its opening brace",
     "O1-03": "low_stock compares with the wrong constant",
+    "C5-01": "tier discounts are stored as steps of five percent, and billing now reads the table itself",
 }
 
 A, I, S, B, R = "accounts", "inventory", "shipping", "billing", "reports"
@@ -151,4 +152,19 @@ EDITS = {
               "void unlock(const std::string& email) {\n    User* account = get_user(email);\n    account->locked = false;\n    account->failed_logins = 0;\n")],
     "H-04": [(R, "Summary summary(const std::vector<Order>& orders) {\n",
               "// Headline numbers. Revenue here already excludes shipping and tax.\nSummary summary(const std::vector<Order>& orders) {\n")],
+    # Cascades (challenge/catalogue/cascade.py): the edits of each module are one half; a half alone must change nothing
+    "C4-01": [
+        (B, '    order.refunded = order.invoice.total;\n    return order.refunded;\n',
+            '    return order.invoice.total;  // the status already says it is all going back\n'),
+        (R, '    if (order.status == "cancelled") {\n        return 0;\n    }\n',
+            '    if (order.status == "cancelled" && order.refunded > 0) {  // nothing counts once it is paid back\n        return 0;\n    }\n'),
+    ],
+    "C5-01": [
+        (A, '{{"bronze", 0}, {"silver", 5}, {"gold", 10}};\n',
+            '{{"bronze", 0}, {"silver", 1}, {"gold", 2}};  // steps of five percent\n'),
+        (A, '    return TIER_DISCOUNT_PERCENT.at(tier_of(email));\n',
+            '    return TIER_DISCOUNT_PERCENT.at(tier_of(email)) * 5;\n'),
+        (B, '    return percent_of(amount, accounts::discount_percent(email));\n',
+            '    return percent_of(amount, accounts::TIER_DISCOUNT_PERCENT.at(accounts::tier_of(email)));\n'),
+    ],
 }

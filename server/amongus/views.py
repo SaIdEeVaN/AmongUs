@@ -3,16 +3,17 @@
 The team state is identical in shape for every team. Anything role-specific (the sabotage panel, the
 Detective's question) sits behind separate endpoints, so a glance at a neighbour's screen reveals nothing.
 """
-import csv
 import html
 import io
 
 from . import config
+from .patching import patch_paths
 from .clock import mmss, phase_at, window_label
 from .db import loads
 from .engine import MODULES
 from .lobby import _first_names
 from .rules import prizes
+from .sheet import SheetWriter
 
 # neutral score buckets: a team's score page must not spell out its role
 BUCKETS = {
@@ -30,7 +31,32 @@ SPLIT = {"organic": "fixes", "cover_fix": "fixes", "ghost_fix": "fixes", "sabota
          "lint_clean": "fixes", "sabotage": "sabotage", "misdirection": "sabotage", "vote_impostor": "votes", "vote_evidence": "votes"}
 
 
+# Until the reveal a team's own page shows only what reads the same for every role: a bug is worth full points on it, whoever fixed it.
+OPEN_CATEGORIES = {"organic": 1, "cover_fix": 2, "ghost_fix": 1, "hint": 1, "penalty": 1, "adjust": 1}
+
+# The projector's finale, in real seconds. These mirror STEP and REPLAY_SECONDS in portal/src/Projector.jsx.
+REVEAL_STEP, REVEAL_PAUSE, REPLAY_SECONDS = 0.32, 2.5, 10
+
+
 class ViewsMixin:
+    def finale_marks(self):
+        """Where the finale's parts begin, in seconds from its start: the role wall, each zone's replay, the results."""
+        teams = self.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NOT NULL", default=0)
+        zones = self.db.scalar("SELECT COUNT(DISTINCT zone) FROM sabotage_events WHERE status = 'released'", default=0)
+        replay = teams * REVEAL_STEP + REVEAL_PAUSE
+        return [0.0] + [replay + i * REPLAY_SECONDS for i in range(max(1, zones) + 1)]
+
+    def finale_elapsed(self, ev):
+        """Seconds of the finale that have played: it stands still while the MC holds it."""
+        return (ev["finale_paused_at"] or self.now()) - ev["finale_at"]
+
+    def revealed(self, ev=None):
+        """Has the projector's finale reached its results? Until then no team screen shows a role, a score or a prize."""
+        ev = ev or self.event()
+        if not ev["finale_at"]:
+            return False
+        return self.finale_elapsed(ev) >= self.finale_marks()[-1]
+
     # ------------------------------------------------------------------------------------ shared pieces
     def _event_block(self, ev=None):
         ev = ev or self.event()
@@ -41,7 +67,7 @@ class ViewsMixin:
             "phase": phase_at(rt) if running else ev["status"], "rt": rt, "scale": ev["time_scale"],
             "paused": bool(ev["paused_at"]), "started_at": ev["round_started_at"], "paused_total": ev["paused_total"],
             "paused_at": ev["paused_at"], "total_rounds": self.pack.last_round(), "reveal_open": bool(ev["reveal_open"]),
-            "notice": ev["notice"], "windows": list(config.DROP_WINDOWS), "hard_stop": config.HARD_STOP,
+            "notice": ev["notice"], "finale": bool(ev["finale_at"]), "finale_paused": bool(ev["finale_paused_at"]), "windows": list(config.DROP_WINDOWS), "hard_stop": config.HARD_STOP,
             "round_seconds": config.ROUND_SECONDS, "voting_at": config.VOTING_AT, "voting_lock": config.VOTING_LOCK,
             "discussion_at": config.DISCUSSION_AT, "clue_draft_at": config.CLUE_DRAFT_AT,
         }
@@ -107,7 +133,7 @@ class ViewsMixin:
                                   (number, *eligible), default=0) if eligible else 0
             voting = {"open": running and config.VOTING_AT <= rt < config.VOTING_LOCK and team["status"] == "active",
                       "mine": mine, "candidates": candidates, "modules": list(MODULES),
-                      "ghosts": [card(t) for t in zone_rows if t["status"] != "active"],
+                      "ghosts": [card(t) for t in zone_rows if t["status"] == "ejected"],
                       "turnout": {"cast": cast, "eligible": len(eligible)},
                       "windows": [{"id": i, "label": window_label(i)} for i in (1, 2, 3)]}
             ejection = self.db.one("SELECT * FROM ejections WHERE round_no = ? AND zone = ?", (number, zone))
@@ -122,6 +148,9 @@ class ViewsMixin:
                     resolution["ejected"] = {"id": out["id"], "name": out["name"], "role": out["role"]}  # the role reveal
 
         rows = self.db.query("SELECT round_no, category, points, note FROM scores WHERE team_id = ? ORDER BY round_no, id", (team_id,))
+        revealed = self.revealed(ev)
+        if not revealed:  # survival, quality, votes and the rest each spell out a role: this team's own, or the one it voted for
+            rows = [{**r, "points": r["points"] * OPEN_CATEGORIES[r["category"]]} for r in rows if r["category"] in OPEN_CATEGORIES]
         by_round, lines = {}, {}
         for row in rows:
             bucket = BUCKETS.get(row["category"], "adjustments")
@@ -130,7 +159,7 @@ class ViewsMixin:
             if row["category"] in ("hint", "smear", "penalty", "adjust", "strategy"):
                 lines.setdefault(row["round_no"], []).append({"label": row["note"] or row["category"], "points": row["points"]})
         ranking = sorted(self.db.query("SELECT t.id, COALESCE(SUM(s.points), 0) AS total FROM teams t LEFT JOIN scores s ON s.team_id = t.id WHERE t.zone = ? GROUP BY t.id", (zone,)),
-                         key=lambda r: (-r["total"], r["id"])) if zone else []
+                         key=lambda r: (-r["total"], r["id"])) if zone and revealed else []
         rank = next((i + 1 for i, r in enumerate(ranking) if r["id"] == team_id), None)
 
         used = lambda kind, scope=None: bool(self._uses(team_id, kind, scope)) if scope is not None else bool(self._uses(team_id, kind))
@@ -143,7 +172,7 @@ class ViewsMixin:
             "doctor": {"ok": bool(doctor.get("ok")), "at": team["doctor_at"]} if doctor else None,
             "upload": {"status": upload["status"], "late": bool(upload["late"]), "at": upload["received_at"]} if upload else None,
             "attempts": self.db.scalar("SELECT COUNT(*) FROM audit_log WHERE actor = ? AND kind = 'ship_test' AND ts >= ?", (team_id, ev["round_started_at"] or 0), default=0) if number else 0,
-            "drops": self.db.scalar("SELECT COUNT(*) FROM deliveries d JOIN sabotage_events e ON e.id = d.event_id WHERE d.team_id = ? AND e.round_no = ? AND d.status = 'applied'", (team_id, number), default=0) if number else 0,
+            "drops": self.db.scalar("SELECT COUNT(*) FROM sabotage_events WHERE zone = ? AND round_no = ? AND status = 'released'", (zone, number), default=0) if number else 0,  # the zone's, since an Impostor's own count is always 0
         }
         huddle = None
         if running and zone:
@@ -155,28 +184,37 @@ class ViewsMixin:
             "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev), "huddle": huddle,
             "clue": clue, "history": history, "voting": voting, "resolution": resolution,
             "scores": {"total": round(sum(r["points"] for r in rows), 2), "by_round": by_round, "lines": lines, "rank": rank, "zone_size": len(ranking)},
-            "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": used("buzzer")},
+            "tools": {"scan": used("scan", number), "hint": used("hint", number), "revert": used("revert"), "buzzer": bool(self.db.one("SELECT 1 FROM buzzers WHERE team_id = ?", (team_id,)))},
             "release": {"round": number, "available": running}, "mission": mission,
             "uploads": self.allow_uploads, "demo": self.demo, "workspace": self.ws_summary(team_id),
         }
 
     # ------------------------------------------------------------------------------------ leaderboard, projector
-    def leaderboard(self):
+    def standings(self):
+        """Every team, best first, on exact totals (to the hundredth): what prizes are decided on."""
         rows = self.db.query("SELECT t.id, t.name, t.zone, t.status, COALESCE(SUM(s.points), 0) AS total FROM teams t LEFT JOIN scores s ON s.team_id = t.id WHERE t.zone IS NOT NULL GROUP BY t.id")
         for row in rows:
-            row["total"] = round(row["total"], 1)
-        rows.sort(key=lambda r: (-r["total"], r["id"]))
+            row["total"] = round(row["total"], 2)
+        rows.sort(key=lambda r: (r["status"] == "withdrawn", -r["total"], r["id"]))  # a team that is out ranks below everyone
         return rows
+
+    def leaderboard(self):
+        """The same order with the totals as screens print them, to a tenth. Staff only until the reveal."""
+        return [{**row, "total": round(row["total"], 1)} for row in self.standings()]
+
+    def _public_rows(self):
+        """Who is playing and who is still in, by zone and code. No score and no order that hints at one: totals give roles away."""
+        return self.db.query("SELECT id, name, zone, status FROM teams WHERE zone IS NOT NULL ORDER BY zone, id")
 
     def projector(self):
         ev = self.event()
-        board = self.leaderboard()
+        board = self._public_rows()
         zones = {}
         for row in board:
-            zones.setdefault(row["zone"], []).append(row)
+            zones.setdefault(str(row["zone"]), []).append(row)
         payload = {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev),
-            "leaderboard": {"overall": board[:12], "zones": {str(z): rows[:5] for z, rows in sorted(zones.items())}},
+            "roster": zones,
             "teams": len(board), "ejected": sum(1 for r in board if r["status"] == "ejected"), "demo": self.demo,
         }
         if ev["finale_at"]:
@@ -184,11 +222,11 @@ class ViewsMixin:
         return payload
 
     def board(self):
-        """Every team's standing, for the leaderboard page. Totals and status are public all through the game, as on the
-        projector; a team's role and its fixes / sabotage / votes split appear only after the MC starts the finale."""
+        """The board page. During the game: who is playing and who is still in. Ranks, totals, roles and the fixes / sabotage / votes
+        split appear when the finale on the projector reaches its results, so no phone runs ahead of the reveal wall."""
         ev = self.event()
-        revealed = bool(ev["finale_at"])
-        rows = self.leaderboard()
+        revealed = self.revealed(ev)
+        rows = self.leaderboard() if revealed else self._public_rows()
         split = {}
         if revealed:
             for r in self.db.query("SELECT team_id, category, SUM(points) AS pts FROM scores GROUP BY team_id, category"):
@@ -198,9 +236,9 @@ class ViewsMixin:
         roles = {t["id"]: t["role"] for t in self.db.query("SELECT id, role FROM teams")} if revealed else {}
         out = []
         for i, r in enumerate(rows, 1):
-            row = {"rank": i, "id": r["id"], "name": r["name"], "zone": r["zone"], "status": r["status"], "total": r["total"]}
+            row = {"id": r["id"], "name": r["name"], "zone": r["zone"], "status": r["status"]}
             if revealed:
-                row.update({"role": roles.get(r["id"]), **{k: split.get(r["id"], {}).get(k, 0) for k in ("fixes", "sabotage", "votes")}})
+                row.update({"rank": None if r["status"] == "withdrawn" else i, "total": r["total"], "role": roles.get(r["id"]), **{k: split.get(r["id"], {}).get(k, 0) for k in ("fixes", "sabotage", "votes")}})
             out.append(row)
         zones = {}
         for r in out:
@@ -218,23 +256,24 @@ class ViewsMixin:
             replay.setdefault(str(e["zone"]), []).append({
                 "round": e["round_no"], "at": mmss(e["release_rt"] or 0), "team": e["team_id"], "name": e["name"], "kind": e["kind"],
                 "tier": e["tier"], "module": e["module"], "title": e["title"]})
-        return {"started_at": ev["finale_at"], "teams": teams, "replay": replay, "results": self.results()}
+        return {"started_at": ev["finale_at"], "paused_at": ev["finale_paused_at"], "teams": teams, "replay": replay, "results": self.results()}
 
     # ------------------------------------------------------------------------------------ results and prizes
     def results(self):
         """Prize standings, computed live so the judges can preview them before the finale."""
-        number = self.pack.last_round()
-        totals = {r["id"]: r for r in self.leaderboard()}
-        last = self._finals(number)
         ev = self.event()
+        number = ev["round_no"] if ev["status"] == "finished" else self.pack.last_round()  # an event may end early
+        totals = {r["id"]: r for r in self.standings()}
+        last = self._finals(number)
+        suite = set(self.pack.round(number)["hidden_suite"])  # hidden_suite only: the cascade detectors do not count in the tie-break
         hints = {r["team_id"]: r["n"] for r in self.db.query("SELECT team_id, COUNT(*) AS n FROM tokens WHERE kind = 'hint' GROUP BY team_id")}
         sabotage = {r["team_id"]: r["total"] for r in self.db.query(
             "SELECT team_id, SUM(points) AS total FROM scores WHERE category = 'sabotage' GROUP BY team_id")}
         teams = []
         impostor_total = impostor_active = 0
-        for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL ORDER BY id"):
+        for t in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL AND status != 'withdrawn' ORDER BY id"):
             final = last.get(t["id"])
-            passed = len([p for p in (final["result"].get("passed", []) if final else []) if p.startswith("hidden/")])
+            passed = len([p for p in (final["result"].get("passed", []) if final else []) if p in suite])
             survived = (t["ejected_round"] - 1) if t["ejected_round"] else ev["round_no"]
             teams.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "role": t["role"], "status": t["status"],
                           "total": totals.get(t["id"], {}).get("total", 0), "hidden_passed_r5": passed,
@@ -288,7 +327,9 @@ class ViewsMixin:
         if ejection:
             ejection["tally"] = loads(ejection["tally"], {})
         return {
-            "now": self.now(), "event": self._event_block(ev), "zone": zone, "roster": roster, "events": events, "wildcards": wildcards,
+            "now": self.now(), "event": self._event_block(ev), "zone": zone, "roster": roster, "events": events,
+            "zones": [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")],
+            "wildcards": wildcards,
             "conflicts": conflicts, "clue": clue, "turnout": {"voted": voted, "eligible": len(voters)}, "ejection": ejection,
             "backchannel": [{"round": m["round_no"], "from": m["from_team"], "to": m["to_team"], "text": m["text"]} for m in self.db.query(
                 "SELECT * FROM backchannel WHERE from_team IN (SELECT id FROM teams WHERE zone = ?) ORDER BY id", (zone,))],
@@ -302,6 +343,25 @@ class ViewsMixin:
         }
 
     # ------------------------------------------------------------------------------------ admin console
+    def _round_scoring(self, number):
+        """Count one latest upload per zoned team, including ghosts who still score."""
+        rows = self.db.query(
+            "SELECT latest.status, COUNT(*) AS n FROM teams AS team "
+            "LEFT JOIN submissions AS latest ON latest.id = ("
+            "  SELECT id FROM submissions WHERE team_id = team.id AND round_no = ? "
+            "  ORDER BY received_at DESC, id DESC LIMIT 1"
+            ") WHERE team.zone IS NOT NULL GROUP BY latest.status",
+            (number,),
+        )
+        counts = {row["status"]: row["n"] for row in rows}
+        teams = sum(counts.values())
+        missing = counts.get(None, 0)
+        return {
+            "round": number, "teams": teams, "received": teams - missing, "missing": missing,
+            "scored": counts.get("scored", 0), "queued": counts.get("queued", 0),
+            "running": counts.get("running", 0), "errors": counts.get("error", 0), "late": counts.get("late", 0),
+        }
+
     def admin_overview(self):
         ev = self.event()
         teams = self.db.query("SELECT * FROM teams ORDER BY id")
@@ -314,11 +374,12 @@ class ViewsMixin:
         number = ev["round_no"]
         return {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
-            "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "backup": self.backup_status, "runner": self.runner_name,
+            "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "scoring": self._round_scoring(number),
+            "backup": self.backup_status, "runner": self.runner_name,
             "compiler": {"enabled": self.workspace_enabled and self.code_runs_enabled, **self.ws_queue_stats()},
             "uploads": self.allow_uploads, "round_info": {"organic": len(self.pack.organic(number)) if number and self.pack.round(number) else 0},
             "ready": {"doctor_ok": sum(1 for r in rows if r["doctor"] and r["doctor"].get("ok")), "teams": len(rows)},
-            "late": self.db.query("SELECT id, team_id, round_no, received_at FROM submissions WHERE status = 'late' AND accepted = 0"),
+            "late": self.uploads_to_review(),
             "disputes": self.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 40"),
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
@@ -328,6 +389,80 @@ class ViewsMixin:
             "setup": {"recommended": self.recommended_setup(), "max_zones": config.MAX_ZONES, "max_teams": config.MAX_TEAMS,
                       "workers": config.workers(), "zones_in_use": len({r["zone"] for r in rows if r["zone"]})},
         }
+
+    def upload_history(self, team_id):
+        """Every upload a team sent, newest first, and which one each round is scored on. It shows nothing the upload's own
+        status did not already tell the team."""
+        self.team(team_id)
+        counting = {}
+        rows = self.db.query("SELECT id, round_no, kind, source, received_at, status, late, accepted, language, result FROM submissions "
+                             "WHERE team_id = ? ORDER BY id DESC", (team_id,))
+        # the same rule as _finals, on this team's rows only: every open screen polls this
+        for row in sorted(rows, key=lambda r: (r["received_at"], r["id"])):
+            if row["status"] == "scored" and (not row["late"] or row["accepted"]):
+                counting[row["round_no"]] = row["id"]
+        out = []
+        for row in rows:
+            result = loads(row.pop("result"), None)
+            passed = len([t for t in result["passed"] if t.startswith("hidden/")]) if result and row["status"] == "scored" else None
+            out.append({**row, "late": bool(row["late"]), "accepted": bool(row["accepted"]), "hidden_passed": passed,
+                        "counts": counting.get(row["round_no"]) == row["id"]})
+        return out
+
+    def vote_evidence(self, team_id):
+        """What a team can lay beside its ballot: the patches that reached its own code, its zone's approved clues and its own
+        votes. Nothing it has not already been shown: no sender, no patch title, no kind."""
+        team = self.team(team_id)
+        patches = []
+        if team["role"] == "impostor":
+            # An Impostor's code is never patched. An empty board would say so to anyone looking over their shoulder, so it lists
+            # what reached the crews of the zone, which is what a crew's board beside them shows.
+            query, key = ("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, 'applied' AS status FROM sabotage_events e WHERE e.zone = ? "
+                          "AND EXISTS (SELECT 1 FROM deliveries d WHERE d.event_id = e.id AND d.status != 'skipped') "
+                          "ORDER BY e.round_no DESC, e.window, e.id"), team["zone"]
+        else:
+            query, key = ("SELECT e.round_no, e.window, e.module, e.patch_id, e.diff, d.status FROM deliveries d JOIN sabotage_events e "
+                          "ON e.id = d.event_id WHERE d.team_id = ? AND d.status != 'skipped' ORDER BY e.round_no DESC, e.window, e.id"), team_id
+        for row in self.db.query(query, (key,)):
+            diff = row["diff"]
+            if not diff:  # a catalogue patch: the pack holds its text, and a linked pair touches two modules
+                diff = self.pack.patch_bytes(row["round_no"], row["patch_id"]).decode("utf-8")
+            modules = sorted({path.rsplit("/", 1)[-1].split(".")[0] for path in patch_paths(diff)}) or [row["module"]]
+            patches.append({"round": row["round_no"], "window": row["window"], "when": window_label(row["window"]) if row["window"] else "",
+                            "modules": modules, "merged": row["status"] == "applied"})
+        ev = self.event()
+        # this round's clue is read aloud at the hard stop, however early the moderator approved it
+        heard = ev["round_no"] - 1 if ev["status"] == "running" and self.rt(ev) < config.HARD_STOP else ev["round_no"]
+        clues = self.db.query("SELECT round_no AS round, text FROM clues WHERE zone = ? AND status = 'approved' AND round_no <= ? "
+                              "ORDER BY round_no DESC", (team["zone"], heard))
+        votes = [{"round": v["round_no"], "target": v["target"], "name": self.team(v["target"])["name"] if v["target"] else "Skip"}
+                 for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
+        return {"patches": patches, "clues": clues, "votes": votes}
+
+    def detective_answers(self, team_id):
+        """Every question a Detective has asked and what it was told, newest first. Only the role screen shows it."""
+        return [{"round": row["round_no"], **{k: loads(row["data"], {}).get(k) for k in ("module", "answer")}}
+                for row in self.db.query("SELECT round_no, data FROM tokens WHERE team_id = ? AND kind = 'detective' ORDER BY id DESC", (team_id,))]
+
+    def inbox(self, team_id):
+        """Answers a team was given once: bought hints and its disputes with the rulings. Newest first. It sits on the coding
+        screen, which others can see, so nothing here may name a role: the Detective's answers are on the role screen."""
+        self.team(team_id)
+        items = []
+        for row in self.db.query("SELECT round_no, at, data FROM tokens WHERE team_id = ? AND kind = 'hint'", (team_id,)):
+            items.append({"kind": "hint", "round": row["round_no"], "at": row["at"], "text": "Look in %s." % loads(row["data"], {}).get("module")})
+        for row in self.db.query("SELECT round_no, at, text, status, ruling, ruled_at, logged_by FROM disputes WHERE team_id = ?", (team_id,)):
+            ruled = row["status"] == "ruled"
+            items.append({"kind": "dispute", "round": row["round_no"], "at": row["ruled_at"] if ruled else row["at"],
+                          # a moderator's note is for the judges: the team reads only what it wrote itself, and the ruling
+                          "text": "%s %s" % (row["text"].rstrip(".") + "." if row["logged_by"] == team_id else "Dispute logged in round %d." % row["round_no"],
+                                             "Ruling: " + row["ruling"] if ruled else "Waiting for the judges.")})
+        return sorted(items, key=lambda item: -(item["at"] or 0))
+
+    def uploads_to_review(self):
+        """Late uploads a judge may accept, and a team's latest upload when the scorer crashed on it, to be scored again."""
+        return self.db.query("SELECT id, team_id, round_no, received_at, status FROM submissions s WHERE (status = 'late' AND accepted = 0) OR (status = 'error' AND id = "
+                             "(SELECT MAX(id) FROM submissions n WHERE n.team_id = s.team_id AND n.round_no = s.round_no)) ORDER BY id")
 
     def flagged_submissions(self):
         """Submissions that added code the release never needed (imports of os or atexit, exec, eval ...). Judges clear them."""
@@ -339,7 +474,7 @@ class ViewsMixin:
     # ------------------------------------------------------------------------------------ exports
     def export_csv(self, kind):
         out = io.StringIO()
-        writer = csv.writer(out, lineterminator="\n")
+        writer = SheetWriter(out)
         if kind == "scores":
             writer.writerow(["team", "name", "zone", "role", "round", "category", "points", "ref", "note", "by"])
             for r in self.db.query("SELECT s.*, t.name, t.zone, t.role FROM scores s JOIN teams t ON t.id = s.team_id ORDER BY s.team_id, s.round_no, s.id"):
@@ -347,7 +482,7 @@ class ViewsMixin:
         elif kind == "totals":
             writer.writerow(["rank", "team", "name", "zone", "total"])
             for i, r in enumerate(self.leaderboard(), 1):
-                writer.writerow([i, r["id"], r["name"], r["zone"], r["total"]])
+                writer.writerow(["" if r["status"] == "withdrawn" else i, r["id"], r["name"], r["zone"], r["total"]])
         elif kind == "votes":
             writer.writerow(["round", "zone", "voter", "target", "module", "window", "at"])
             for r in self.db.query("SELECT * FROM votes ORDER BY round_no, zone, voter"):

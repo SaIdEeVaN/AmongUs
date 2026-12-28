@@ -108,7 +108,25 @@ class Client:
             if time.time() < self.until:
                 await asyncio.sleep(1.5)
 
+    async def panels(self, http):
+        """The inbox, upload and evidence panels beside a team's screen poll on their own."""
+        while time.time() < self.until:
+            for panel in ("/api/inbox", "/api/uploads", "/api/evidence"):
+                try:
+                    started = time.perf_counter()
+                    response = await http.get(self.base + panel, headers={"Authorization": "Bearer " + self.token})
+                    if response.status_code != 200:
+                        self.meter.fail("team panels", "HTTP %d" % response.status_code)
+                    else:
+                        self.meter.ok("team panels", time.perf_counter() - started)
+                except REUSED_CONNECTION_DIED:
+                    self.meter.retried += 1
+                except Exception as error:
+                    self.meter.fail("team panels", type(error).__name__)
+            await asyncio.sleep(8)
+
     async def run(self, http):
+        side = asyncio.create_task(self.panels(http)) if self.path == "/api/state" else None
         listener = asyncio.create_task(self.listen())
         try:
             await self.fetch(http)
@@ -126,6 +144,8 @@ class Client:
                 last = time.time()
         finally:
             listener.cancel()
+            if side:
+                side.cancel()
 
 
 class Typist:

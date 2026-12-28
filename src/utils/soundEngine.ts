@@ -27,6 +27,8 @@ class WebAudioGameSynth {
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
+    // Browsers refuse sound before the first click or key press, and log a warning for each try.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
