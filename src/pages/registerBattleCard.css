@@ -1,0 +1,476 @@
+/* ============================================================================
+   Team Registration — Cinematic 3D Metallic Battle Card
+   Uses real extracted transparent WebP armor frame & Red/Cyan 3D crewmates
+   combined with 100% live interactive HTML form controls.
+   ============================================================================ */
+
+/* Desktop proportional Battle Card stage (exact 1048:688 frame aspect ratio) */
+.bc-stage {
+  position: relative;
+  width: 100%;
+  max-width: min(980px, max(780px, calc((100svh - 152px) * 1.52325)));
+  aspect-ratio: 1048 / 688;
+  filter: drop-shadow(0 22px 46px rgba(0, 0, 0, 0.85));
+}
+
+/* Smoked translucent inner viewport glass clipped strictly inside frame bevels */
+.bc-glass-core {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  clip-path: polygon(
+    3.8% 76.2%,
+    3.8% 17.5%,
+    5.6% 12.8%,
+    10% 7.6%,
+    90% 7.6%,
+    94.4% 12.8%,
+    96.2% 17.5%,
+    96.2% 76.2%,
+    93.5% 80.8%,
+    89.3% 83.7%,
+    73.1% 83.7%,
+    70.6% 81.1%,
+    29.4% 81.1%,
+    26.9% 83.7%,
+    10.7% 83.7%,
+    6.5% 80.8%
+  );
+  background:
+    radial-gradient(290px 230px at 22% 76%, rgba(255, 48, 48, 0.28), transparent 72%),
+    radial-gradient(240px 200px at 41% 72%, rgba(0, 229, 255, 0.18), transparent 72%),
+    radial-gradient(360px 260px at 84% 24%, rgba(0, 229, 255, 0.13), transparent 70%),
+    linear-gradient(180deg, rgba(8, 12, 22, 0.8) 0%, rgba(6, 10, 18, 0.66) 54%, rgba(8, 11, 20, 0.86) 100%);
+}
+
+/* Subtle crimson/cyan mist beneath characters inside the Battle Card */
+.bc-fog-left {
+  background:
+    radial-gradient(ellipse 66% 42% at 36% 84%, rgba(255, 55, 65, 0.48) 0%, rgba(160, 28, 48, 0.2) 52%, transparent 78%),
+    radial-gradient(ellipse 56% 36% at 68% 86%, rgba(56, 218, 255, 0.28) 0%, transparent 76%);
+}
+
+/* Seamless radial mist for mobile/tablet stacked card (no rectangular box edge) */
+.bc-fog-mobile {
+  background:
+    radial-gradient(ellipse 58% 40% at 40% 82%, rgba(255, 55, 65, 0.34) 0%, transparent 72%),
+    radial-gradient(ellipse 50% 34% at 62% 84%, rgba(0, 229, 255, 0.24) 0%, transparent 70%);
+}
+
+/* Mobile & Tablet stacked Battle Card preserving exact red-left / cyan-right armor aesthetic */
+.bc-mobile-shell {
+  position: relative;
+  border-radius: 16px;
+  padding: 2px;
+  background: linear-gradient(110deg, #ff3b3b 0%, #445670 38%, #34445b 62%, #00e5ff 100%);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.82),
+    -8px 0 28px rgba(255, 59, 59, 0.18),
+    8px 0 28px rgba(0, 229, 255, 0.18);
+}
+
+.bc-mobile-inner {
+  border-radius: 14px;
+  background:
+    radial-gradient(240px 180px at 18% 22%, rgba(255, 48, 48, 0.18), transparent 72%),
+    radial-gradient(240px 180px at 84% 22%, rgba(0, 229, 255, 0.15), transparent 72%),
+    linear-gradient(180deg, rgba(10, 15, 26, 0.93) 0%, rgba(6, 10, 18, 0.96) 100%);
+}
+
+/* ============================================================================
+   Spaceship Terminal Inputs (Angular Metallic Chamfers, Dark Glass & Plasma Focus)
+   ============================================================================ */
+
+/* Crew Member Accent Pod (visually separates Member 01 Red vs Member 02 Cyan) */
+.bc-crew-pod {
+  position: relative;
+  border-radius: 9px;
+  padding: 4.5px 8px 5px;
+  background: linear-gradient(180deg, rgba(10, 14, 24, 0.86) 0%, rgba(6, 9, 17, 0.92) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.bc-crew-pod::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 999px;
+}
+
+.bc-crew-pod-red {
+  border: 1px solid rgba(255, 68, 68, 0.34);
+  background:
+    radial-gradient(180px 70px at 0% 50%, rgba(255, 59, 59, 0.14), transparent 72%),
+    linear-gradient(180deg, rgba(18, 10, 16, 0.86) 0%, rgba(9, 10, 18, 0.92) 100%);
+}
+
+.bc-crew-pod-red::before {
+  background: linear-gradient(180deg, #ff7a7a, #ff2f2f, #991b1b);
+  box-shadow: 0 0 8px rgba(255, 59, 59, 0.72);
+}
+
+.bc-crew-pod-cyan {
+  border: 1px solid rgba(34, 211, 238, 0.34);
+  background:
+    radial-gradient(180px 70px at 100% 50%, rgba(0, 229, 255, 0.13), transparent 72%),
+    linear-gradient(180deg, rgba(8, 16, 26, 0.86) 0%, rgba(6, 10, 19, 0.92) 100%);
+}
+
+.bc-crew-pod-cyan::before {
+  background: linear-gradient(180deg, #a5f3fc, #22d3ee, #0891b2);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.68);
+}
+
+.bc-pod-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.bc-pod-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+}
+
+/* Chamfered Metallic Terminal Input Shell (1px border bevel via gradient + clip-path) */
+.bc-term-shell {
+  --tc-cut: 7px;
+  position: relative;
+  padding: 1px;
+  background: linear-gradient(125deg, #4b5e7c 0%, #2a374b 50%, #3e526e 100%);
+  clip-path: polygon(
+    var(--tc-cut) 0%,
+    100% 0%,
+    100% calc(100% - var(--tc-cut)),
+    calc(100% - var(--tc-cut)) 100%,
+    0% 100%,
+    0% var(--tc-cut)
+  );
+  transition: background 180ms ease, filter 180ms ease;
+}
+
+.bc-term-shell-red {
+  background: linear-gradient(125deg, rgba(255, 86, 86, 0.62) 0%, rgba(74, 34, 42, 0.9) 55%, rgba(255, 59, 59, 0.42) 100%);
+}
+
+.bc-term-shell-cyan {
+  background: linear-gradient(125deg, rgba(34, 211, 238, 0.58) 0%, rgba(24, 52, 72, 0.9) 55%, rgba(0, 229, 255, 0.44) 100%);
+}
+
+.bc-term-shell-neutral:focus-within {
+  background: linear-gradient(115deg, #ff4b4b 0%, #64748b 45%, #22d3ee 100%);
+  filter: drop-shadow(0 0 7px rgba(34, 211, 238, 0.34));
+}
+
+.bc-term-shell-red:focus-within {
+  background: linear-gradient(115deg, #ff9999 0%, #ff3b3b 52%, #e11d48 100%);
+  filter: drop-shadow(0 0 8px rgba(255, 59, 59, 0.48));
+}
+
+.bc-term-shell-cyan:focus-within {
+  background: linear-gradient(115deg, #a5f3fc 0%, #22d3ee 52%, #0284c7 100%);
+  filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.46));
+}
+
+.bc-term-shell[data-invalid='true'] {
+  background: linear-gradient(115deg, #ff7a7a 0%, #ef4444 55%, #b91c1c 100%) !important;
+  filter: drop-shadow(0 0 6px rgba(255, 59, 59, 0.42));
+}
+
+.bc-term-inner {
+  --tc-cut-in: 6px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 29px;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, rgba(6, 10, 18, 0.96) 0%, rgba(11, 17, 29, 0.93) 100%);
+  clip-path: polygon(
+    var(--tc-cut-in) 0%,
+    100% 0%,
+    100% calc(100% - var(--tc-cut-in)),
+    calc(100% - var(--tc-cut-in)) 100%,
+    0% 100%,
+    0% var(--tc-cut-in)
+  );
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* Integrated bottom illumination bar sliding open when typing / focused */
+.bc-term-inner::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 8px;
+  bottom: 0;
+  height: 1.5px;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.bc-term-shell-neutral .bc-term-inner::after {
+  background: linear-gradient(90deg, #ff4b4b, #e2e8f0, #22d3ee);
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.7);
+}
+
+.bc-term-shell-red .bc-term-inner::after {
+  background: linear-gradient(90deg, transparent, #ff5c5c, #ffd1d1, #ff5c5c, transparent);
+  box-shadow: 0 0 6px rgba(255, 59, 59, 0.85);
+}
+
+.bc-term-shell-cyan .bc-term-inner::after {
+  background: linear-gradient(90deg, transparent, #22d3ee, #cffafe, #22d3ee, transparent);
+  box-shadow: 0 0 6px rgba(0, 229, 255, 0.85);
+}
+
+.bc-term-shell:focus-within .bc-term-inner::after {
+  transform: scaleX(1);
+}
+
+/* Integrated left icon bay inside each terminal input */
+.bc-term-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 100%;
+  flex-shrink: 0;
+  border-right: 1px solid rgba(100, 116, 139, 0.25);
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.bc-term-shell-neutral .bc-term-icon {
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.06);
+}
+
+.bc-term-shell-neutral:focus-within .bc-term-icon {
+  color: #67e8f9;
+  background: rgba(34, 211, 238, 0.08);
+}
+
+.bc-term-shell-red .bc-term-icon {
+  color: #ff6b6b;
+  background: rgba(255, 59, 59, 0.08);
+  border-right-color: rgba(255, 59, 59, 0.24);
+}
+
+.bc-term-shell-red:focus-within .bc-term-icon {
+  color: #ffc2c2;
+  background: rgba(255, 59, 59, 0.16);
+}
+
+.bc-term-shell-cyan .bc-term-icon {
+  color: #22d3ee;
+  background: rgba(0, 229, 255, 0.08);
+  border-right-color: rgba(0, 229, 255, 0.24);
+}
+
+.bc-term-shell-cyan:focus-within .bc-term-icon {
+  color: #cffafe;
+  background: rgba(0, 229, 255, 0.15);
+}
+
+.bc-term-shell[data-invalid='true'] .bc-term-icon {
+  color: #ff8a8a;
+}
+
+/* Bare frameless native input resting inside the bespoke terminal housing */
+.bc-term-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  padding: 0 9px;
+}
+
+.bc-term-input::placeholder {
+  color: #7c8da8;
+  font-weight: 500;
+  font-size: 11px;
+}
+
+/* Autofill dark override so Chrome never paints ugly white/yellow boxes */
+.bc-term-input:-webkit-autofill,
+.bc-term-input:-webkit-autofill:hover,
+.bc-term-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #f8fafc;
+  -webkit-box-shadow: 0 0 0 40px #080d18 inset;
+  caret-color: #22d3ee;
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Active focus indicator dot */
+.bc-term-pulse-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  margin-right: 7px;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.bc-term-shell:focus-within .bc-term-pulse-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (max-width: 639px) {
+  .bc-term-inner {
+    height: 36px;
+  }
+  .bc-term-input {
+    font-size: 13.5px;
+  }
+  .bc-term-input::placeholder {
+    font-size: 12.5px;
+  }
+}
+
+/* Sci-fi validation readout */
+.bc-err-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #ff8e8e;
+  letter-spacing: 0.01em;
+}
+
+/* Subtle glass shimmer only inside focused terminal dot */
+@media (prefers-reduced-motion: reduce) {
+  .bc-term-shell,
+  .bc-term-inner::after,
+  .bc-term-icon,
+  .bc-term-pulse-dot {
+    transition: none !important;
+  }
+}
+
+/* Large crimson illuminated hexagonal mechanical REGISTER CREW button */
+.bc-submit-shell {
+  --bs-c: 14px;
+  position: relative;
+  padding: 2px;
+  background: linear-gradient(180deg, #ff7a7a 0%, #ff3232 48%, #991b1b 100%);
+  clip-path: polygon(
+    var(--bs-c) 0%,
+    calc(100% - var(--bs-c)) 0%,
+    100% 50%,
+    calc(100% - var(--bs-c)) 100%,
+    var(--bs-c) 100%,
+    0% 50%
+  );
+  filter: drop-shadow(0 0 14px rgba(255, 42, 42, 0.62));
+  transition: filter 160ms ease, transform 120ms ease;
+}
+
+.bc-submit-btn {
+  --bi-c: 12px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  color: #ffffff;
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(255, 92, 92, 0.5) 0%, rgba(204, 18, 28, 0.92) 55%, rgba(124, 11, 20, 0.98) 100%);
+  clip-path: polygon(
+    var(--bi-c) 0%,
+    calc(100% - var(--bi-c)) 0%,
+    100% 50%,
+    calc(100% - var(--bi-c)) 100%,
+    var(--bi-c) 100%,
+    0% 50%
+  );
+  box-shadow:
+    inset 0 2px 0 rgba(255, 200, 200, 0.45),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.bc-submit-shell:hover:not(:has(button:disabled)) {
+  filter: drop-shadow(0 0 20px rgba(255, 59, 59, 0.9));
+  transform: translateY(-1px);
+}
+
+.bc-submit-shell:active:not(:has(button:disabled)) {
+  transform: translateY(1.5px);
+}
+
+.bc-submit-btn:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.45) brightness(0.8);
+}
+
+/* Subtle realistic breathing / idle motion on crewmates */
+@keyframes bcCrewRedIdle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.012);
+  }
+}
+
+@keyframes bcCrewCyanIdle {
+  0%,
+  100% {
+    transform: translate3d(0, -1.5px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 1.5px, 0) scale(1.01);
+  }
+}
+
+.bc-idle-red {
+  animation: bcCrewRedIdle 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.bc-idle-cyan {
+  animation: bcCrewCyanIdle 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bc-idle-red,
+  .bc-idle-cyan {
+    animation: none !important;
+  }
+}
