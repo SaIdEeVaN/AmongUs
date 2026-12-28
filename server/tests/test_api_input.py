@@ -116,7 +116,7 @@ def test_exports_hold_no_formulas(bare):
             "tier": "beginner", "consent": True}
     team = bare.post({}, "/api/register", body).json()["team"]["id"]
     bare.post(bare.staff("judge1"), "/api/admin/adjust", {"team": team, "points": -5, "reason": "a\r=1+1"})
-    for kind in ("registrations", "scores", "totals", "roles", "audit"):
+    for kind in ("registrations", "scores", "totals", "roles", "audit","incidents"):
         text = bare.get(bare.staff("admin"), "/api/admin/export/%s.csv" % kind).text
         for row in csv.reader(io.StringIO(text, newline="")):
             for value in row:

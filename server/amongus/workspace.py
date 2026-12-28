@@ -716,7 +716,7 @@ class WorkspaceMixin:
         if self.setting(key):
             return 0
         sent = 0
-        for row in self.db.query("SELECT w.team_id FROM workspaces w JOIN teams t ON t.id = w.team_id WHERE w.round_no = ? AND t.status != 'withdrawn' "
+        for row in self.db.query("SELECT w.team_id FROM workspaces w JOIN teams t ON t.id = w.team_id WHERE w.round_no = ? AND t.status = 'active' "
                                  "ORDER BY w.team_id", (number,)):
             try:
                 if self._ws_unused(row["team_id"], number):

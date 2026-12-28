@@ -206,6 +206,8 @@ class GameCore:
             self._succeeded(everywhere, total)
             if team["status"] == "withdrawn":
                 raise GameError("This team has been withdrawn from the event. Ask a moderator.", 403)
+            if team["status"] == "suspended":
+                raise GameError("This team is temporarily suspended.", 403)
             return self._open_team_session(team)
 
     def _open_team_session(self, team):
@@ -485,10 +487,19 @@ class GameCore:
             candidates = [d for bug in self.pack.organic(number) for d in bug["detect"]]
             double = random.Random("%s:%d" % (ev["seed"], number)).choice(sorted(candidates))
         with self.db.tx():
+            expired = self.db.query(
+        "SELECT id FROM teams WHERE status = 'suspended' AND suspended_until_round < ?",
+        (number,))
+            self.db.execute(
+        "UPDATE teams SET status = 'active', suspended_until_round = NULL "
+        "WHERE status = 'suspended' AND suspended_until_round < ?",
+        (number,))
+            for team in expired:
+                self.db.audit(actor, "team_suspension_expired", team["id"], {"round": number})
             self.db.execute("UPDATE event SET status = 'running', round_no = ?, round_started_at = ?, paused_at = NULL, paused_total = 0 WHERE id = 1",
-                            (number, self.now()))
+                    (number, self.now()))
             self.db.execute("INSERT OR REPLACE INTO rounds (round_no, started_at, chaos, double_test) VALUES (?, ?, ?, ?)",
-                            (number, self.now(), chaos, double))
+                    (number, self.now(), chaos, double))
             self.db.audit(actor, "round_start", str(number))
         self.touch()
 
@@ -696,7 +707,7 @@ class GameCore:
         self.db.audit("system", "hard_stop", str(number))
 
     def _tally(self, number):
-        gone = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE status = 'withdrawn'")}
+        gone = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE status != 'active'")}
         for zone in [r["zone"] for r in self.db.query("SELECT DISTINCT zone FROM teams WHERE zone IS NOT NULL ORDER BY zone")]:
             voters = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active'", (zone,))}
             ballots = [(v["voter"], v["target"]) for v in self.db.query("SELECT voter, target FROM votes WHERE round_no = ? AND zone = ?", (number, zone))
@@ -761,7 +772,20 @@ class GameCore:
         overrides = self.db.query("SELECT * FROM overrides WHERE round_no = ?", (round_no,))
         facts = {}
         gone = set()
+        suspended = {
+            r["team_id"]
+            for r in self.db.query(
+                "SELECT DISTINCT team_id FROM disciplinary_incidents "
+                "WHERE action = 'suspension' "
+                "AND suspension_start_round <= ? "
+                "AND suspension_until_round >= ?",
+                (round_no, round_no)
+            )
+        }
         for team in self.db.query("SELECT * FROM teams WHERE zone IS NOT NULL"):
+            if team["id"] in suspended:
+                gone.add(team["id"])
+                continue
             if team["withdrawn_round"] is not None and team["withdrawn_round"] <= round_no:
                 gone.add(team["id"])
                 continue

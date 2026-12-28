@@ -112,6 +112,23 @@ CREATE TABLE IF NOT EXISTS disputes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER, team_id TEXT, zone INTEGER, text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', ruling TEXT, logged_by TEXT, at REAL, ruled_by TEXT, ruled_at REAL
 );
+CREATE TABLE IF NOT EXISTS disciplinary_incidents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id TEXT NOT NULL,
+  incident_no INTEGER NOT NULL,
+  round_no INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  action TEXT NOT NULL,
+  penalty_points REAL,
+  suspension_rounds INTEGER,
+  suspension_start_round INTEGER,
+  suspension_until_round INTEGER,
+  logged_by TEXT NOT NULL,
+  at REAL NOT NULL,
+  UNIQUE(team_id, incident_no)
+);
+CREATE INDEX IF NOT EXISTS idx_incidents_team
+ON disciplinary_incidents (team_id, incident_no);
 -- the team state counts a team's `ship test` runs for the round: without this it would scan the whole log on every poll
 CREATE INDEX IF NOT EXISTS idx_audit_actor_kind ON audit_log (actor, kind, ts);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -141,6 +158,9 @@ ADDED_COLUMNS = (
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "last_run_at", "REAL"),
+    ("teams", "suspended_until_round", "INTEGER"),
+    ("disciplinary_incidents", "suspension_start_round", "INTEGER"),
+    ("disciplinary_incidents", "suspension_until_round", "INTEGER"),
 )
 
 
