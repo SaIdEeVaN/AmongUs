@@ -30,7 +30,7 @@ jobs:
           FAILED=""
 
           for ref in $(git ls-remote --heads origin | awk '{print $2}' | sed 's|^refs/heads/||'); do
-            if [ "$ref" = "main" ]; then
+            if [ "$ref" = "main" ] || [ "$ref" = "to-do-list" ]; then
               continue
             fi
 
