@@ -1,0 +1,6216 @@
+{
+  "components": {
+    "schemas": {
+      "AuditAction": {
+        "description": "High-value audited actions recorded in the append-only audit log.",
+        "enum": [
+          "submission_received",
+          "submission_rejected",
+          "submission_status_changed",
+          "submission_cancelled",
+          "reactor_check_requested",
+          "flaky_test_overridden",
+          "ledger_transaction_posted",
+          "strategy_score_posted",
+          "role_leak_voided",
+          "ballot_cast",
+          "vote_tallied",
+          "ejection_confirmed",
+          "ejection_rejected",
+          "tie_break_resolved",
+          "prize_results_published",
+          "export_generated",
+          "manual_fallback_imported"
+        ],
+        "title": "AuditAction",
+        "type": "string"
+      },
+      "AuditEventResponse": {
+        "additionalProperties": false,
+        "description": "Audit log entry returned to authorized admin/judge queries.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AuditAction"
+          },
+          "actor_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Actor Id",
+            "type": "string"
+          },
+          "actor_role": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Actor Role",
+            "type": "string"
+          },
+          "audit_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Audit Id",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "occurred_at_utc": {
+            "format": "date-time",
+            "title": "Occurred At Utc",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "resource_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_type": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Resource Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_id",
+          "event_id",
+          "action",
+          "actor_id",
+          "actor_role",
+          "resource_type",
+          "resource_id",
+          "occurred_at_utc"
+        ],
+        "title": "AuditEventResponse",
+        "type": "object"
+      },
+      "BallotCreateRequest": {
+        "additionalProperties": false,
+        "description": "Team ballot submission payload (27:30-29:00 window).",
+        "properties": {
+          "drop_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DropWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "is_skip": {
+            "default": false,
+            "title": "Is Skip",
+            "type": "boolean"
+          },
+          "module_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrbitMartModule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suspect_team_id": {
+            "anyOf": [
+              {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Team Id"
+          }
+        },
+        "required": [
+          "event_id",
+          "idempotency_key"
+        ],
+        "title": "BallotCreateRequest",
+        "type": "object"
+      },
+      "BallotReceiptResponse": {
+        "additionalProperties": false,
+        "description": "Receipt returned after a ballot is accepted (does not reveal other teams' votes).",
+        "properties": {
+          "ballot_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Ballot Id",
+            "type": "string"
+          },
+          "cast_at_utc": {
+            "format": "date-time",
+            "title": "Cast At Utc",
+            "type": "string"
+          },
+          "drop_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DropWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_skip": {
+            "title": "Is Skip",
+            "type": "boolean"
+          },
+          "module_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrbitMartModule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "suspect_team_id": {
+            "anyOf": [
+              {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Team Id"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ballot_id",
+          "round_id",
+          "zone_id",
+          "is_skip",
+          "cast_at_utc"
+        ],
+        "title": "BallotReceiptResponse",
+        "type": "object"
+      },
+      "Body_upload_submission_zip_api_v1_submissions_upload_post": {
+        "properties": {
+          "client_commit_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{7,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Commit Sha"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "ZIP archive of allowlisted source files",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "is_reactor_check": {
+            "default": false,
+            "title": "Is Reactor Check",
+            "type": "boolean"
+          },
+          "round_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SubmissionSource"
+          }
+        },
+        "required": [
+          "file",
+          "round_id",
+          "source"
+        ],
+        "title": "Body_upload_submission_zip_api_v1_submissions_upload_post",
+        "type": "object"
+      },
+      "CertificateEntryResponse": {
+        "additionalProperties": false,
+        "description": "Certificate list entry (top team per zone and best Detective).",
+        "properties": {
+          "certificate_kind": {
+            "$ref": "#/components/schemas/CertificateKind"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "team_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Team Name",
+            "type": "string"
+          },
+          "tie_break_status": {
+            "$ref": "#/components/schemas/TieBreakStatus"
+          },
+          "total_points": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Points"
+          },
+          "zone_id": {
+            "anyOf": [
+              {
+                "description": "Stable zone ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zone Id"
+          }
+        },
+        "required": [
+          "certificate_kind",
+          "team_id",
+          "team_name",
+          "tie_break_status"
+        ],
+        "title": "CertificateEntryResponse",
+        "type": "object"
+      },
+      "CertificateKind": {
+        "description": "Certificate award categories defined in Module 5.",
+        "enum": [
+          "top_team_in_zone",
+          "best_detective"
+        ],
+        "title": "CertificateKind",
+        "type": "string"
+      },
+      "ChaosCard": {
+        "description": "Per-round chaos card types (R1 none, R2-R5 per Member 2 spec).",
+        "enum": [
+          "none",
+          "comms_down",
+          "driver_swap",
+          "radio_silence",
+          "double_time"
+        ],
+        "title": "ChaosCard",
+        "type": "string"
+      },
+      "DependencyStatus": {
+        "additionalProperties": false,
+        "description": "Status of a single runtime dependency check.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "disabled",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "required"
+        ],
+        "title": "DependencyStatus",
+        "type": "object"
+      },
+      "DropWindow": {
+        "description": "Official sabotage drop windows within each round (relative to 00:00).",
+        "enum": [
+          "04:00",
+          "09:00",
+          "14:00"
+        ],
+        "title": "DropWindow",
+        "type": "string"
+      },
+      "EjectionConfirmRequest": {
+        "additionalProperties": false,
+        "description": "Moderator decision confirming or rejecting the tallied ejection.",
+        "properties": {
+          "decision": {
+            "enum": [
+              "confirm",
+              "reject"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "zone_id",
+          "decision",
+          "idempotency_key"
+        ],
+        "title": "EjectionConfirmRequest",
+        "type": "object"
+      },
+      "EjectionConfirmationStatus": {
+        "description": "Two-step moderator confirmation state for ejections.",
+        "enum": [
+          "not_applicable",
+          "pending_confirmation",
+          "confirmed",
+          "rejected"
+        ],
+        "title": "EjectionConfirmationStatus",
+        "type": "string"
+      },
+      "EjectionOutcome": {
+        "description": "Result of vote tally before moderator confirmation.",
+        "enum": [
+          "no_quorum",
+          "tie",
+          "skip_led",
+          "candidate_selected"
+        ],
+        "title": "EjectionOutcome",
+        "type": "string"
+      },
+      "EjectionResponse": {
+        "additionalProperties": false,
+        "description": "Ejection confirmation status response (role revealed only once confirmed).",
+        "properties": {
+          "confirmation_status": {
+            "$ref": "#/components/schemas/EjectionConfirmationStatus"
+          },
+          "confirmed_at_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At Utc"
+          },
+          "ejection_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Ejection Id",
+            "type": "string"
+          },
+          "revealed_role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamRole"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "target_team_id": {
+            "anyOf": [
+              {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Team Id"
+          },
+          "vote_outcome": {
+            "$ref": "#/components/schemas/EjectionOutcome"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ejection_id",
+          "round_id",
+          "zone_id",
+          "vote_outcome",
+          "confirmation_status"
+        ],
+        "title": "EjectionResponse",
+        "type": "object"
+      },
+      "FlakyTestOverrideRequest": {
+        "additionalProperties": false,
+        "description": "Judge override for a flaky test (mandatory logged reason).",
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "override_outcome": {
+            "$ref": "#/components/schemas/TestOutcome"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "submission_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "test_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Test Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "test_id",
+          "override_outcome",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "FlakyTestOverrideRequest",
+        "type": "object"
+      },
+      "GoogleFormsVoteImportRequest": {
+        "additionalProperties": false,
+        "description": "Staff request importing a Google Forms fallback vote CSV for one zone/round.",
+        "properties": {
+          "csv_text": {
+            "maxLength": 1048576,
+            "minLength": 1,
+            "title": "Csv Text",
+            "type": "string"
+          },
+          "dry_run": {
+            "default": false,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "zone_id",
+          "csv_text"
+        ],
+        "title": "GoogleFormsVoteImportRequest",
+        "type": "object"
+      },
+      "GoogleFormsVoteImportResponse": {
+        "additionalProperties": false,
+        "description": "Summary returned after validating or importing a Google Forms fallback CSV.",
+        "properties": {
+          "ballot_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ballot Ids",
+            "type": "array"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "imported_count": {
+            "minimum": 0.0,
+            "title": "Imported Count",
+            "type": "integer"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "skipped_existing_count": {
+            "minimum": 0.0,
+            "title": "Skipped Existing Count",
+            "type": "integer"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "zone_id",
+          "imported_count",
+          "skipped_existing_count",
+          "dry_run",
+          "ballot_ids"
+        ],
+        "title": "GoogleFormsVoteImportResponse",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "JobPriorityLane": {
+        "description": "Scheduling lanes ensuring Reactor checks do not starve behind batch uploads.",
+        "enum": [
+          "reactor_fix",
+          "standard_submission",
+          "round_end_batch",
+          "rejudge"
+        ],
+        "title": "JobPriorityLane",
+        "type": "string"
+      },
+      "JobStatus": {
+        "description": "Durable queue state machine for background scoring jobs.",
+        "enum": [
+          "pending",
+          "leased",
+          "running",
+          "completed",
+          "retry_wait",
+          "failed_final",
+          "dead_letter",
+          "superseded",
+          "cancelled"
+        ],
+        "title": "JobStatus",
+        "type": "string"
+      },
+      "LeaderboardEntryPublic": {
+        "additionalProperties": false,
+        "description": "Public/projector/team-portal leaderboard row \u2014 structurally omits `role`.",
+        "properties": {
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "team_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Team Name",
+            "type": "string"
+          },
+          "tie_break_status": {
+            "$ref": "#/components/schemas/TieBreakStatus"
+          },
+          "total_points": {
+            "title": "Total Points",
+            "type": "string"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "team_id",
+          "team_name",
+          "zone_id",
+          "total_points",
+          "tie_break_status"
+        ],
+        "title": "LeaderboardEntryPublic",
+        "type": "object"
+      },
+      "LeaderboardEntryRevealed": {
+        "additionalProperties": false,
+        "description": "Finale-only revealed leaderboard row including team role and tie-break details.",
+        "properties": {
+          "hint_tokens_used": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hint Tokens Used"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "revealed_role": {
+            "$ref": "#/components/schemas/TeamRole"
+          },
+          "round_5_hidden_tests_passed": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round 5 Hidden Tests Passed"
+          },
+          "rounds_survived": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounds Survived"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "team_name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Team Name",
+            "type": "string"
+          },
+          "tie_break_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tie Break Reason"
+          },
+          "tie_break_status": {
+            "$ref": "#/components/schemas/TieBreakStatus"
+          },
+          "total_points": {
+            "title": "Total Points",
+            "type": "string"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "team_id",
+          "team_name",
+          "zone_id",
+          "total_points",
+          "revealed_role",
+          "tie_break_status"
+        ],
+        "title": "LeaderboardEntryRevealed",
+        "type": "object"
+      },
+      "LedgerSourceSystem": {
+        "description": "Module/actor originating a centralized ledger transaction.",
+        "enum": [
+          "member_1_platform",
+          "member_2_round_engine",
+          "member_3_sabotage",
+          "member_6_scoring",
+          "member_6_voting",
+          "member_8_judge_admin"
+        ],
+        "title": "LedgerSourceSystem",
+        "type": "string"
+      },
+      "LivenessResponse": {
+        "additionalProperties": false,
+        "description": "Response returned by liveness probe endpoints.",
+        "properties": {
+          "environment": {
+            "title": "Environment",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "title": "Timestamp Utc",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version",
+          "environment",
+          "timestamp_utc"
+        ],
+        "title": "LivenessResponse",
+        "type": "object"
+      },
+      "OrbitMartModule": {
+        "description": "PROVISIONAL Orbit Mart application modules (per Member 5 spec).",
+        "enum": [
+          "billing",
+          "inventory",
+          "accounts",
+          "shipping",
+          "reports"
+        ],
+        "title": "OrbitMartModule",
+        "type": "string"
+      },
+      "PaginatedLeaderboardPublicResponse": {
+        "additionalProperties": false,
+        "description": "Paginated anti-spoiler team leaderboard (zero role fields).",
+        "properties": {
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardEntryPublic"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "has_next"
+        ],
+        "title": "PaginatedLeaderboardPublicResponse",
+        "type": "object"
+      },
+      "PaginatedLeaderboardRevealedResponse": {
+        "additionalProperties": false,
+        "description": "Paginated finale-only revealed leaderboard.",
+        "properties": {
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeaderboardEntryRevealed"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "has_next"
+        ],
+        "title": "PaginatedLeaderboardRevealedResponse",
+        "type": "object"
+      },
+      "PaginatedZoneLeaderboardResponse": {
+        "additionalProperties": false,
+        "description": "Paginated zone leaderboard.",
+        "properties": {
+          "has_next": {
+            "title": "Has Next",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneLeaderboardEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "has_next"
+        ],
+        "title": "PaginatedZoneLeaderboardResponse",
+        "type": "object"
+      },
+      "PrizeBracket": {
+        "description": "Prize rule bracket determined by surviving Impostor share S after round 5.",
+        "enum": [
+          "impostor_high",
+          "balanced",
+          "crewmate_dominant"
+        ],
+        "title": "PrizeBracket",
+        "type": "string"
+      },
+      "PrizeResultResponse": {
+        "additionalProperties": false,
+        "description": "Post-round-5 prize evaluation response.",
+        "properties": {
+          "active_impostor_count": {
+            "minimum": 0.0,
+            "title": "Active Impostor Count",
+            "type": "integer"
+          },
+          "bracket": {
+            "$ref": "#/components/schemas/PrizeBracket"
+          },
+          "calculation_sha256": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 64,
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation Sha256"
+          },
+          "evaluated_at_utc": {
+            "format": "date-time",
+            "title": "Evaluated At Utc",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "surviving_impostor_share": {
+            "title": "Surviving Impostor Share",
+            "type": "string"
+          },
+          "tied_candidates_by_place": {
+            "additionalProperties": {
+              "items": {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Tied Candidates By Place",
+            "type": "object"
+          },
+          "total_impostor_count": {
+            "minimum": 1.0,
+            "title": "Total Impostor Count",
+            "type": "integer"
+          },
+          "winners": {
+            "items": {
+              "$ref": "#/components/schemas/PrizeWinnerSlot"
+            },
+            "title": "Winners",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_id",
+          "active_impostor_count",
+          "total_impostor_count",
+          "surviving_impostor_share",
+          "bracket",
+          "winners",
+          "evaluated_at_utc"
+        ],
+        "title": "PrizeResultResponse",
+        "type": "object"
+      },
+      "PrizeWinnerSlot": {
+        "additionalProperties": false,
+        "description": "Single prize slot determined after round 5 (amount nullable where PDF leaves TBD).",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 8,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "place": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Place",
+            "type": "integer"
+          },
+          "target_role": {
+            "$ref": "#/components/schemas/TeamRole"
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Id"
+          },
+          "tie_break_status": {
+            "$ref": "#/components/schemas/TieBreakStatus",
+            "default": "resolved"
+          }
+        },
+        "required": [
+          "place",
+          "target_role"
+        ],
+        "title": "PrizeWinnerSlot",
+        "type": "object"
+      },
+      "ProblemDetailsResponse": {
+        "additionalProperties": false,
+        "description": "RFC 7807 Problem Details error envelope returned by all error handlers.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "status": {
+            "maximum": 599.0,
+            "minimum": 400.0,
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance"
+        ],
+        "title": "ProblemDetailsResponse",
+        "type": "object"
+      },
+      "QueueMetricsResponse": {
+        "additionalProperties": false,
+        "description": "Live durable scoring queue monitoring snapshot (staff only).",
+        "properties": {
+          "active_depth": {
+            "title": "Active Depth",
+            "type": "integer"
+          },
+          "counts_by_lane_active": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Lane Active",
+            "type": "object"
+          },
+          "counts_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts By Status",
+            "type": "object"
+          },
+          "max_queue_depth": {
+            "title": "Max Queue Depth",
+            "type": "integer"
+          },
+          "oldest_pending_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Pending Age Seconds"
+          },
+          "utilization_ratio": {
+            "title": "Utilization Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "counts_by_status",
+          "counts_by_lane_active",
+          "active_depth",
+          "max_queue_depth",
+          "utilization_ratio",
+          "oldest_pending_age_seconds"
+        ],
+        "title": "QueueMetricsResponse",
+        "type": "object"
+      },
+      "ReactorCheckRequest": {
+        "additionalProperties": false,
+        "description": "PROVISIONAL on-demand Reactor fix check request (Member 2 / Member 7).",
+        "properties": {
+          "archive_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Archive Sha256",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "sabotage_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Sabotage Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "sabotage_id",
+          "archive_sha256",
+          "idempotency_key"
+        ],
+        "title": "ReactorCheckRequest",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "additionalProperties": false,
+        "description": "Response returned by the readiness probe endpoint.",
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyStatus"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "not_ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "timestamp_utc": {
+            "title": "Timestamp Utc",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service",
+          "version",
+          "timestamp_utc",
+          "checks"
+        ],
+        "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RoleLeakVoidRequest": {
+        "additionalProperties": false,
+        "description": "Admin request to void role-based points after a role leak.",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "round_id": {
+            "anyOf": [
+              {
+                "description": "Stable round ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
+          "scope": {
+            "enum": [
+              "round",
+              "game",
+              "selected_transactions"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "transaction_ids": {
+            "default": [],
+            "items": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "type": "string"
+            },
+            "title": "Transaction Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_id",
+          "team_id",
+          "scope",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "RoleLeakVoidRequest",
+        "type": "object"
+      },
+      "RoundEndTriggerRequest": {
+        "additionalProperties": false,
+        "description": "PROVISIONAL Member 2 trigger fired at 22:00 hard stop or 29:00 vote tally.",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "trigger_type": {
+            "pattern": "^(hard_stop_score|vote_tally)$",
+            "title": "Trigger Type",
+            "type": "string"
+          },
+          "triggered_at_utc": {
+            "format": "date-time",
+            "title": "Triggered At Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "trigger_type",
+          "triggered_at_utc",
+          "idempotency_key"
+        ],
+        "title": "RoundEndTriggerRequest",
+        "type": "object"
+      },
+      "RoundStartRequest": {
+        "additionalProperties": false,
+        "description": "PROVISIONAL Member 2 trigger declaring round start timestamps and chaos card.",
+        "properties": {
+          "chaos_card": {
+            "$ref": "#/components/schemas/ChaosCard",
+            "default": "none"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "hard_stop_at_utc": {
+            "format": "date-time",
+            "title": "Hard Stop At Utc",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "is_double_time": {
+            "default": false,
+            "title": "Is Double Time",
+            "type": "boolean"
+          },
+          "round_end_at_utc": {
+            "format": "date-time",
+            "title": "Round End At Utc",
+            "type": "string"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "round_number": {
+            "description": "Official game round number (1-5)",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Round Number",
+            "type": "integer"
+          },
+          "started_at_utc": {
+            "format": "date-time",
+            "title": "Started At Utc",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "voting_close_at_utc": {
+            "format": "date-time",
+            "title": "Voting Close At Utc",
+            "type": "string"
+          },
+          "voting_open_at_utc": {
+            "format": "date-time",
+            "title": "Voting Open At Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "round_number",
+          "title",
+          "started_at_utc",
+          "hard_stop_at_utc",
+          "voting_open_at_utc",
+          "voting_close_at_utc",
+          "round_end_at_utc",
+          "idempotency_key"
+        ],
+        "title": "RoundStartRequest",
+        "type": "object"
+      },
+      "SabotageChangeType": {
+        "description": "Eight reusable sabotage patterns listed in Member 5 spec (provisional).",
+        "enum": [
+          "constant_change",
+          "off_by_one",
+          "flipped_comparison",
+          "wrong_rounding",
+          "swapped_arguments",
+          "missing_validation",
+          "stale_cache",
+          "timezone_offset",
+          "wildcard",
+          "red_herring"
+        ],
+        "title": "SabotageChangeType",
+        "type": "string"
+      },
+      "SabotageEventIngestRequest": {
+        "additionalProperties": false,
+        "description": "PROVISIONAL Member 3 sabotage event payload.",
+        "properties": {
+          "cascade_pair_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cascade Pair Id"
+          },
+          "change_type": {
+            "$ref": "#/components/schemas/SabotageChangeType"
+          },
+          "drop_window": {
+            "$ref": "#/components/schemas/DropWindow"
+          },
+          "dropped_at_utc": {
+            "format": "date-time",
+            "title": "Dropped At Utc",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "heat": {
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Heat",
+            "type": "integer"
+          },
+          "hidden_test_ids": {
+            "default": [],
+            "items": {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Hidden Test Ids",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "impostor_team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Impostor Team Id",
+            "type": "string"
+          },
+          "is_cascade": {
+            "default": false,
+            "title": "Is Cascade",
+            "type": "boolean"
+          },
+          "is_last_stand": {
+            "default": false,
+            "title": "Is Last Stand",
+            "type": "boolean"
+          },
+          "is_reactor": {
+            "default": false,
+            "title": "Is Reactor",
+            "type": "boolean"
+          },
+          "is_red_herring": {
+            "default": false,
+            "title": "Is Red Herring",
+            "type": "boolean"
+          },
+          "module_id": {
+            "$ref": "#/components/schemas/OrbitMartModule"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "sabotage_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Sabotage Id",
+            "type": "string"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/SabotageTier"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sabotage_id",
+          "event_id",
+          "round_id",
+          "zone_id",
+          "impostor_team_id",
+          "module_id",
+          "drop_window",
+          "tier",
+          "change_type",
+          "heat",
+          "dropped_at_utc",
+          "idempotency_key"
+        ],
+        "title": "SabotageEventIngestRequest",
+        "type": "object"
+      },
+      "SabotageTier": {
+        "description": "Sabotage severity tiers (Minor 10 / heat 1, Major 20 / heat 2, Critical 35 / heat 3).",
+        "enum": [
+          "minor",
+          "major",
+          "critical"
+        ],
+        "title": "SabotageTier",
+        "type": "string"
+      },
+      "ScoreTransactionCreateRequest": {
+        "additionalProperties": false,
+        "description": "Centralized ledger posting request (used by Members 1, 2, 3, and 8).",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/ScoringEventType"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "points_delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Points Delta"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "reverses_transaction_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverses Transaction Id"
+          },
+          "round_id": {
+            "anyOf": [
+              {
+                "description": "Stable round ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
+          "source_system": {
+            "$ref": "#/components/schemas/LedgerSourceSystem"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "team_id",
+          "event_type",
+          "source_system",
+          "points_delta",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "ScoreTransactionCreateRequest",
+        "type": "object"
+      },
+      "ScoreTransactionResponse": {
+        "additionalProperties": false,
+        "description": "Immutable ledger entry response.",
+        "properties": {
+          "created_at_utc": {
+            "format": "date-time",
+            "title": "Created At Utc",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/ScoringEventType"
+          },
+          "points_delta": {
+            "title": "Points Delta",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id"
+          },
+          "reverses_transaction_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverses Transaction Id"
+          },
+          "round_id": {
+            "anyOf": [
+              {
+                "description": "Stable round ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Id"
+          },
+          "source_system": {
+            "$ref": "#/components/schemas/LedgerSourceSystem"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "transaction_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "event_id",
+          "team_id",
+          "event_type",
+          "source_system",
+          "points_delta",
+          "reason",
+          "created_at_utc"
+        ],
+        "title": "ScoreTransactionResponse",
+        "type": "object"
+      },
+      "ScoringEventType": {
+        "description": "Centralized points ledger event taxonomy (no scoring formulas executed in Phase 2).",
+        "enum": [
+          "organic_bug_fix",
+          "sabotage_bug_fix",
+          "sabotage_first_three_bonus",
+          "all_visible_green",
+          "lint_clean",
+          "round_survival_crewmate",
+          "double_time_bonus",
+          "impostor_sabotage",
+          "impostor_cascade_bonus",
+          "impostor_round_survival",
+          "impostor_ejection_credit",
+          "impostor_organic_fix",
+          "vote_correct_impostor",
+          "vote_evidence_bonus",
+          "hint_token_cost",
+          "smear_tip_cost",
+          "reactor_unfixed_penalty",
+          "reactor_first_three_bonus",
+          "cheating_sanction_penalty",
+          "judge_strategy_score",
+          "flaky_test_override",
+          "manual_adjustment",
+          "role_leak_void",
+          "reversal"
+        ],
+        "title": "ScoringEventType",
+        "type": "string"
+      },
+      "StrategyScoreRequest": {
+        "additionalProperties": false,
+        "description": "Judge strategy score award request (cumulative cap of 10 per team per game).",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Points"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "team_id",
+          "points",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "StrategyScoreRequest",
+        "type": "object"
+      },
+      "SubmissionAcceptedResponse": {
+        "additionalProperties": false,
+        "description": "202 Accepted receipt returned when a submission is durably queued.",
+        "properties": {
+          "job_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "priority_lane": {
+            "$ref": "#/components/schemas/JobPriorityLane"
+          },
+          "received_at_utc": {
+            "format": "date-time",
+            "title": "Received At Utc",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "status_url": {
+            "title": "Status Url",
+            "type": "string"
+          },
+          "submission_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "job_id",
+          "status",
+          "priority_lane",
+          "status_url",
+          "received_at_utc"
+        ],
+        "title": "SubmissionAcceptedResponse",
+        "type": "object"
+      },
+      "SubmissionCancelRequest": {
+        "additionalProperties": false,
+        "description": "Mandatory reason for cancelling an unstarted queued submission.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "SubmissionCancelRequest",
+        "type": "object"
+      },
+      "SubmissionIntakeRequest": {
+        "additionalProperties": false,
+        "description": "PROVISIONAL metadata payload accompanying a Member 4/7 submission upload.",
+        "properties": {
+          "archive_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Archive Sha256",
+            "type": "string"
+          },
+          "client_commit_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{7,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Commit Sha"
+          },
+          "compressed_bytes": {
+            "maximum": 5242880.0,
+            "minimum": 1.0,
+            "title": "Compressed Bytes",
+            "type": "integer"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "file_count": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "File Count",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "manifest_version": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Manifest Version",
+            "type": "string"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SubmissionSource"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "source",
+          "manifest_version",
+          "archive_sha256",
+          "compressed_bytes",
+          "file_count",
+          "idempotency_key"
+        ],
+        "title": "SubmissionIntakeRequest",
+        "type": "object"
+      },
+      "SubmissionJobResponse": {
+        "additionalProperties": false,
+        "description": "Durable queue job status response (used by Member 7 status polling and Member 8 health).",
+        "properties": {
+          "attempt_count": {
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "completed_at_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At Utc"
+          },
+          "enqueued_at_utc": {
+            "format": "date-time",
+            "title": "Enqueued At Utc",
+            "type": "string"
+          },
+          "job_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "max_attempts": {
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "type": "integer"
+          },
+          "priority_lane": {
+            "$ref": "#/components/schemas/JobPriorityLane"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "started_at_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At Utc"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "submission_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Submission Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "submission_id",
+          "round_id",
+          "priority_lane",
+          "status",
+          "attempt_count",
+          "max_attempts",
+          "enqueued_at_utc"
+        ],
+        "title": "SubmissionJobResponse",
+        "type": "object"
+      },
+      "SubmissionResponse": {
+        "additionalProperties": false,
+        "description": "Team/admin submission status view.",
+        "properties": {
+          "archive_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Archive Sha256",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "is_reactor_check": {
+            "title": "Is Reactor Check",
+            "type": "boolean"
+          },
+          "received_at_utc": {
+            "format": "date-time",
+            "title": "Received At Utc",
+            "type": "string"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SubmissionSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SubmissionStatus"
+          },
+          "submission_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id",
+          "event_id",
+          "round_id",
+          "team_id",
+          "zone_id",
+          "source",
+          "status",
+          "archive_sha256",
+          "is_reactor_check",
+          "received_at_utc"
+        ],
+        "title": "SubmissionResponse",
+        "type": "object"
+      },
+      "SubmissionSource": {
+        "description": "How a submission package arrived (Member 4 ship CLI, portal, or USB fallback).",
+        "enum": [
+          "ship_cli_manual",
+          "ship_cli_auto_hard_stop",
+          "team_portal",
+          "usb_fallback"
+        ],
+        "title": "SubmissionSource",
+        "type": "string"
+      },
+      "SubmissionStatus": {
+        "description": "Canonical submission lifecycle states (Phase 6).",
+        "enum": [
+          "received",
+          "validating",
+          "queued",
+          "running",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "title": "SubmissionStatus",
+        "type": "string"
+      },
+      "SystemInfoResponse": {
+        "additionalProperties": false,
+        "description": "Non-sensitive service metadata for integration discovery.",
+        "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "integration_mode": {
+            "title": "Integration Mode",
+            "type": "string"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "sandbox_enabled": {
+            "title": "Sandbox Enabled",
+            "type": "boolean"
+          },
+          "scoring_enabled": {
+            "title": "Scoring Enabled",
+            "type": "boolean"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "version",
+          "api_version",
+          "phase",
+          "scoring_enabled",
+          "sandbox_enabled",
+          "integration_mode"
+        ],
+        "title": "SystemInfoResponse",
+        "type": "object"
+      },
+      "TeamRole": {
+        "description": "Secret in-game team roles (never exposed on public/team endpoints before reveal).",
+        "enum": [
+          "crewmate",
+          "detective",
+          "impostor"
+        ],
+        "title": "TeamRole",
+        "type": "string"
+      },
+      "TeamScorePublicResponse": {
+        "additionalProperties": false,
+        "description": "Team-safe own-score summary (does not expose secret role multipliers).",
+        "properties": {
+          "category_breakdown": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/ScoringEventType"
+            },
+            "title": "Category Breakdown",
+            "type": "object"
+          },
+          "computed_at_utc": {
+            "format": "date-time",
+            "title": "Computed At Utc",
+            "type": "string"
+          },
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "round_breakdown": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Round Breakdown",
+            "type": "object"
+          },
+          "team_id": {
+            "description": "Stable team ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Team Id",
+            "type": "string"
+          },
+          "total_points": {
+            "title": "Total Points",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "event_id",
+          "total_points",
+          "round_breakdown",
+          "category_breakdown",
+          "computed_at_utc"
+        ],
+        "title": "TeamScorePublicResponse",
+        "type": "object"
+      },
+      "TestOutcome": {
+        "description": "Outcome of executing a single test case inside the sandbox.",
+        "enum": [
+          "passed",
+          "failed",
+          "error",
+          "timeout",
+          "skipped",
+          "integrity_error"
+        ],
+        "title": "TestOutcome",
+        "type": "string"
+      },
+      "TestResultJudgeResponse": {
+        "additionalProperties": false,
+        "description": "Judge/admin test result detail including hidden test ID and override history.",
+        "properties": {
+          "bug_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bug Id"
+          },
+          "duration_ms": {
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "is_double_time_marked": {
+            "title": "Is Double Time Marked",
+            "type": "boolean"
+          },
+          "is_median_selected": {
+            "title": "Is Median Selected",
+            "type": "boolean"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/TestOutcome"
+          },
+          "overridden": {
+            "title": "Overridden",
+            "type": "boolean"
+          },
+          "override_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "run_number": {
+            "maximum": 9.0,
+            "minimum": 1.0,
+            "title": "Run Number",
+            "type": "integer"
+          },
+          "submission_id": {
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Submission Id",
+            "type": "string"
+          },
+          "test_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Test Id",
+            "type": "string"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/TestVisibility"
+          }
+        },
+        "required": [
+          "submission_id",
+          "test_id",
+          "visibility",
+          "run_number",
+          "outcome",
+          "duration_ms",
+          "is_median_selected",
+          "is_double_time_marked",
+          "overridden"
+        ],
+        "title": "TestResultJudgeResponse",
+        "type": "object"
+      },
+      "TestVisibility": {
+        "description": "Classification of test cases in Member 5 manifests.",
+        "enum": [
+          "visible",
+          "hidden",
+          "reactor_hidden"
+        ],
+        "title": "TestVisibility",
+        "type": "string"
+      },
+      "TieBreakResolutionRequest": {
+        "additionalProperties": false,
+        "description": "Judge ruling resolving a tie remaining after automated tie-break rules.",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 128,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "ordered_winner_ids": {
+            "items": {
+              "description": "Stable team ID",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Ordered Winner Ids",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          },
+          "tied_team_ids": {
+            "items": {
+              "description": "Stable team ID",
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Tied Team Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event_id",
+          "tied_team_ids",
+          "ordered_winner_ids",
+          "reason",
+          "idempotency_key"
+        ],
+        "title": "TieBreakResolutionRequest",
+        "type": "object"
+      },
+      "TieBreakStatus": {
+        "description": "Tie-breaking resolution status for leaderboards and certificates.",
+        "enum": [
+          "resolved",
+          "pending_judge",
+          "judge_resolved"
+        ],
+        "title": "TieBreakStatus",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VoteResultResponse": {
+        "additionalProperties": false,
+        "description": "Computed zone tally with one-third threshold indicator.",
+        "properties": {
+          "event_id": {
+            "description": "Stable event ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "one_third_threshold_met": {
+            "title": "One Third Threshold Met",
+            "type": "boolean"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/EjectionOutcome"
+          },
+          "round_id": {
+            "description": "Stable round ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Round Id",
+            "type": "string"
+          },
+          "selected_team_id": {
+            "anyOf": [
+              {
+                "description": "Stable team ID",
+                "maxLength": 64,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Team Id"
+          },
+          "skip_votes": {
+            "minimum": 0.0,
+            "title": "Skip Votes",
+            "type": "integer"
+          },
+          "tallied_at_utc": {
+            "format": "date-time",
+            "title": "Tallied At Utc",
+            "type": "string"
+          },
+          "total_valid_votes": {
+            "minimum": 0.0,
+            "title": "Total Valid Votes",
+            "type": "integer"
+          },
+          "vote_counts_by_team": {
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$": {
+                "type": "integer"
+              }
+            },
+            "propertyNames": {
+              "description": "Stable team ID",
+              "maxLength": 64,
+              "minLength": 2
+            },
+            "title": "Vote Counts By Team",
+            "type": "object"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "round_id",
+          "zone_id",
+          "total_valid_votes",
+          "skip_votes",
+          "vote_counts_by_team",
+          "one_third_threshold_met",
+          "outcome",
+          "tallied_at_utc"
+        ],
+        "title": "VoteResultResponse",
+        "type": "object"
+      },
+      "ZoneLeaderboardEntry": {
+        "additionalProperties": false,
+        "description": "Zone leaderboard row (aggregation formula pending committee sign-off in Phase 5).",
+        "properties": {
+          "aggregate_points": {
+            "title": "Aggregate Points",
+            "type": "string"
+          },
+          "aggregation_method": {
+            "title": "Aggregation Method",
+            "type": "string"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "team_count": {
+            "minimum": 0.0,
+            "title": "Team Count",
+            "type": "integer"
+          },
+          "zone_id": {
+            "description": "Stable zone ID",
+            "maxLength": 64,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+            "title": "Zone Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rank",
+          "zone_id",
+          "team_count",
+          "aggregate_points",
+          "aggregation_method"
+        ],
+        "title": "ZoneLeaderboardEntry",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Member 6 backend providing hardened submission intake, isolated Docker sandbox execution, exact-Decimal scoring engine, hash-chained centralized points ledger, voting/tally, leaderboards, reproducible prizes/certificates, admin controls, and manual fallbacks.",
+    "title": "Among Us Live \u2014 Member 6 (Sandbox, Scoring, Voting and Prize Engine)",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/admin/audit-events": {
+      "get": {
+        "description": "Return recent append-only audit log entries guarded strictly by Admin/Judge RBAC.",
+        "operationId": "list_audit_events_api_v1_admin_audit_events_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEventResponse"
+                  },
+                  "title": "Response List Audit Events Api V1 Admin Audit Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Query append-only hash-chained audit log (Admin/Judge only)",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/admin/ledger/role-leak-void": {
+      "post": {
+        "description": "Create compensating ROLE_LEAK_VOID transactions for role-based points (Admin only).",
+        "operationId": "void_role_leak_points_api_v1_admin_ledger_role_leak_void_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleLeakVoidRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ScoreTransactionResponse"
+                  },
+                  "title": "Response Void Role Leak Points Api V1 Admin Ledger Role Leak Void Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Void role-based points after role leak (Admin only)",
+        "tags": [
+          "admin-ledger-scoring"
+        ]
+      }
+    },
+    "/api/v1/admin/queue/metrics": {
+      "get": {
+        "description": "Return live queue counts by status/lane and utilization for Member 8 monitoring.",
+        "operationId": "get_queue_metrics_api_v1_admin_queue_metrics_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueMetricsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Staff role required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get live durable queue metrics and backpressure utilization",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/admin/votes/export.csv": {
+      "get": {
+        "description": "Download formula-safe Google Sheets-compatible CSV with tally and one-third floor.",
+        "operationId": "export_votes_sheets_csv_api_v1_admin_votes_export_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Zone Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Export Google Sheets-compatible vote tally CSV (Admin/Judge/zone Moderator)",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/admin/votes/import-forms-csv": {
+      "post": {
+        "description": "Validate and atomically import a Google Forms fallback vote CSV.",
+        "operationId": "import_google_forms_votes_api_v1_admin_votes_import_forms_csv_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleFormsVoteImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleFormsVoteImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Import Google Forms fallback voting CSV (Admin/Judge/zone Moderator)",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/certificates": {
+      "get": {
+        "description": "Compute reproducible certificate eligibility list guarded by Admin/Judge RBAC.",
+        "operationId": "get_certificates_api_v1_certificates_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CertificateEntryResponse"
+                  },
+                  "title": "Response Get Certificates Api V1 Certificates Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "List certificate eligibility (top per zone + best Detective, Admin/Judge only)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/certificates/export.csv": {
+      "get": {
+        "description": "Download formula-injection-safe CSV of certificate-eligible teams.",
+        "operationId": "export_certificates_csv_api_v1_certificates_export_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Export certificate eligibility list as formula-safe CSV (Admin/Judge only)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/internal/rounds/start": {
+      "post": {
+        "description": "PROVISIONAL internal webhook announcing round schedule and chaos card.",
+        "operationId": "trigger_round_start_api_v1_internal_rounds_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Trigger Round Start Api V1 Internal Rounds Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Contract defined; pending integration"
+          }
+        },
+        "summary": "[PROVISIONAL] Member 2 round-start trigger",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/internal/rounds/{round_id}/end": {
+      "post": {
+        "description": "PROVISIONAL internal webhook triggering 22:00 scoring or 29:00 vote tally.",
+        "operationId": "trigger_round_end_api_v1_internal_rounds__round_id__end_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoundEndTriggerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Trigger Round End Api V1 Internal Rounds  Round Id  End Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Contract defined; pending integration"
+          }
+        },
+        "summary": "[PROVISIONAL] Member 2 hard-stop (22:00) / vote-tally (29:00) trigger",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/internal/sabotages": {
+      "post": {
+        "description": "PROVISIONAL internal webhook recording sabotage events for scoring and evidence checks.",
+        "operationId": "ingest_sabotage_event_api_v1_internal_sabotages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SabotageEventIngestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Ingest Sabotage Event Api V1 Internal Sabotages Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Contract defined; pending integration"
+          }
+        },
+        "summary": "[PROVISIONAL] Member 3 sabotage event ingest",
+        "tags": [
+          "admin-and-fallbacks"
+        ]
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "description": "Fetch durable queue job status (teams may view only their own jobs).",
+        "operationId": "get_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get durable scoring job status",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/judge/overrides/tests": {
+      "post": {
+        "description": "Apply an audited, idempotent judge override to a submission's test result.",
+        "operationId": "override_flaky_test_api_v1_judge_overrides_tests_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlakyTestOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResultJudgeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Override flaky test outcome (Judge/Admin only, mandatory reason)",
+        "tags": [
+          "admin-ledger-scoring"
+        ]
+      }
+    },
+    "/api/v1/judge/strategy-scores": {
+      "post": {
+        "description": "Award strategy points enforcing the cumulative 10.00/team/game cap.",
+        "operationId": "award_strategy_score_api_v1_judge_strategy_scores_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyScoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreTransactionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Award judge strategy score (max 10 per game, Judge/Admin only)",
+        "tags": [
+          "admin-ledger-scoring"
+        ]
+      }
+    },
+    "/api/v1/judge/tie-breaks/resolve": {
+      "post": {
+        "description": "Persist an auditable judge ruling resolving an equal-points tie.",
+        "operationId": "resolve_tie_break_api_v1_judge_tie_breaks_resolve_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TieBreakResolutionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaderboardEntryRevealed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Persist judge tie-break ruling and return resolved winner (Admin/Judge only)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/leaderboards/teams": {
+      "get": {
+        "description": "Compute live global or zone team leaderboard strictly omitting team roles.",
+        "operationId": "get_public_team_leaderboard_api_v1_leaderboards_teams_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 2,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Zone Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedLeaderboardPublicResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Public anti-spoiler team leaderboard (paginated, zero role fields)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/leaderboards/teams/revealed": {
+      "get": {
+        "description": "Revealed leaderboard including roles and tie-break metadata (Admin/Judge only).",
+        "operationId": "get_revealed_team_leaderboard_api_v1_leaderboards_teams_revealed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 2,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Zone Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedLeaderboardRevealedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Finale-only revealed team leaderboard (Admin/Judge only, paginated)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/leaderboards/zones": {
+      "get": {
+        "description": "Compute live zone standings dynamically from immutable ledger transactions.",
+        "operationId": "get_zone_leaderboard_api_v1_leaderboards_zones_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "aggregation",
+            "required": false,
+            "schema": {
+              "default": "sum",
+              "enum": [
+                "sum",
+                "average"
+              ],
+              "title": "Aggregation",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedZoneLeaderboardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Zone leaderboard (paginated, configurable sum/average aggregation)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/ledger/transactions": {
+      "post": {
+        "description": "Post an immutable adjustment/reversal transaction through the centralized ledger.",
+        "operationId": "post_ledger_transaction_api_v1_ledger_transactions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreTransactionCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreTransactionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Post centralized points ledger transaction (mandatory reason, RBAC enforced)",
+        "tags": [
+          "admin-ledger-scoring"
+        ]
+      }
+    },
+    "/api/v1/moderator/rounds/{round_id}/ejection/confirm": {
+      "post": {
+        "description": "Confirm (reveals role + notifies Member 2) or reject with mandatory reason.",
+        "operationId": "confirm_ejection_api_v1_moderator_rounds__round_id__ejection_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EjectionConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EjectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or window closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Confirm or reject tallied ejection (Moderator/Admin only)",
+        "tags": [
+          "voting"
+        ]
+      }
+    },
+    "/api/v1/prizes": {
+      "get": {
+        "description": "Evaluate prize bracket and eligible winners without revealing roles to non-staff.",
+        "operationId": "get_prize_results_api_v1_prizes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrizeResultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Evaluate reproducible post-round-5 prize rules (Admin/Judge only)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/prizes/export.csv": {
+      "get": {
+        "description": "Download formula-injection-safe CSV of post-round-5 prize allocation.",
+        "operationId": "export_prizes_csv_api_v1_prizes_export_csv_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Export reproducible prize allocation as formula-safe CSV (Admin/Judge only)",
+        "tags": [
+          "rankings"
+        ]
+      }
+    },
+    "/api/v1/reactor-checks": {
+      "post": {
+        "description": "PROVISIONAL Member 2/7 on-demand Reactor Meltdown sandbox execution contract.",
+        "operationId": "request_reactor_check_api_v1_reactor_checks_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "_dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": " Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactorCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionAcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Contract defined; pending Phase 7"
+          }
+        },
+        "summary": "[PROVISIONAL] Request on-demand Reactor fix check",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/rounds/{round_id}/ballots": {
+      "post": {
+        "description": "Validate team eligibility & window, enforce one vote per team, and persist ballot.",
+        "operationId": "cast_ballot_api_v1_rounds__round_id__ballots_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BallotCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BallotReceiptResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or window closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Cast team ballot (27:30-29:00 server UTC window)",
+        "tags": [
+          "voting"
+        ]
+      }
+    },
+    "/api/v1/rounds/{round_id}/tally": {
+      "post": {
+        "description": "Tally votes with exact one-third floor, post idempotent bonuses, and stage ejection.",
+        "operationId": "tally_zone_votes_api_v1_rounds__round_id__tally_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Zone Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteResultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or window closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Tally zone ballots and create pending ejection (staff / Member 2 trigger)",
+        "tags": [
+          "voting"
+        ]
+      }
+    },
+    "/api/v1/rounds/{round_id}/vote-result": {
+      "get": {
+        "description": "Fetch persisted zone tally (staff only).",
+        "operationId": "get_vote_result_api_v1_rounds__round_id__vote_result_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "round_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Round Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "zone_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Zone Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoteResultResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or window closed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get zone vote tally",
+        "tags": [
+          "voting"
+        ]
+      }
+    },
+    "/api/v1/submissions": {
+      "post": {
+        "description": "PROVISIONAL metadata-only contract; use /submissions/upload for ZIP uploads.",
+        "operationId": "submit_code_metadata_api_v1_submissions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionIntakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionAcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Contract defined; pending Phase 7"
+          }
+        },
+        "summary": "[PROVISIONAL] Submit team code metadata",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/submissions/upload": {
+      "post": {
+        "description": "Authenticate, validate ZIP safely (no host extraction), stage, and enqueue durably.",
+        "operationId": "upload_submission_zip_api_v1_submissions_upload_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 8,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_submission_zip_api_v1_submissions_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionAcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Upload a team submission ZIP into the durable scoring queue",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/submissions/{submission_id}": {
+      "get": {
+        "description": "Fetch submission status (teams may view only their own submissions).",
+        "operationId": "get_submission_api_v1_submissions__submission_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get authenticated team/staff submission status",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/submissions/{submission_id}/cancel": {
+      "post": {
+        "description": "Cancel a queued submission and its pending scoring job atomically.",
+        "operationId": "cancel_submission_api_v1_submissions__submission_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "submission_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Submission Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict or illegal state"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Cancel an unstarted queued submission",
+        "tags": [
+          "submissions"
+        ]
+      }
+    },
+    "/api/v1/system/info": {
+      "get": {
+        "description": "Returns basic non-sensitive version and phase metadata.",
+        "operationId": "system_info_api_v1_system_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemInfoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Non-sensitive service metadata",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/teams/{team_id}/score": {
+      "get": {
+        "description": "Return exact-Decimal own-score breakdown omitting secret role multipliers.",
+        "operationId": "get_team_score_api_v1_teams__team_id__score_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Team Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$",
+              "title": "Event Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamScorePublicResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Resource not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsResponse"
+                }
+              }
+            },
+            "description": "Validation failed"
+          }
+        },
+        "summary": "Get authenticated team score breakdown (owner team or Admin/Judge)",
+        "tags": [
+          "admin-ledger-scoring"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Convenience health check confirming the API process is running.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Basic service health check",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "description": "Reports whether the HTTP process is alive (does not probe external dependencies).",
+        "operationId": "health_live_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liveness probe",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Reports whether required dependencies (database, queue, enabled sandbox) are ready.",
+        "operationId": "health_ready_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Required dependency unavailable"
+          }
+        },
+        "summary": "Readiness probe",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  }
+}
