@@ -370,7 +370,8 @@ class ViewsMixin:
         for t in teams:
             doctor = loads(t["doctor"], None)
             rows.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "tier": t["tier"], "role": t["role"], "status": t["status"], "seat": t["seat"],
-                         "pin": t["pin"], "total": board.get(t["id"], 0), "doctor": doctor, "doctor_at": t["doctor_at"]})
+                         "pin": t["pin"], "total": board.get(t["id"], 0), "doctor": doctor, "doctor_at": t["doctor_at"],
+             "suspended_until_round": t["suspended_until_round"]})
         number = ev["round_no"]
         return {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
@@ -381,6 +382,9 @@ class ViewsMixin:
             "ready": {"doctor_ok": sum(1 for r in rows if r["doctor"] and r["doctor"].get("ok")), "teams": len(rows)},
             "late": self.uploads_to_review(),
             "disputes": self.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 40"),
+                        "incidents": self.db.query(
+                "SELECT * FROM disciplinary_incidents ORDER BY id DESC LIMIT 100"
+            ),
             "snapshots": sorted(p.stem for p in (self.data_dir / "snapshots").glob("*.sqlite")),
             "results": self.results(), "pending_clues": self.db.scalar("SELECT COUNT(*) FROM clues WHERE status = 'draft'", default=0),
             "flagged": self.flagged_submissions(),
@@ -497,8 +501,25 @@ class ViewsMixin:
             writer.writerow(["team", "name", "zone", "role", "ally", "tier"])
             for r in self.db.query("SELECT * FROM teams ORDER BY zone, id"):
                 writer.writerow([r["id"], r["name"], r["zone"], r["role"], r["ally"], r["tier"]])
+        elif kind == "incidents":
+            writer.writerow([
+                "id", "team", "incident_no", "round", "description",
+                "action", "penalty_points", "suspension_rounds",
+                "suspension_start_round", "suspension_until_round",
+                "logged_by", "at"
+            ])
+            for r in self.db.query(
+                "SELECT * FROM disciplinary_incidents ORDER BY id"
+            ):
+                writer.writerow([
+                    r["id"], r["team_id"], r["incident_no"], r["round_no"],
+                    r["description"], r["action"], r["penalty_points"],
+                    r["suspension_rounds"], r["suspension_start_round"],
+                    r["suspension_until_round"], r["logged_by"], r["at"]
+                ])
         else:
             return None
+
         return out.getvalue()
 
     def cards_html(self, server_url=""):

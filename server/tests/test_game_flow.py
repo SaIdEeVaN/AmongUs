@@ -863,3 +863,123 @@ def test_role_assignment_seed_cannot_escape_data_directory(bare, tmp_path):
     with pytest.raises(GameError, match="seed"):
         bare.game.assign_roles(seed="../../outside")
     assert not (tmp_path.parent / "outside.json").exists()
+def test_disciplinary_incidents_follow_the_four_step_ladder(world):
+    world.start()
+    judge = world.staff("judge1")
+    team = "T01"
+    url = "/api/admin/incidents"
+
+    first = world.post(judge, url, {
+        "team": team, "description": "First confirmed violation"
+    })
+    assert first.status_code == 200
+    assert first.json()["action"] == "warning"
+
+    second = world.post(judge, url, {
+        "team": team, "description": "Second confirmed violation",
+        "penalty_points": 10
+    })
+    assert second.status_code == 200
+    assert second.json()["action"] == "point_penalty"
+    penalty = world.game.db.scalar(
+        "SELECT SUM(points) FROM scores WHERE team_id = ? AND category = 'penalty'",
+        (team,), default=0
+    )
+    assert penalty == -10
+
+    third = world.post(judge, url, {
+        "team": team, "description": "Third confirmed violation",
+        "suspension_rounds": 1
+    })
+    assert third.status_code == 200
+    assert third.json()["action"] == "suspension"
+    assert world.game.team(team)["status"] == "suspended"
+
+    fourth = world.post(judge, url, {
+        "team": team, "description": "Fourth confirmed violation"
+    })
+    assert fourth.status_code == 200
+    assert fourth.json()["action"] == "disqualification"
+    assert world.game.team(team)["status"] == "withdrawn"
+
+    incidents = world.game.db.query(
+        "SELECT action FROM disciplinary_incidents "
+        "WHERE team_id = ? ORDER BY incident_no", (team,)
+    )
+    assert [r["action"] for r in incidents] == [
+        "warning", "point_penalty", "suspension", "disqualification"
+    ]
+    audit = world.game.db.query(
+    "SELECT kind FROM audit_log WHERE subject = ?", (team,))
+    assert any(r["kind"] == "disciplinary_incident" for r in audit)
+
+
+def test_disciplinary_incident_endpoint_rejects_unauthorized_users(world):
+    url = "/api/admin/incidents"
+    body = {"team": "T01", "description": "Test incident"}
+
+    assert world.post(world.team("T01"), url, body).status_code == 403
+    assert world.post(world.staff("mod1"), url, body).status_code == 403
+def test_temporary_suspension_expires_on_next_round(world):
+    world.start()
+    judge = world.staff("judge1")
+    team = "T01"
+    url = "/api/admin/incidents"
+
+    for incident_no in range(1, 3):
+        response = world.post(judge, url, {
+            "team": team,
+            "description": f"Confirmed violation {incident_no}",
+            "penalty_points": 5 if incident_no == 2 else None,
+        })
+        assert response.status_code == 200
+
+    response = world.post(judge, url, {
+        "team": team,
+        "description": "Third confirmed violation",
+        "suspension_rounds": 1,
+    })
+    assert response.status_code == 200
+    assert world.game.team(team)["status"] == "suspended"
+
+    world.at(1800)
+    world.game.db.execute("UPDATE event SET status = 'break' WHERE id = 1")
+    world.start(2)
+
+    assert world.game.team(team)["status"] == "active"
+    assert world.game.team(team)["suspended_until_round"] is None
+
+    audit = world.game.db.query(
+        "SELECT kind FROM audit_log WHERE subject = ?", (team,)
+    )
+    assert any(r["kind"] == "team_suspension_expired" for r in audit)
+def test_suspended_team_receives_no_automatic_round_points(world):
+    world.start()
+    judge = world.staff("judge1")
+    team = "T01"
+    url = "/api/admin/incidents"
+
+    for incident_no in range(1, 3):
+        response = world.post(judge, url, {
+            "team": team,
+            "description": f"Confirmed violation {incident_no}",
+            "penalty_points": 5 if incident_no == 2 else None,
+        })
+        assert response.status_code == 200
+
+    response = world.post(judge, url, {
+        "team": team,
+        "description": "Third confirmed violation",
+        "suspension_rounds": 1,
+    })
+    assert response.status_code == 200
+
+    world.at(1800)
+
+    automatic = world.game.db.query(
+        "SELECT category FROM scores "
+        "WHERE team_id = ? AND round_no = ? "
+        "AND category != 'penalty'",
+        (team, 1),
+    )
+    assert automatic == []

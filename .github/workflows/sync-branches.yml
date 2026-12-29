@@ -1,0 +1,57 @@
+name: Sync branches with main
+
+on:
+  workflow_run:
+    workflows: ["ci"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge passing main into all other branches
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git fetch origin --prune
+          MAIN_SHA="${{ github.event.workflow_run.head_sha }}"
+          FAILED=""
+
+          for ref in $(git ls-remote --heads origin | awk '{print $2}' | sed 's|^refs/heads/||'); do
+            if [ "$ref" = "main" ]; then
+              continue
+            fi
+
+            echo "Checking branch: $ref"
+            git checkout -B "$ref" "origin/$ref"
+
+            if git merge-base --is-ancestor "$MAIN_SHA" HEAD; then
+              echo "  Already up to date with $MAIN_SHA — skipping."
+              continue
+            fi
+
+            if git merge "$MAIN_SHA" --no-edit -m "chore: sync $ref with main (${MAIN_SHA:0:7})"; then
+              git push origin "$ref"
+              echo "  Synced $ref with main."
+            else
+              echo "::warning::Conflict merging main into $ref — aborted and skipped."
+              git merge --abort
+              FAILED="$FAILED $ref"
+            fi
+          done
+
+          if [ -n "$FAILED" ]; then
+            echo "::warning::Branches that need manual conflict resolution:$FAILED"
+          fi
