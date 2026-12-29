@@ -495,6 +495,10 @@ def build_router(game):
     def admin_audit(limit: int = Query(200, ge=0, le=MAX_ID), s=Depends(judge_or_admin)):
         return {"rows": game.db.query("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (min(limit, 1000),))}
 
+    @router.get("/admin/audit/verify")
+    def admin_audit_verify(limit: int = Query(0, ge=0, le=MAX_ID), s=Depends(judge_or_admin)):
+        return game.db.verify_audit_chain(limit=limit or None)
+
     @router.get("/admin/disputes")
     def admin_disputes(s=Depends(judge_or_admin)):
         return {"disputes": game.db.query("SELECT * FROM disputes ORDER BY id DESC LIMIT 60"), "flagged": game.flagged_submissions(),
