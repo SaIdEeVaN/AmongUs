@@ -531,6 +531,7 @@ def test_full_75_team_150_user_five_round_simulation(tmp_path: Path) -> None:
                 )
                 assert rv.status_code == 201
 
+            clock.advance(timedelta(minutes=2))
             tally = client.post(
                 "/api/v1/rounds/round-3/tally?event_id=evt-full&zone_id=zone-1",
                 headers=mod_z1_hdr,

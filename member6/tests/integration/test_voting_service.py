@@ -239,12 +239,26 @@ def test_valid_ejection_duplicate_ejected_late_and_moderator_confirm(tmp_path: P
                 )
             assert _cast(client, "tok-team-09", is_skip=True, idem="bal-t09-1").status_code == 201
 
+            # 2b) Tally before voting window closes -> 409 Conflict
+            early_tally = client.post(
+                "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
+                headers={"Authorization": "Bearer tok-mod-z1"},
+            )
+            assert early_tally.status_code == 409
+
             # 3) Late ballot at 29:00 -> 409 Conflict
             clock.advance(timedelta(minutes=2))
             late = _cast(client, "tok-team-00", is_skip=True, idem="bal-late-001")
             assert late.status_code == 409
 
-            # 4) Tally creates PENDING ejection; Member 2 NOT notified yet!
+            # 3b) Cross-zone moderator tally -> 403 Forbidden
+            cross_tally = client.post(
+                "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
+                headers={"Authorization": "Bearer tok-mod-z2"},
+            )
+            assert cross_tally.status_code == 403
+
+            # 4) Tally creates PENDING ejection; Member 2 NOT notified and bonuses NOT posted yet!
             tally = client.post(
                 "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
                 headers={"Authorization": "Bearer tok-mod-z1"},
@@ -255,6 +269,11 @@ def test_valid_ejection_duplicate_ejected_late_and_moderator_confirm(tmp_path: P
             assert tally.json()["total_valid_votes"] == 9
             assert tally.json()["one_third_threshold_met"] is True
             assert built.member_2_round.confirmed_ejections == ()
+            with built.db.read_session() as session:
+                ledger = ScoreLedgerRepository(session)
+                assert ledger.sum_team_points(event_id="evt-2026", team_id="team-01") == Decimal(
+                    "0.00"
+                )
 
             # 5) Cross-zone moderator blocked (403)
             cross = client.post(
@@ -307,7 +326,7 @@ def test_valid_ejection_duplicate_ejected_late_and_moderator_confirm(tmp_path: P
 
 def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Path) -> None:
     # A) Moderator rejection
-    built, _ = _setup_voting(tmp_path / "rej", team_count=3)
+    built, clock_rej = _setup_voting(tmp_path / "rej", team_count=3)
     assert isinstance(built.member_2_round, MockRoundLifecycleAdapter)
     try:
         with TestClient(create_app(container=built)) as client:
@@ -315,6 +334,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
                 _cast(client, "tok-team-01", suspect="team-00", idem="rej-b1-001").status_code
                 == 201
             )
+            clock_rej.advance(timedelta(minutes=2))
             assert (
                 client.post(
                     "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
@@ -350,11 +370,16 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
             assert ok_rej.json()["confirmation_status"] == EjectionConfirmationStatus.REJECTED.value
             assert ok_rej.json()["revealed_role"] is None
             assert built.member_2_round.confirmed_ejections == ()
+            with built.db.read_session() as session:
+                ledger = ScoreLedgerRepository(session)
+                assert ledger.sum_team_points(event_id="evt-2026", team_id="team-01") == Decimal(
+                    "0.00"
+                )
     finally:
         built.dispose()
 
     # B) Tie (team-00: 2, team-05: 2)
-    built_tie, _ = _setup_voting(tmp_path / "tie", team_count=6)
+    built_tie, clock_tie = _setup_voting(tmp_path / "tie", team_count=6)
     try:
         with TestClient(create_app(container=built_tie)) as client:
             for i in (1, 3):
@@ -371,6 +396,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
                     ).status_code
                     == 201
                 )
+            clock_tie.advance(timedelta(minutes=2))
             res = client.post(
                 "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
                 headers={"Authorization": "Bearer tok-mod-z1"},
@@ -381,7 +407,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
         built_tie.dispose()
 
     # C) Skip majority (Skip: 3, team-00: 1)
-    built_skip, _ = _setup_voting(tmp_path / "skip", team_count=5)
+    built_skip, clock_skip = _setup_voting(tmp_path / "skip", team_count=5)
     try:
         with TestClient(create_app(container=built_skip)) as client:
             for i in (1, 2, 3):
@@ -394,6 +420,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
             assert (
                 _cast(client, "tok-team-04", suspect="team-00", idem="sk-04-001").status_code == 201
             )
+            clock_skip.advance(timedelta(minutes=2))
             res = client.post(
                 "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
                 headers={"Authorization": "Bearer tok-mod-z1"},
@@ -404,7 +431,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
         built_skip.dispose()
 
     # D) Below threshold (3/10 -> NO_QUORUM; suspects differ from every voter)
-    built_low, _ = _setup_voting(tmp_path / "low", team_count=10)
+    built_low, clock_low = _setup_voting(tmp_path / "low", team_count=10)
     try:
         with TestClient(create_app(container=built_low)) as client:
             for i in (1, 2, 3):
@@ -436,6 +463,7 @@ def test_below_threshold_tie_skip_majority_and_moderator_rejection(tmp_path: Pat
                     == 201
                 )
             assert _cast(client, "tok-team-00", is_skip=True, idem="lw-00-001").status_code == 201
+            clock_low.advance(timedelta(minutes=2))
             res = client.post(
                 "/api/v1/rounds/round-2/tally?event_id=evt-2026&zone_id=zone-1",
                 headers={"Authorization": "Bearer tok-mod-z1"},

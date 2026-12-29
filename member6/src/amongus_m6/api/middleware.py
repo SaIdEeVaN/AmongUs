@@ -21,7 +21,11 @@ from starlette.responses import JSONResponse
 from amongus_m6.core.logging import get_logger, request_id_var
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+    from amongus_m6.core.security import AuthPrincipal
 
 logger = get_logger(__name__)
 
@@ -191,6 +195,7 @@ class RateLimitMiddleware:
         upload_limit: int = 10,
         upload_path_suffix: str = "/submissions/upload",
         max_tracked_keys: int = _MAX_RATE_LIMIT_KEYS,
+        token_verifier: Callable[[str], AuthPrincipal | None] | None = None,
     ) -> None:
         self._app = app
         self._enabled = enabled
@@ -199,14 +204,15 @@ class RateLimitMiddleware:
         self._upload_limit = upload_limit
         self._upload_suffix = upload_path_suffix
         self._max_keys = max_tracked_keys
+        self._token_verifier = token_verifier
         self._lock = threading.Lock()
         self._buckets: dict[str, deque[float]] = {}
 
     def _client_key(self, scope: Scope, bucket_kind: str) -> str:
         auth = Headers(scope=scope).get("authorization", "")
-        if auth.lower().startswith("bearer "):
+        if self._token_verifier is not None and auth.lower().startswith("bearer "):
             token = auth.split(" ", 1)[1].strip()
-            if token:
+            if token and self._token_verifier(token) is not None:
                 digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:24]
                 return f"{bucket_kind}:tok:{digest}"
         client = scope.get("client")

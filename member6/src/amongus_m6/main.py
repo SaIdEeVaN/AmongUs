@@ -88,6 +88,7 @@ def create_app(
         api_limit=cfg.api_rate_limit_per_window,
         upload_limit=cfg.upload_rate_limit_per_window,
         upload_path_suffix=f"{cfg.api_v1_prefix}/submissions/upload",
+        token_verifier=app_container.identity_port.verify_session,
     )
     app.add_middleware(SecurityHeadersMiddleware)
     if cfg.cors_allowed_origins:

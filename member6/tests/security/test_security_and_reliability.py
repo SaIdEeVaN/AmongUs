@@ -194,7 +194,21 @@ def test_rate_limits_separate_api_and_uploads_and_exempt_health(
         api_rate_limit_per_window=3,
         upload_rate_limit_per_window=2,
     )
+    from amongus_m6.core.security import AuthPrincipal, PrincipalRole
+    from amongus_m6.integrations.mocks import MockIdentityAdapter
+
     container = build_container(cfg, clock=fixed_clock)
+    assert isinstance(container.member_1_identity, MockIdentityAdapter)
+    container.member_1_identity.register_session(
+        "team-a",
+        AuthPrincipal(subject_id="team-a", role=PrincipalRole.TEAM_CREWMATE, team_id="team-a"),
+    )
+    container.member_1_identity.register_session(
+        "upload-team",
+        AuthPrincipal(
+            subject_id="upload-team", role=PrincipalRole.TEAM_CREWMATE, team_id="upload-team"
+        ),
+    )
     try:
         app = create_app(cfg, container=container)
         with TestClient(app) as c:
@@ -206,10 +220,14 @@ def test_rate_limits_separate_api_and_uploads_and_exempt_health(
             assert throttled.headers["content-type"].startswith("application/problem+json")
             assert int(throttled.headers["Retry-After"]) >= 1
 
+            # Forged/unverified Bearer token MUST fall back to IP bucket and stay throttled.
+            forged = c.get("/api/v1/system/info", headers={"Authorization": "Bearer forged-junk"})
+            assert forged.status_code == 429
+
             # Health probe stays unthrottled even when API bucket is exhausted.
             assert c.get("/health/live").status_code == 200
 
-            # Shared venue IP does not starve a distinct Bearer-authenticated client.
+            # Shared venue IP does not starve a verified Bearer-authenticated client.
             assert (
                 c.get("/api/v1/system/info", headers={"Authorization": "Bearer team-a"}).status_code
                 == 200

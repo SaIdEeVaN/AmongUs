@@ -205,6 +205,69 @@ class VotingService:
             )
             return saved
 
+    def _post_voting_bonuses_in_session(
+        self,
+        session: object,
+        *,
+        principal: AuthPrincipal,
+        event_id: str,
+        round_id: str,
+        zone_id: str,
+        ejected_team_id: str | None,
+        occurred_at_utc: object,
+        request_id: str | None,
+    ) -> int:
+        vrepo = VotingRepository(session)  # type: ignore[arg-type]
+        lrepo = ScoreLedgerRepository(session)  # type: ignore[arg-type]
+        zone_teams = self._identity.list_zone_teams(zone_id)
+        team_roles: dict[str, TeamRole] = {t.team_id: t.role for t in zone_teams}
+        sabotages = self._sabotages.list_round_sabotages(round_id, zone_id=zone_id)
+        ballots = vrepo.list_zone_ballots(
+            event_id=event_id,
+            round_id=round_id,
+            zone_id=zone_id,
+        )
+        bonus_txs = calculate_voting_bonuses(
+            event_id=event_id,
+            round_id=round_id,
+            ballots=ballots,
+            team_roles=team_roles,
+            round_sabotages=sabotages,
+            ejected_team_id=ejected_team_id,
+            created_at_utc=occurred_at_utc,  # type: ignore[arg-type]
+            policy=self._bonus_policy,
+        )
+        posted = 0
+        for tx in bonus_txs:
+            if (
+                lrepo.get_by_idempotency_key(
+                    event_id=tx.event_id,
+                    idempotency_key=tx.idempotency_key,
+                )
+                is not None
+            ):
+                continue
+            saved_tx = lrepo.append(tx)
+            posted += 1
+            AuditService.append_in_session(
+                session,  # type: ignore[arg-type]
+                event_id=event_id,
+                action=AuditAction.LEDGER_TRANSACTION_POSTED,
+                actor_id=principal.subject_id,
+                actor_role=principal.role.value,
+                resource_type="score_transaction",
+                resource_id=saved_tx.transaction_id,
+                occurred_at_utc=occurred_at_utc,  # type: ignore[arg-type]
+                reason=saved_tx.reason,
+                request_id=request_id,
+                metadata={
+                    "team_id": saved_tx.team_id,
+                    "event_type": saved_tx.event_type.value,
+                    "points_delta": format(saved_tx.points_delta, "f"),
+                },
+            )
+        return posted
+
     def tally_zone_votes(
         self,
         *,
@@ -214,19 +277,29 @@ class VotingService:
         zone_id: str,
         request_id: str | None = None,
     ) -> TallyExecutionResult:
-        """Tally ballots, create pending ejection (if selected), and post vote bonuses."""
+        """Tally ballots, create pending ejection (if selected), and defer bonuses until confirmed."""
         principal = self._authenticate(session_token)
         if principal.role not in _STAFF_TALLY_ROLES:
             raise ForbiddenError("Staff or internal service role required to tally votes.")
+        if (
+            principal.role == PrincipalRole.MODERATOR
+            and principal.zone_id is not None
+            and principal.zone_id != zone_id
+        ):
+            raise ForbiddenError("Moderators may only tally votes in their assigned zone.")
+
+        game_round = self._rounds.get_round(round_id)
+        if game_round is None:
+            raise NotFoundError(f"Round '{round_id}' not found.")
+        if game_round.event_id != event_id:
+            raise ForbiddenError("Round does not belong to this event.")
 
         now = self._clock.now_utc()
-        zone_teams = self._identity.list_zone_teams(zone_id)
-        team_roles: dict[str, TeamRole] = {t.team_id: t.role for t in zone_teams}
-        sabotages = self._sabotages.list_round_sabotages(round_id, zone_id=zone_id)
+        if now < game_round.voting_close_at_utc:
+            raise ConflictError("Cannot tally votes before the voting window has closed.")
 
         with self._db.write_transaction() as session:
             vrepo = VotingRepository(session)
-            lrepo = ScoreLedgerRepository(session)
 
             existing_result = vrepo.get_vote_result(
                 event_id=event_id,
@@ -276,44 +349,18 @@ class VotingService:
             )
             saved_ejection = vrepo.upsert_ejection(ejection)
 
-            bonus_txs = calculate_voting_bonuses(
-                event_id=event_id,
-                round_id=round_id,
-                ballots=ballots,
-                team_roles=team_roles,
-                round_sabotages=sabotages,
-                ejected_team_id=vote_result.selected_team_id,
-                created_at_utc=now,
-                policy=self._bonus_policy,
-            )
+            # Defer bonus ledger posting until moderator confirms a pending ejection.
             posted = 0
-            for tx in bonus_txs:
-                if (
-                    lrepo.get_by_idempotency_key(
-                        event_id=tx.event_id,
-                        idempotency_key=tx.idempotency_key,
-                    )
-                    is not None
-                ):
-                    continue
-                saved_tx = lrepo.append(tx)
-                posted += 1
-                AuditService.append_in_session(
+            if confirmation_status != EjectionConfirmationStatus.PENDING_CONFIRMATION:
+                posted = self._post_voting_bonuses_in_session(
                     session,
+                    principal=principal,
                     event_id=event_id,
-                    action=AuditAction.LEDGER_TRANSACTION_POSTED,
-                    actor_id=principal.subject_id,
-                    actor_role=principal.role.value,
-                    resource_type="score_transaction",
-                    resource_id=saved_tx.transaction_id,
+                    round_id=round_id,
+                    zone_id=zone_id,
+                    ejected_team_id=vote_result.selected_team_id,
                     occurred_at_utc=now,
-                    reason=saved_tx.reason,
                     request_id=request_id,
-                    metadata={
-                        "team_id": saved_tx.team_id,
-                        "event_type": saved_tx.event_type.value,
-                        "points_delta": format(saved_tx.points_delta, "f"),
-                    },
                 )
 
             AuditService.append_in_session(
@@ -420,6 +467,16 @@ class VotingService:
                     revealed_role=target_team.role,
                 )
                 saved = repo.upsert_ejection(updated)
+                self._post_voting_bonuses_in_session(
+                    session,
+                    principal=principal,
+                    event_id=event_id,
+                    round_id=round_id,
+                    zone_id=zone_id,
+                    ejected_team_id=saved.target_team_id,
+                    occurred_at_utc=now,
+                    request_id=request_id,
+                )
                 AuditService.append_in_session(
                     session,
                     event_id=event_id,
