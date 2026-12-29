@@ -1,0 +1,32 @@
+# Minimal untrusted-code execution image for Among Us Live (Member 6).
+#
+# Live event hardening: pin the base image by SHA-256 digest after pulling/verifying
+# inside your offline build pipeline (e.g. python:3.12-slim@sha256:<digest>).
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONNOUSERSITE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Install ONLY required test runner dependencies (per Member 6 spec: pytest + pytest-timeout).
+# Zero FastAPI, SQLAlchemy, Redis, Docker CLI, curl, or secret libraries.
+RUN pip install --no-cache-dir \
+        "pytest==8.4.2" \
+        "pytest-timeout==2.3.1" && \
+    mkdir -p /harness /work /tmp && \
+    chown 0:0 /harness && \
+    chmod 0555 /harness
+
+COPY harness/run_tests.py /harness/run_tests.py
+
+RUN chown 0:0 /harness/run_tests.py && \
+    chmod 0444 /harness/run_tests.py
+
+# Always execute as unprivileged nobody:nogroup (UID/GID 65534).
+USER 65534:65534
+
+WORKDIR /work
+
+ENTRYPOINT ["python", "-I", "/harness/run_tests.py"]

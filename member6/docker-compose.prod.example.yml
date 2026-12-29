@@ -1,0 +1,47 @@
+# Production Topology Example — Separated Control Plane & Sandbox Worker Host
+#
+# CRITICAL: Do NOT co-locate participant sandbox execution on the API / DB / Auth host.
+# Docker containers share the host Linux kernel and do NOT eliminate kernel escape risk.
+# Run sandbox workers on a dedicated ephemeral VM (ideally with gVisor `runsc` or Kata
+# Containers / Firecracker microVMs, rootless Docker, AppArmor enforcing, and host egress
+# firewall dropping all outbound traffic except internal queue/artifact transport).
+
+services:
+  # --- Host A: Control Plane (NO Docker socket, NO untrusted code execution) ---
+  api:
+    image: amongus-m6-api:release
+    environment:
+      APP_ENV: production
+      AUTH_MODE: live
+      INTEGRATION_MODE: live
+      SANDBOX_ENABLED: "false"
+      QUEUE_BACKEND: redis
+      DATABASE_URL: ${DATABASE_URL:?Set PostgreSQL DSN in secret manager}
+      REDIS_URL: ${REDIS_URL:?Set Redis TLS URL in secret manager}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?Set 32+ char secret}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1g
+    restart: unless-stopped
+
+  # --- Host B (SEPARATE VM): Dedicated Sandbox Worker Host ---
+  # Run with rootless Docker or gVisor runtime (`--runtime=runsc`).
+  # Zero DB admin creds, zero JWT signing keys, zero public ingress ports.
+  # sandbox-worker:
+  #   image: amongus-m6-worker:release
+  #   runtime: runsc  # Recommended when supported by host kernel
+  #   environment:
+  #     APP_ENV: production
+  #     SANDBOX_ENABLED: "true"
+  #     SCORING_WORKER_COUNT: "4"
+  #     SANDBOX_MEMORY_LIMIT: "256m"
+  #     SANDBOX_CPU_LIMIT: "1.0"
+  #     SANDBOX_PIDS_LIMIT: "128"
+  #     SANDBOX_TIMEOUT_SECONDS: "20"
+  #     # Scoped worker-only queue token — NEVER mount DB admin or JWT secrets here.
