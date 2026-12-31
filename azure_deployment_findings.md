@@ -103,3 +103,29 @@ Additional fixed/minor costs:
 - [ ] Run a **150-player burst rehearsal** (real Docker runner + simultaneous Java/C++/Python submits) 2–3 days before the event, then **Stop (Deallocate)** the VM until event day.
 - [ ] Drill restoring from off-host backup to a fresh VM once.
 - [ ] Keep a **local laptop + Docker LAN backup plan** ready in case campus internet or Azure hiccups.
+
+---
+
+## 7. AWS Credits Update (₹15,000 AWS + ₹9,000+ Azure = ~₹24,000+ Total)
+
+Approximate Linux on-demand pricing in **AWS Mumbai (`ap-south-1`)**:
+
+| Instance | Specs | Hourly Rate | ~20 hrs (Rehearsal + Event) | 24/7 Monthly |
+| --- | --- | --- | --- | --- |
+| `m6i.xlarge` | 4 vCPU, 16 GB RAM | ~₹16/hr | ~₹320 | ~₹11,700 |
+| `c6i.2xlarge` | 8 vCPU, 16 GB RAM *(compute-optimized)* | ~\$0.34/hr (~₹29–30/hr) | ~₹600 | ~₹21,500 |
+| `m6i.2xlarge` | 8 vCPU, 32 GB RAM | ~\$0.404/hr (~₹34–36/hr) | ~₹700 | ~₹25,000 |
+
+*(Plus small EBS SSD + Elastic IP + light egress — realistic total for rehearsal + event day is **~₹1,000–₹1,800**.)*
+
+### Updated Primary + Standby Verdict
+- **Primary (AWS `ap-south-1` Mumbai, ₹15,000 credits):**
+  - Pick **`c6i.2xlarge` (8 vCPU / 16 GB)** for fast Java/C++/C compile bursts, or **`m6i.2xlarge`** for extra 32 GB RAM headroom.
+  - Store encrypted off-host backups in **S3**.
+  - **Stop** the EC2 instance in the AWS Console when idle (not just OS shutdown).
+  - Set an **AWS Billing Alarm** immediately and verify `c6i`/`m6i` vCPU quota in `ap-south-1` days before event day.
+  - Keep Security Group port **`8000` closed** (`22` key-only, `80`, `443` only).
+- **Standby (Azure `Central India`, ₹9,000+ untouched):**
+  - Do **not** run both clouds simultaneously against separate SQLite databases.
+  - Keep Azure strictly as a disaster-recovery target — spin up and restore from S3 backup only if AWS hits a regional/account/quota outage.
+
