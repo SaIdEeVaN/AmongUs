@@ -1,0 +1,460 @@
+/* ============================================================================
+   Concept 01 — Spaceship Command Panel Navbar
+   Real sliced transparent 3D metallic chassis rails + live interactive HTML controls.
+   100% transparent space outside the machined steel silhouette.
+   No Concept 02/03/04 elements, no yellow hazard stripes, no emergency dome.
+   ============================================================================ */
+
+.cp1-header-wrap {
+  pointer-events: none;
+  background: transparent;
+}
+
+/* Outer floating frame wrapper — renders zero background behind the steel bevels */
+.cp1-frame {
+  pointer-events: auto;
+  position: relative;
+  height: 76px;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.72));
+}
+
+@media (max-width: 639px) {
+  .cp1-frame {
+    height: 68px;
+  }
+}
+
+/* Brushed dark obsidian backing tucked strictly inside the metallic frame rails */
+.cp1-inner-plate {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 12px;
+  bottom: 11px;
+  z-index: 0;
+  background:
+    radial-gradient(190px 70px at 5% 58%, rgba(255, 42, 42, 0.22), transparent 72%),
+    radial-gradient(220px 68px at 92% 52%, rgba(0, 229, 255, 0.14), transparent 70%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    linear-gradient(180deg, #0b111c 0%, #070b14 54%, #090e18 100%);
+}
+
+/* Real photorealistic Concept 01 metallic chassis rail assets (non-interactive overlay) */
+.cp1-rail {
+  pointer-events: none;
+  user-select: none;
+  position: absolute;
+  z-index: 2;
+}
+
+/* Subtle live red/cyan LED glitch pulse pips pinned over the real chassis LED bars */
+.cp1-led-glint-red {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 68, 68, 0.9);
+  filter: blur(2.5px);
+  mix-blend-mode: screen;
+}
+
+.cp1-led-glint-cyan {
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.85);
+  filter: blur(2.5px);
+  mix-blend-mode: screen;
+}
+
+/* Live interactive interior layer placed accurately inside the rails */
+.cp1-content {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+  padding: 13px 22px 11px 22px;
+}
+
+@media (max-width: 639px) {
+  .cp1-content {
+    padding: 11px 16px 9px 16px;
+  }
+}
+
+/* Concept 01 continuous chamfered center navigation deck */
+.cp1-nav-track {
+  position: relative;
+  height: 44px;
+  background:
+    linear-gradient(180deg, rgba(5, 9, 17, 0.92) 0%, rgba(10, 16, 28, 0.9) 100%);
+  border-top: 1px solid rgba(72, 98, 134, 0.55);
+  border-bottom: 1px solid rgba(72, 98, 134, 0.45);
+  box-shadow:
+    inset 0 2px 7px rgba(0, 0, 0, 0.92),
+    inset 0 -1px 0 rgba(148, 184, 226, 0.08);
+  clip-path: polygon(
+    11px 0%,
+    calc(100% - 11px) 0%,
+    100% 50%,
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0% 50%
+  );
+}
+
+/* Subtle metallic outer rim outline tracing the chamfered nav deck */
+.cp1-nav-track-shell {
+  position: relative;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(94, 124, 166, 0.55) 0%,
+    rgba(42, 60, 86, 0.42) 50%,
+    rgba(94, 124, 166, 0.48) 100%
+  );
+  clip-path: polygon(
+    12px 0%,
+    calc(100% - 12px) 0%,
+    100% 50%,
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0% 50%
+  );
+}
+
+/* Vertical icon-above-label mechanical button matching Concept 01 exactly */
+.cp1-nav-item {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  height: 100%;
+  min-width: 82px;
+  padding: 1px 12px 3px;
+  color: #dbe4f0;
+  background: transparent;
+  transition: color 150ms ease, background 150ms ease, transform 110ms ease;
+}
+
+.cp1-nav-item:hover {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(0, 229, 255, 0.08) 100%);
+}
+
+.cp1-nav-item:active {
+  transform: translateY(1px);
+}
+
+.cp1-nav-icon {
+  transition: transform 150ms ease, color 150ms ease, filter 150ms ease;
+}
+
+.cp1-nav-item:hover .cp1-nav-icon {
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+@media (min-width: 1280px) {
+  .cp1-nav-item {
+    min-width: 118px;
+    padding: 1px 22px 3px;
+  }
+}
+
+/* Vertical steel divider between inactive buttons */
+.cp1-nav-divider {
+  width: 1px;
+  align-self: center;
+  height: 22px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(130, 158, 194, 0.36) 50%,
+    transparent 100%
+  );
+}
+
+/* Active illuminated hexagonal crimson tab with blazing bottom red bar (Concept 01 signature) */
+.cp1-nav-item-active-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  filter: drop-shadow(0 0 8px rgba(255, 52, 52, 0.58));
+}
+
+.cp1-nav-item-active,
+.cp1-nav-item-active:hover {
+  color: #ffffff;
+  background:
+    radial-gradient(ellipse at 50% 92%, rgba(255, 48, 48, 0.58) 0%, rgba(168, 22, 34, 0.28) 54%, rgba(30, 11, 17, 0.94) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 115, 115, 0.65),
+    inset 0 -2px 0 rgba(255, 92, 92, 0.9);
+  clip-path: polygon(
+    11px 0%,
+    calc(100% - 11px) 0%,
+    100% 50%,
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0% 50%
+  );
+}
+
+/* Illuminated crimson perimeter sheen + bottom glow bar */
+.cp1-nav-item-active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 78, 78, 0.42),
+    transparent 26%,
+    transparent 68%,
+    rgba(255, 70, 70, 0.55)
+  );
+}
+
+.cp1-nav-item-active::after {
+  content: '';
+  position: absolute;
+  left: 11px;
+  right: 11px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 59, 59, 0.55),
+    #ff5555 25%,
+    #ffd0d0 50%,
+    #ff5555 75%,
+    rgba(255, 59, 59, 0.55)
+  );
+  box-shadow: 0 0 12px rgba(255, 59, 59, 1), 0 0 4px rgba(255, 160, 160, 0.95);
+}
+
+/* Vertical steel divider between nav track and audio bay */
+.cp1-bay-divider {
+  width: 1px;
+  height: 28px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(130, 158, 194, 0.48) 50%,
+    transparent 100%
+  );
+}
+
+/* Glowing cyan horizontal volume slider — pixel-centered thumb across Chrome, Edge, Firefox & mobile */
+.cp1-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cp1-slider-input::-webkit-slider-runnable-track {
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.cp1-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px; /* (4px track - 10px thumb) / 2 */
+  border-radius: 999px;
+  background: #e6fcff;
+  border: 1.5px solid #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.95);
+  transition: transform 120ms ease;
+}
+
+.cp1-slider-input::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+}
+
+.cp1-slider-input::-moz-range-track {
+  height: 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+}
+
+.cp1-slider-input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e6fcff;
+  border: 1.5px solid #22d3ee;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.95);
+  transition: transform 120ms ease;
+}
+
+.cp1-slider-input::-moz-range-thumb:hover {
+  transform: scale(1.2);
+}
+
+/* Concept 01 glowing cyan angular PORTAL capsule */
+.cp1-portal-btn {
+  position: relative;
+  border-radius: 11px;
+  border: 2px solid #22d3ee;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(0, 229, 255, 0.32) 0%, rgba(7, 41, 58, 0.92) 78%),
+    linear-gradient(180deg, #0d364f 0%, #061826 100%);
+  box-shadow:
+    0 0 14px rgba(0, 229, 255, 0.6),
+    inset 0 0 12px rgba(0, 229, 255, 0.3),
+    inset 0 1px 0 rgba(207, 250, 254, 0.55);
+  color: #f8fafc;
+  transition: box-shadow 160ms ease, border-color 160ms ease, transform 110ms ease, filter 160ms ease;
+}
+
+.cp1-portal-btn:hover {
+  border-color: #67e8f9;
+  box-shadow:
+    0 0 18px rgba(0, 229, 255, 0.7),
+    inset 0 0 14px rgba(0, 229, 255, 0.34),
+    inset 0 1px 0 rgba(224, 242, 254, 0.55);
+}
+
+.cp1-portal-btn:active {
+  transform: translateY(1px);
+}
+
+.cp1-portal-btn-active {
+  border-color: #67e8f9;
+  box-shadow:
+    0 0 20px rgba(0, 229, 255, 0.78),
+    inset 0 0 16px rgba(0, 229, 255, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* Mobile drawer panel matching Concept 01 metallic hull */
+.cp1-drawer {
+  pointer-events: auto;
+  border-radius: 12px;
+  border: 1.5px solid #2e3f58;
+  background:
+    radial-gradient(240px 80px at 8% 0%, rgba(255, 59, 59, 0.14), transparent 70%),
+    radial-gradient(240px 80px at 92% 100%, rgba(0, 229, 255, 0.14), transparent 70%),
+    linear-gradient(180deg, rgba(16, 23, 38, 0.97) 0%, rgba(8, 12, 21, 0.98) 100%);
+  box-shadow:
+    0 18px 36px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(186, 214, 248, 0.2);
+}
+
+.cp1-mobile-key {
+  border-radius: 8px;
+  border: 1px solid #28364c;
+  background: linear-gradient(180deg, #172032 0%, #0d1320 100%);
+  color: #cbd5e1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  transition: border-color 140ms ease, color 140ms ease, transform 110ms ease;
+}
+
+.cp1-mobile-key:hover {
+  border-color: #3f6a8a;
+  color: #ffffff;
+}
+
+.cp1-mobile-key-active {
+  border-color: #ff4747;
+  color: #ffffff;
+  background:
+    radial-gradient(ellipse at 50% 85%, rgba(255, 59, 59, 0.36), rgba(30, 12, 18, 0.92));
+  box-shadow:
+    0 0 10px rgba(255, 59, 59, 0.38),
+    inset 0 -2px 0 #ff4747;
+}
+
+/* Gentle crewmate float & occasional red/cyan glitch flicker (reduced-motion safe) */
+@keyframes cp1CrewFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes cp1GlitchA {
+  0%,
+  88%,
+  92%,
+  100% {
+    opacity: 0.22;
+  }
+  89% {
+    opacity: 0.95;
+  }
+  90.2% {
+    opacity: 0.1;
+  }
+  91% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes cp1GlitchB {
+  0%,
+  72%,
+  77%,
+  100% {
+    opacity: 0.18;
+  }
+  73% {
+    opacity: 0.92;
+  }
+  74.5% {
+    opacity: 0.08;
+  }
+  76% {
+    opacity: 0.88;
+  }
+}
+
+.cp1-crew-float {
+  animation: cp1CrewFloat 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.cp1-glitch-a {
+  animation: cp1GlitchA 7.4s linear infinite;
+}
+
+.cp1-glitch-b {
+  animation: cp1GlitchB 9.1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp1-crew-float,
+  .cp1-glitch-a,
+  .cp1-glitch-b {
+    animation: none !important;
+  }
+}

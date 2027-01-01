@@ -14,7 +14,7 @@ class WebAudioGameSynth {
   private ctx: AudioContext | null = null;
   private ambientOsc: OscillatorNode | null = null;
   private ambientGain: GainNode | null = null;
-  private volume = 0.45;
+  private volume = 0.4;
   private muted = false;
 
   private ensureContext(): AudioContext | null {

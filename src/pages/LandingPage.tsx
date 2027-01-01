@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   Users,
   Layers,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
-import { FloatingAstronauts } from '@/components/game/FloatingAstronauts';
+import { INTRO_SEEN_KEY, IntroOverlay, type IntroPhase } from '@/components/game/IntroOverlay';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -35,6 +35,7 @@ import {
 } from '@/data/eventData';
 import { DEMO_MODE } from '@/config/runtimeMode';
 import { useGame } from '@/context/GameContext';
+import { useSound } from '@/context/SoundContext';
 
 const STAT_ICONS = [Users, Layers, Code2, Clock];
 
@@ -80,7 +81,51 @@ const HERO_PARTICLES = [
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const { teams, setDemoPersona } = useGame();
+  const { registerHeroVideo } = useSound();
+  const prefersReducedMotion = useReducedMotion();
+  const [videoError, setVideoError] = useState(false);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [introPhase, setIntroPhase] = useState<IntroPhase>(() => {
+    if (typeof window === 'undefined') return 'done';
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'done';
+    try {
+      return window.sessionStorage.getItem(INTRO_SEEN_KEY) === '1' ? 'done' : 'playing';
+    } catch {
+      return 'done';
+    }
+  });
+  const introHidingUi = introPhase === 'playing';
+  const showHeroVideo = !prefersReducedMotion && !videoError;
   const zoneATeams = teams.filter((t) => t.zone === 'A').slice(0, 4);
+
+  // Preload homepage background artwork while intro plays so zero loading gap occurs on reveal
+  useEffect(() => {
+    if (introPhase !== 'playing') return;
+    const img = new Image();
+    img.src = '/assets/backgrounds/hero-background.webp';
+  }, [introPhase]);
+
+  // Register singleton homepage hero video with SoundContext once intro enters reveal/done;
+  // during 'playing', keep <video preload="auto"> paused & muted silently underneath to buffer cleanly.
+  useEffect(() => {
+    const el = showHeroVideo ? heroVideoRef.current : null;
+    if (introHidingUi) {
+      if (el) {
+        el.muted = true;
+        el.pause();
+      }
+      registerHeroVideo(null);
+      return undefined;
+    }
+    registerHeroVideo(el);
+    return () => {
+      if (el) {
+        el.muted = true;
+        el.pause();
+      }
+      registerHeroVideo(null);
+    };
+  }, [showHeroVideo, introHidingUi, registerHeroVideo]);
 
   const launchDemoJourney = (persona: 'crewmate' | 'impostor') => {
     setDemoPersona(persona);
@@ -89,39 +134,58 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div id="home" className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#0B0F1A]">
-      <Navbar />
+      {/* Opening cinematic intro — plays once per browser session, hides UI, crossfades on final flash */}
+      {introPhase !== 'done' && (
+        <IntroOverlay phase={introPhase} onPhaseChange={setIntroPhase} />
+      )}
+
+      {/* Hide navbar smoothly during intro without altering Navbar component/layout */}
+      <div
+        aria-hidden={introHidingUi || undefined}
+        className={`transition-opacity duration-500 ease-out ${
+          introHidingUi ? 'pointer-events-none opacity-0' : 'opacity-100'
+        }`}
+      >
+        <Navbar />
+      </div>
 
       <main className="flex-1">
         {/* ==================== 01. FULL-SCREEN CINEMATIC HERO ==================== */}
         <section className="relative w-full overflow-hidden bg-[#0B0F1A]">
-          {/* Mobile (<640px): Full-width 16:9 panoramic visual preserving Red & Cyan uncropped */}
-          <div className="relative block aspect-[16/9] w-full overflow-hidden sm:hidden">
-            <motion.img
-              src="/assets/backgrounds/hero-background.webp"
-              alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
-              loading="eager"
-              decoding="async"
-              initial={{ scale: 1.05, opacity: 0.8 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.9, ease: 'easeOut' }}
-              className="h-full w-full object-cover object-center"
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B0F1A] to-transparent" />
+          {/* Shared Hero Background (single video download across all viewports; static WebP fallback for reduced motion or playback error) */}
+          <div className="relative aspect-[16/9] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto sm:h-full">
+            {showHeroVideo ? (
+              <video
+                ref={heroVideoRef}
+                src="/assets/videos/hero-background.mp4"
+                poster="/assets/backgrounds/hero-background.webp"
+                autoPlay={!introHidingUi}
+                loop
+                muted
+                playsInline
+                preload="auto"
+                aria-hidden="true"
+                tabIndex={-1}
+                onError={() => setVideoError(true)}
+                className="pointer-events-none h-full w-full select-none object-cover object-center"
+              />
+            ) : (
+              <motion.img
+                src="/assets/backgrounds/hero-background.webp"
+                alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
+                loading="eager"
+                decoding="async"
+                initial={{ scale: 1.04, opacity: 0.82 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 1.0, ease: 'easeOut' }}
+                className="pointer-events-none h-full w-full select-none object-cover object-center"
+              />
+            )}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B0F1A] to-transparent sm:hidden" />
           </div>
 
           {/* Tablet & Desktop (sm+): Full-screen cinematic hero stage */}
           <div className="relative flex flex-col items-center justify-center px-4 pb-12 pt-4 sm:min-h-[calc(100vh-64px)] sm:px-6 sm:py-16 lg:px-8">
-            {/* Supplied hero-background.png for sm+ viewports */}
-            <motion.img
-              src="/assets/backgrounds/hero-background.webp"
-              alt="Among Us spaceship airlock bridge with Red Impostor and Cyan Crewmate"
-              loading="eager"
-              decoding="async"
-              initial={{ scale: 1.04, opacity: 0.82 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 1.0, ease: 'easeOut' }}
-              className="pointer-events-none absolute inset-0 hidden h-full w-full select-none object-cover object-center sm:block"
-            />
 
             {/* Subtle edge lighting pulse matching red-left / cyan-right environment */}
             <motion.div
@@ -145,8 +209,7 @@ export const LandingPage: React.FC = () => {
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-28 bg-gradient-to-t from-[#0B0F1A] via-[#0B0F1A]/65 to-transparent sm:block" />
 
-            {/* Subtle floating cosmic astronaut + particles */}
-            <FloatingAstronauts mode="space" />
+            {/* Subtle ambient particles */}
             {HERO_PARTICLES.map((p, idx) => (
               <motion.span
                 key={idx}
@@ -165,9 +228,12 @@ export const LandingPage: React.FC = () => {
             {/* Central Empty Space Content (kept compact horizontally so Red & Cyan stay clear) */}
             <motion.div
               initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.15, ease: 'easeOut' }}
-              className="relative z-10 mx-auto -mt-4 max-w-md text-center sm:-mt-10 sm:max-w-lg lg:max-w-xl"
+              animate={introHidingUi ? { opacity: 0, y: 16 } : { opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: introPhase === 'revealing' ? 0.32 : 0.15, ease: 'easeOut' }}
+              aria-hidden={introHidingUi || undefined}
+              className={`relative z-10 mx-auto -mt-4 max-w-md text-center sm:-mt-10 sm:max-w-lg lg:max-w-xl ${
+                introHidingUi ? 'pointer-events-none' : ''
+              }`}
             >
               <motion.div
                 initial={{ opacity: 0, y: -8 }}
@@ -590,7 +656,6 @@ export const LandingPage: React.FC = () => {
         </section>
       </main>
 
-      <FloatingAstronauts mode="patrol" />
       <Footer />
     </div>
   );
