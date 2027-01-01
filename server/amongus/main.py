@@ -157,8 +157,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     hub = Hub()
     game.hub = hub
     sandbox_mgr = SandboxManager(data_dir, pack, now=now, hmac_key=secrets["hmac_key"])
-    default_dist = REPO / "dist" if (REPO / "dist" / "index.html").exists() else REPO / "portal" / "dist"
-    dist = Path(config.env("UI", default_dist))
+    dist = Path(config.env("UI", REPO / "dist"))
     standby = config.env("STANDBY_DIR")
     game.standby_dir = standby
 
