@@ -87,15 +87,20 @@ class ViewsMixin:
         if ev["status"] != "running" or not ev["round_no"]:
             return []
         rt = self.rt(ev)
-        zones = {}
-        for event in self.db.query("SELECT zone, release_rt FROM sabotage_events WHERE round_no = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"],)):
+        zones, active_ids = {}, {}
+        for event in self.db.query("SELECT id, zone, release_rt FROM sabotage_events WHERE round_no = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"],)):
             end = event["release_rt"] + config.REACTOR_COUNTDOWN
             if rt < end:  # two Impostors can melt down one zone at once: one alarm, the most urgent clock
                 alert = zones.setdefault(event["zone"], {"zone": event["zone"], "ends_rt": end, "count": 0})
                 alert["ends_rt"] = min(alert["ends_rt"], end)
                 alert["count"] += 1
-        for alert in zones.values():
-            alert["fixed"] = self.db.scalar("SELECT COUNT(*) FROM reactor r JOIN sabotage_events e ON e.id = r.event_id WHERE e.zone = ? AND e.round_no = ? AND e.kind = 'reactor'", (alert["zone"], ev["round_no"]), default=0)
+                active_ids.setdefault(event["zone"], []).append(event["id"])
+        for zone, alert in zones.items():
+            ids = active_ids[zone]
+            marks = ",".join("?" for _ in ids)
+            alert["fixed"] = self.db.scalar(
+                "SELECT COUNT(DISTINCT team_id) FROM reactor WHERE event_id IN (%s)" % marks,
+                tuple(ids), default=0)
         return sorted(zones.values(), key=lambda a: a["zone"])
 
     def _published_notes(self, number, zone):
@@ -176,9 +181,14 @@ class ViewsMixin:
         }
         huddle = None
         if running and zone:
-            for buzz in self.db.query("SELECT rt FROM buzzers WHERE zone = ? AND round_no = ?", (zone, number)):
-                if buzz["rt"] <= rt < buzz["rt"] + config.BUZZER_HUDDLE:
-                    huddle = {"until_rt": buzz["rt"] + config.BUZZER_HUDDLE}
+            until = max(
+                (buzz["rt"] + config.BUZZER_HUDDLE
+                 for buzz in self.db.query("SELECT rt FROM buzzers WHERE zone = ? AND round_no = ?", (zone, number))
+                 if buzz["rt"] <= rt < buzz["rt"] + config.BUZZER_HUDDLE),
+                default=None,
+            )
+            if until is not None:
+                huddle = {"until_rt": until}
         return {
             "now": self.now(), "event": block, "team": {**self.public_team(team), "ghost": team["status"] == "ejected"},
             "chaos": self._chaos_block(ev), "reactor": self._reactor_block(ev), "huddle": huddle,

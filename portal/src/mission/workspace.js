@@ -41,7 +41,7 @@ export function useWarmRunner(enabled) {
   useEffect(() => { if (enabled) warm() }, [enabled])
 }
 
-export function useWorkspace({ team, enabled, running, round, rev, teamLanguage, rt, hardStop, toast }) {
+export function useWorkspace({ team, enabled, running, round, rev, teamLanguage, rt, hardStop, commsDown = false, toast }) {
   const [view, setView] = useState(null)          // the server's last answer for GET /api/workspace
   const [loadError, setLoadError] = useState('')
   const [drafts, setDrafts] = useState({})        // path -> text typed and not yet confirmed saved
@@ -399,7 +399,7 @@ export function useWorkspace({ team, enabled, running, round, rev, teamLanguage,
 
   const onServer = view?.runs_on === 'server'
   const runCode = useCallback(async (options) => {
-    if (activeRun.current || !running || !view?.open || (onServer && (!view.code_runs || locked))) return
+    if (activeRun.current || !running || !view?.open || commsDown || (onServer && (!view.code_runs || locked))) return
     const controller = new AbortController()
     activeRun.current = controller
     const { signal } = controller
@@ -439,7 +439,7 @@ export function useWorkspace({ team, enabled, running, round, rev, teamLanguage,
     } finally {
       if (activeRun.current === controller) activeRun.current = null
     }
-  }, [running, view, onServer, locked, round, language, files, kitPath, flush, reload])
+  }, [running, view, commsDown, onServer, locked, round, language, files, kitPath, flush, reload])
 
   const submit = useCallback(async () => {
     setSubmitting(true)
