@@ -39,7 +39,8 @@ def load_secrets(data_dir, demo):
         try:
             owner_only(None, path)
         except OSError:
-            pass
+            if not demo:
+                raise
         return data
     data = {"hmac_key": pysecrets.token_hex(32), "staff": {name: make() for name in staff_names()}}
     _write_secret_file(path, data)

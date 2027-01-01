@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 
 from amongus.db import Database
-from amongus.main import _write_secret_file, validate_cloud_configuration
+from amongus.main import _write_secret_file, load_secrets, validate_cloud_configuration
 
 
 def test_database_uses_wal_full_sync_and_reports_health(tmp_path, monkeypatch):
@@ -36,6 +36,20 @@ def test_secret_file_is_atomically_written_with_owner_only_permissions(tmp_path)
     if os.name != "nt":
         assert path.stat().st_mode & 0o777 == 0o600
         assert not list(tmp_path.glob(".secrets-*"))
+
+
+def test_load_secrets_fails_closed_on_permission_error(tmp_path, monkeypatch):
+    from amongus.main import staff_names
+    path = tmp_path / "secrets.json"
+    _write_secret_file(path, {"hmac_key": "secret", "staff": {name: "pw" for name in staff_names()}})
+
+    def boom(_fd, _path):
+        raise PermissionError("cannot restrict permissions")
+
+    monkeypatch.setattr("amongus.main.owner_only", boom)
+    with pytest.raises(PermissionError, match="cannot restrict permissions"):
+        load_secrets(tmp_path, demo=False)
+    assert load_secrets(tmp_path, demo=True)["hmac_key"] == "secret"
 
 
 def test_cloud_configuration_fails_closed(monkeypatch, tmp_path):
