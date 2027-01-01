@@ -121,7 +121,8 @@ function RoundWorkspace({ state, rt, toast, after }) {
   const m = state.mission || { brief: [], tests: null, doctor: null, upload: null, attempts: 0, drops: 0 }
   const running = ev.status === 'running'
   const enabled = !!state.workspace?.enabled
-  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, teamLanguage: state.workspace?.language, rt, hardStop: ev.hard_stop, toast })
+  const commsDown = !!(state.chaos?.card === 'comms_down' && state.chaos.ends_rt && rt < state.chaos.ends_rt)
+  const ws = useWorkspace({ team: state.team.id, enabled, running, round: ev.round, rev: state.workspace?.rev, teamLanguage: state.workspace?.language, rt, hardStop: ev.hard_stop, commsDown, toast })
   const phase = useRunnerPhase()
   useWarmRunner(enabled && running && ws.open && !ws.onServer)  // Python boots in the browser; Java runs on the server
   const [activePath, setActivePath] = useState(null)
@@ -134,13 +135,12 @@ function RoundWorkspace({ state, rt, toast, after }) {
   useEffect(() => {
     if (ws.onServer) autoRan.current = false
     // (not for Java: it runs on the server, and 70 teams opening at once must not all compile at once)
-    if (ws.open && ws.total && files.length && !autoRan.current && !ws.onServer) { autoRan.current = true; ws.runCode({ report: false }) }
-  }, [ws.open, ws.total, files.length, ws.onServer])
+    if (ws.open && ws.total && files.length && !autoRan.current && !ws.onServer && !commsDown) { autoRan.current = true; ws.runCode({ report: false }) }
+  }, [ws.open, ws.total, files.length, ws.onServer, commsDown])
   const active = files.find((f) => f.path === activePath) || files[0]
   const patchedLines = useMemo(() => (active ? patchedLinesOf(active.path, active.content, ws.patches) : []), [active?.path, active?.content, ws.patches])
   const browser = enabled && ws.open
   const locked = ws.locked || rt >= ev.hard_stop
-  const commsDown = state.chaos?.card === 'comms_down' && state.chaos.ends_rt && rt < state.chaos.ends_rt
   const meltdown = (state.reactor || []).some((r) => r.zone === state.team.zone)
   const clueReady = !!state.clue
 
