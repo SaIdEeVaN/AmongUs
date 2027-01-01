@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   Users,
@@ -15,7 +15,6 @@ import {
   ChevronRight,
   Terminal,
   MapPin,
-  Play,
   UserPlus,
   Cpu,
 } from 'lucide-react';
@@ -33,9 +32,9 @@ import {
   PRIZE_POOL,
   EVENT_RULES,
 } from '@/data/eventData';
-import { DEMO_MODE } from '@/config/runtimeMode';
-import { useGame } from '@/context/GameContext';
+import { useLiveGame } from '@/context/LiveContext';
 import { useSound } from '@/context/SoundContext';
+import { useLive } from '@/services/liveClient';
 
 const STAT_ICONS = [Users, Layers, Code2, Clock];
 
@@ -50,7 +49,7 @@ const HOW_TO_PLAY_STEPS = [
   {
     step: '02',
     title: 'Receive Secret Role',
-    desc: 'Assigned privately as Crewmate (~8 teams) or Impostor (~4 teams) before Round 1.',
+    desc: 'Assigned privately as Crewmate (9 teams) or Impostor (3 teams) in a 12-team zone before Round 1.',
     icon: ShieldCheck,
     tone: 'red' as const,
   },
@@ -78,9 +77,14 @@ const HERO_PARTICLES = [
   { left: '64%', top: '58%', color: '#00E5FF', delay: 1.1, dur: 5.2 },
 ];
 
+interface LiveBoardSummary {
+  event?: { status?: string; round?: number };
+  rows: { id: string; name: string; zone: number | null; status: string }[];
+  zones?: { zone: number; teams: number; alive: number }[];
+}
+
 export const LandingPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { teams, setDemoPersona } = useGame();
+  const { health } = useLiveGame();
   const { registerHeroVideo } = useSound();
   const prefersReducedMotion = useReducedMotion();
   const [videoError, setVideoError] = useState(false);
@@ -96,7 +100,13 @@ export const LandingPage: React.FC = () => {
   });
   const introHidingUi = introPhase === 'playing';
   const showHeroVideo = !prefersReducedMotion && !videoError;
-  const zoneATeams = teams.filter((t) => t.zone === 'A').slice(0, 4);
+  const liveBoard = useLive<LiveBoardSummary>('/api/board', {
+    kind: 'public',
+    interval: 15000,
+    enabled: health.ok,
+  });
+  const zoneOneRows = (liveBoard.data?.rows || []).filter((t) => t.zone === 1).slice(0, 4);
+  const totalLiveTeams = liveBoard.data?.rows?.length || health.teams || 0;
 
   // Preload homepage background artwork while intro plays so zero loading gap occurs on reveal
   useEffect(() => {
@@ -127,10 +137,7 @@ export const LandingPage: React.FC = () => {
     };
   }, [showHeroVideo, introHidingUi, registerHeroVideo]);
 
-  const launchDemoJourney = (persona: 'crewmate' | 'impostor') => {
-    setDemoPersona(persona);
-    navigate(persona === 'crewmate' ? '/role-reveal/crewmate' : '/role-reveal/impostor');
-  };
+
 
   return (
     <div id="home" className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#0B0F1A]">
@@ -151,7 +158,7 @@ export const LandingPage: React.FC = () => {
 
       <main className="flex-1">
         {/* ==================== 01. FULL-SCREEN CINEMATIC HERO ==================== */}
-        <section className="relative w-full overflow-hidden bg-[#0B0F1A]">
+        <section className="relative flex min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0B0F1A]">
           {/* Shared Hero Background (single video download across all viewports; static WebP fallback for reduced motion or playback error) */}
           <div className="relative aspect-[16/9] w-full overflow-hidden sm:absolute sm:inset-0 sm:aspect-auto sm:h-full">
             {showHeroVideo ? (
@@ -184,8 +191,8 @@ export const LandingPage: React.FC = () => {
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B0F1A] to-transparent sm:hidden" />
           </div>
 
-          {/* Tablet & Desktop (sm+): Full-screen cinematic hero stage */}
-          <div className="relative flex flex-col items-center justify-center px-4 pb-12 pt-4 sm:min-h-[calc(100vh-64px)] sm:px-6 sm:py-16 lg:px-8">
+          {/* Tablet & Desktop (sm+): Full-screen cinematic hero stage (accounts for 80px fixed navbar) */}
+          <div className="relative flex flex-1 flex-col items-center justify-center px-4 pb-12 pt-4 sm:min-h-[100dvh] sm:px-6 sm:pb-16 sm:pt-[96px] lg:px-8">
 
             {/* Subtle edge lighting pulse matching red-left / cyan-right environment */}
             <motion.div
@@ -290,32 +297,7 @@ export const LandingPage: React.FC = () => {
                 </Link>
               </motion.div>
 
-              {/* Compact Demo Switch Links */}
-              {DEMO_MODE && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.6, delay: 0.55 }}
-                  className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => launchDemoJourney('crewmate')}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#00E5FF]/50 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#00E5FF] backdrop-blur-xs transition hover:bg-[#00E5FF]/20"
-                  >
-                    <Play className="h-3 w-3" />
-                    Demo: Crewmate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => launchDemoJourney('impostor')}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#FF3B3B]/55 bg-[#0B0F1A]/75 px-3 py-1 font-semibold text-[#FF6B6B] backdrop-blur-xs transition hover:bg-[#FF3B3B]/20"
-                  >
-                    <Bug className="h-3 w-3" />
-                    Demo: Impostor
-                  </button>
-                </motion.div>
-              )}
+              {/* Primary participant action routes strictly through live auth */}
             </motion.div>
           </div>
         </section>
@@ -394,16 +376,11 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#00E5FF]">
-                      Role Assignment · ~8 Teams / Zone
+                      Role Assignment · 9 Teams / Zone (Proposed)
                     </span>
                     <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">CREWMATES</h3>
                   </div>
                 </div>
-                {DEMO_MODE && (
-                  <Link to="/role-reveal/crewmate">
-                    <StatusBadge label="Preview Reveal" tone="cyan" />
-                  </Link>
-                )}
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
                 Work as a two-person squad to diagnose syntax, logic, and integration defects in the
@@ -420,16 +397,11 @@ export const LandingPage: React.FC = () => {
                   </div>
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#FF3B3B]">
-                      Role Assignment · ~4 Teams / Zone
+                      Role Assignment · 3 Teams / Zone (Proposed)
                     </span>
                     <h3 className="font-heading text-xl font-bold text-[#E2E8F0]">IMPOSTORS</h3>
                   </div>
                 </div>
-                {DEMO_MODE && (
-                  <Link to="/role-reveal/impostor">
-                    <StatusBadge label="Preview Reveal" tone="danger" />
-                  </Link>
-                )}
               </div>
               <p className="mt-4 text-sm leading-relaxed text-[#94A3B8]">
                 Submit controlled, reversible sabotage requests to your zone moderator—such as logic
@@ -502,38 +474,48 @@ export const LandingPage: React.FC = () => {
                 <div className="flex items-center justify-between border-b border-[#243047] pb-3">
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-widest text-[#00E5FF]">
-                      Live Lobby Preview
+                      Live Event Status
                     </span>
                     <h3 className="font-heading text-lg font-bold uppercase text-[#E2E8F0]">
-                      Zone A · Teams: {teams.filter((t) => t.zone === 'A').length} / 12
+                      Registered Teams: {totalLiveTeams}
                     </h3>
                   </div>
                   <div className="text-right">
                     <div className="text-[10px] uppercase tracking-wider text-[#94A3B8]">
-                      Starts In
+                      Event State
                     </div>
-                    <div className="font-heading text-lg font-bold text-[#FF3B3B]">05:00</div>
+                    <div className="font-heading text-sm font-bold uppercase text-[#FF3B3B]">
+                      {health.ok ? (health.status || 'setup') : 'offline'}
+                    </div>
                   </div>
                 </div>
 
                 <div className="mt-4 space-y-2.5">
-                  {zoneATeams.map((team) => (
-                    <div
-                      key={team.id}
-                      className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5 text-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="font-heading text-xs font-bold text-[#00E5FF]">
-                          {team.id}
-                        </span>
-                        <span className="font-medium text-[#E2E8F0]">{team.name}</span>
-                      </div>
-                      <StatusBadge
-                        label={team.ready ? 'Ready' : 'Waiting'}
-                        tone={team.ready ? 'ready' : 'waiting'}
-                      />
+                  {zoneOneRows.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[#324261] bg-[#0B0F1A]/70 px-4 py-6 text-center text-xs text-[#94A3B8]">
+                      {totalLiveTeams > 0
+                        ? `${totalLiveTeams} real team${totalLiveTeams === 1 ? '' : 's'} registered. Zones appear once organizers seal assignments.`
+                        : 'No teams registered yet. Register your 2-member crew to appear after check-in.'}
                     </div>
-                  ))}
+                  ) : (
+                    zoneOneRows.map((team) => (
+                      <div
+                        key={team.id}
+                        className="flex items-center justify-between rounded-lg border border-[#243047] bg-[#0B0F1A]/80 px-3.5 py-2.5 text-sm"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="font-heading text-xs font-bold text-[#00E5FF]">
+                            {team.id}
+                          </span>
+                          <span className="font-medium text-[#E2E8F0]">{team.name}</span>
+                        </div>
+                        <StatusBadge
+                          label={team.status === 'active' ? 'Active' : team.status}
+                          tone={team.status === 'active' ? 'ready' : 'danger'}
+                        />
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 

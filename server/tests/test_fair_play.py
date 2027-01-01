@@ -262,11 +262,10 @@ def test_prizes_go_by_exact_totals_not_by_the_rounded_ones_on_screen(world):
 def test_two_teammates_cannot_spend_one_token_twice(world, monkeypatch):
     world.start()
     game, crew = world.game, world.with_role("crewmate")[0]
-    detective, imp = world.with_role("detective")[0], world.with_role("impostor")[0]
+    imp = world.with_role("impostor")[0]
     slow_reads(world, monkeypatch)
     last = game._last_sabotage_rt
     monkeypatch.setattr(game, "_last_sabotage_rt", lambda *a: (last(*a), time.sleep(.1))[0])
-    assert len(together(*[lambda m=m: game.use_detective(detective, m) for m in ("billing", "reports")])) == 1
     assert len(together(*[lambda: game.use_hint(crew)] * 2)) == 1
     assert len(together(*[lambda: game.use_revert(crew, "orbitmart/billing.py")] * 2)) == 1
     assert len(together(*[lambda p=p: game.submit_sabotage(imp, p) for p in ("S1-01", "S1-02")])) == 1
@@ -313,15 +312,13 @@ def test_the_vote_opening_wakes_every_screen(world):
     assert world.game.version > version
 
 
-def test_the_detective_hears_of_a_vent_in_the_round_its_clue_appears(world):
+def test_a_vented_sabotage_appears_in_the_following_rounds_clue(world):
     world.start()
-    imp, detective = world.with_role("impostor")[0], world.with_role("detective")[0]
+    imp = world.with_role("impostor")[0]
     world.game.submit_sabotage(imp, "S1-01", vent=True)
     world.at(300)
-    assert world.game.use_detective(detective, "billing")["answer"] is False
-    world.at(1800)
-    world.start(2)
-    assert world.game.use_detective(detective, "billing")["answer"] is True
+    ev = world.game.db.one("SELECT visible_from_round FROM sabotage_events WHERE team_id = ?", (imp,))
+    assert ev["visible_from_round"] == 2
 
 
 def test_a_leaked_pin_can_be_changed_mid_event_and_signs_the_team_out(world):

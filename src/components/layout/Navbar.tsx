@@ -21,9 +21,9 @@ import cp1BottomRail from '@/assets/navbar/cp1-bottom-rail.webp';
 import cp1LeftCap from '@/assets/navbar/cp1-left-cap.webp';
 import cp1RightCap from '@/assets/navbar/cp1-right-cap.webp';
 import cp1RedCrewmate from '@/assets/navbar/cp1-red-crewmate.webp';
-import { useGame } from '@/context/GameContext';
+import { useLiveGame } from '@/context/LiveContext';
 import { useSound } from '@/context/SoundContext';
-import { formatTimer } from '@/utils/formatters';
+import { formatMmSs } from '@/services/liveClient';
 import './commandPanel.css';
 
 interface SectionItem {
@@ -57,12 +57,26 @@ export const Navbar: React.FC = () => {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentTeam, isAdmin, currentRound, timerSeconds } = useGame();
+  const { isLiveTeam, teamSession, teamState, rt, staffSession } = useLiveGame();
   const { muted, volume, ambientEnabled, toggleMute, setVolume, toggleAmbient, playSfx } =
     useSound();
 
   const isLanding = location.pathname === '/';
-  const portalTarget = isAdmin ? '/admin' : '/login';
+  const isStaff = Boolean(staffSession?.token);
+  const portalTarget =
+    staffSession?.role === 'moderator'
+      ? '/mod'
+      : isStaff
+        ? '/admin'
+        : '/login';
+  const badgeTeamId = isLiveTeam && teamSession ? teamSession.team.id : null;
+  const badgeRound = isLiveTeam && teamState ? teamState.event.round || 0 : null;
+  const badgeClock =
+    isLiveTeam && teamState
+      ? teamState.event.status === 'running'
+        ? formatMmSs(rt)
+        : teamState.event.status.toUpperCase()
+      : null;
   const isPortalRoute =
     location.pathname === '/login' ||
     location.pathname === '/register' ||
@@ -336,7 +350,7 @@ export const Navbar: React.FC = () => {
                     className="h-4 w-4 text-[#A5F3FC] drop-shadow-[0_0_7px_rgba(34,211,238,0.9)]"
                   />
                   <span className="font-heading text-[12px] font-extrabold uppercase tracking-[0.14em] text-[#FFFFFF]">
-                    {isAdmin ? 'Admin' : 'Portal'}
+                    {isStaff ? 'Admin' : 'Portal'}
                   </span>
                 </Link>
               </div>
@@ -365,7 +379,7 @@ export const Navbar: React.FC = () => {
                 >
                   <Shield className="h-3 w-3 text-[#67E8F9]" />
                   <span className="font-heading text-[10px] font-extrabold uppercase tracking-[0.1em] text-white">
-                    {isAdmin ? 'Admin' : 'Portal'}
+                    {isStaff ? 'Admin' : 'Portal'}
                   </span>
                 </Link>
 
@@ -412,17 +426,30 @@ export const Navbar: React.FC = () => {
                 })}
               </div>
 
-              <div className="flex items-center gap-2.5 text-xs">
-                <span className="inline-flex items-center gap-1 text-[#94A3B8]">
-                  <Users className="h-3.5 w-3.5 text-[#22D3EE]" />
-                  <strong className="font-heading text-[#E2E8F0]">{currentTeam.id}</strong>
-                </span>
-                <span className="h-3 w-px bg-[#243047]" />
-                <span className="font-mono inline-flex items-center gap-1 font-bold text-[#FF3B3B]">
-                  <Clock className="h-3.5 w-3.5" />
-                  R{currentRound}·{formatTimer(timerSeconds)}
-                </span>
-              </div>
+              {badgeTeamId ? (
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="inline-flex items-center gap-1 text-[#94A3B8]">
+                    <Users className="h-3.5 w-3.5 text-[#22D3EE]" />
+                    <strong className="font-heading text-[#E2E8F0]">{badgeTeamId}</strong>
+                  </span>
+                  {badgeClock && (
+                    <>
+                      <span className="h-3 w-px bg-[#243047]" />
+                      <span className="font-mono inline-flex items-center gap-1 font-bold text-[#FF3B3B]">
+                        <Clock className="h-3.5 w-3.5" />
+                        R{badgeRound ?? 0}·{badgeClock}
+                      </span>
+                    </>
+                  )}
+                </div>
+              ) : isStaff && staffSession ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <Shield className="h-3.5 w-3.5 text-[#22D3EE]" />
+                  <strong className="font-heading uppercase text-[#E2E8F0]">
+                    {staffSession.username} ({staffSession.role})
+                  </strong>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -509,7 +536,7 @@ export const Navbar: React.FC = () => {
               >
                 <Shield className="h-4 w-4 text-[#67E8F9]" />
                 <span className="font-heading text-xs font-extrabold uppercase tracking-widest text-white">
-                  {isAdmin ? 'Admin Command Deck' : 'Enter Team / Admin Portal'}
+                  {isStaff ? 'Admin Command Deck' : 'Enter Team / Admin Portal'}
                 </span>
               </Link>
             </div>

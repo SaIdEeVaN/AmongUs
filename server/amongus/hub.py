@@ -7,6 +7,7 @@ connection's buffer and a send to it then never returns. Sends go out together a
 """
 import asyncio
 import json
+import threading
 
 SEND_SECONDS = 1.0
 
@@ -14,6 +15,8 @@ SEND_SECONDS = 1.0
 class Hub:
     def __init__(self):
         self.clients = set()
+        self.team_sockets = {}  # websocket -> team_id (verified via session token)
+        self._team_lock = threading.Lock()
         self._closing = set()  # keeps the close tasks alive until they finish
 
     async def connect(self, websocket):
@@ -22,6 +25,21 @@ class Hub:
 
     def remove(self, websocket):
         self.clients.discard(websocket)
+        with self._team_lock:
+            self.team_sockets.pop(websocket, None)
+
+    def mark_team(self, websocket, team_id):
+        if websocket in self.clients and team_id:
+            with self._team_lock:
+                self.team_sockets[websocket] = team_id
+
+    def clear_team(self, websocket):
+        with self._team_lock:
+            self.team_sockets.pop(websocket, None)
+
+    def online_team_ids(self):
+        with self._team_lock:
+            return set(self.team_sockets.values())
 
     async def broadcast(self, message):
         text = json.dumps(message)

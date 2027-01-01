@@ -21,6 +21,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
+import { apiUrl, liveSession } from '@/services/liveClient';
 import battleCardFrame from '@/assets/register/battle-card-frame.webp';
 import regRedCrewmate from '@/assets/register/reg-red-crewmate.webp';
 import regCyanCrewmate from '@/assets/register/reg-cyan-crewmate.webp';
@@ -182,11 +183,14 @@ export const RegisterPage: React.FC = () => {
   // Check live backend registration status on mount (never mocks success if offline)
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/health', { cache: 'no-store', signal: controller.signal })
+    fetch(apiUrl('/api/health'), { cache: 'no-store', signal: controller.signal })
       .then(async (res) => {
         const ct = res.headers.get('content-type') || '';
         if (!res.ok || !ct.includes('application/json')) throw new Error('unavailable');
-        const data = (await res.json()) as HealthInfo;
+        const data = (await res.json()) as HealthInfo & { ok?: boolean };
+        if (data.ok !== true || typeof data.registration !== 'boolean') {
+          throw new Error('unavailable');
+        }
         setHealth(data);
         setBackendStatus('online');
         if (data.registration === false) {
@@ -207,7 +211,8 @@ export const RegisterPage: React.FC = () => {
   const registrationClosed = backendStatus === 'online' && health?.registration === false;
   const requiresInviteCode = backendStatus === 'online' && !!health?.registration_code;
 
-  const normalizePhone = (raw: string): string => raw.replace(/[^\d+]/g, '');
+  const normalizePhone = (raw: string): string =>
+    raw.trim().replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
 
   const validate = (): FieldErrors => {
     const errs: FieldErrors = {};
@@ -283,7 +288,7 @@ export const RegisterPage: React.FC = () => {
         payload.code = inviteCode.trim();
       }
 
-      const res = await fetch('/api/register', {
+      const res = await fetch(apiUrl('/api/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -300,9 +305,14 @@ export const RegisterPage: React.FC = () => {
 
       const body = (await res.json()) as Partial<RegistrationResponse> & { error?: string };
       if (!res.ok) {
+        const retryAfter = res.headers.get('retry-after');
+        const message = body.error || `Registration failed (HTTP ${res.status}).`;
         setFormNotice({
           tone: 'error',
-          text: body.error || `Registration failed (HTTP ${res.status}).`,
+          text:
+            res.status === 429 && retryAfter
+              ? `${message} Try again in ${retryAfter}s.`
+              : message,
         });
         return;
       }
@@ -315,6 +325,9 @@ export const RegisterPage: React.FC = () => {
         return;
       }
 
+      // Persist the server-issued team session immediately so even if the user navigates
+      // via the top nav strip or refreshes, they stay authenticated as their new team.
+      liveSession.set('team', { token: body.token, team: body.team });
       setConfirmed(body as RegistrationResponse);
       setTeamName('');
       setMember1('');
@@ -340,14 +353,7 @@ export const RegisterPage: React.FC = () => {
 
   const enterLobby = () => {
     if (!confirmed) return;
-    try {
-      sessionStorage.setItem(
-        'amongus.team',
-        JSON.stringify({ token: confirmed.token, team: confirmed.team }),
-      );
-    } catch {
-      // sessionStorage unavailable
-    }
+    liveSession.set('team', { token: confirmed.token, team: confirmed.team });
     navigate('/lobby');
   };
 

@@ -145,15 +145,15 @@ def test_a_released_patch_lands_in_a_crew_workspace_and_never_in_an_impostors(wo
     assert world.game.ws_tick() == 0  # nothing is delivered twice
 
 
-def test_a_detective_is_sabotaged_like_any_crew_and_a_ghost_is_not(world):
+def test_a_crewmate_is_sabotaged_and_a_ghost_is_not(world):
     world.start()
-    detective, ghost = world.with_role("detective")[0], crew(world)[0]
-    open_ws(world, detective)
+    active_crew, ghost = crew(world)[0], crew(world)[1]
+    open_ws(world, active_crew)
     open_ws(world, ghost)
     world.game.db.execute("UPDATE teams SET status = 'ejected' WHERE id = ?", (ghost,))
     sabotage(world)
     world.game.ws_tick()
-    assert 'Decimal("0.08")' in file_of(view(world, detective), BILLING)["content"]
+    assert 'Decimal("0.08")' in file_of(view(world, active_crew), BILLING)["content"]
     assert 'Decimal("0.07")' in file_of(view(world, ghost), BILLING)["content"]
 
 

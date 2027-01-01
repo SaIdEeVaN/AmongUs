@@ -58,13 +58,160 @@ def test_a_registered_team_gets_a_code_a_pin_and_a_session(bare):
     assert bare.game.db.one("SELECT zone FROM teams WHERE id = 'T13'")["zone"] is None  # the preference is a note, not a placement
 
 
+def test_registration_persists_both_colleges_and_phone_without_tier(bare):
+    bare.game.set_registration(True)
+    payload = {
+        "name": "Dual Campus",
+        "members": ["Aarav Rao", "Diya Nair"],
+        "colleges": ["IIT Madras", "NIT Trichy"],
+        "college": "IIT Madras / NIT Trichy",
+        "emails": ["dual@example.edu"],
+        "phone": "+91 98765 43210",
+        "consent": True,
+    }
+    res = bare.client.post("/api/register", json=payload)
+    assert res.status_code == 200, res.text
+    reply = res.json()
+    assert reply["team"]["id"] == "T13" and len(reply["pin"]) == 6 and reply["token"]
+    stored = bare.game.db.one("SELECT * FROM registrations WHERE team_id = 'T13'")
+    team = bare.game.db.one("SELECT tier, contact FROM teams WHERE id = 'T13'")
+    assert stored["college_1"] == "IIT Madras"
+    assert stored["college_2"] == "NIT Trichy"
+    assert stored["college"] == "IIT Madras / NIT Trichy"
+    assert stored["phone"] == "+919876543210"
+    assert team["tier"] == "intermediate" and team["contact"] == "+919876543210"
+    csv_text = bare.get(bare.staff("admin"), "/api/admin/export/registrations.csv").text
+    assert "college_1,college_2" in csv_text and "IIT Madras" in csv_text and "NIT Trichy" in csv_text
+
+
+@pytest.mark.parametrize("raw_tier", [None, "", "   "])
+def test_registration_defaults_empty_or_null_tier_to_intermediate(bare, raw_tier):
+    bare.game.set_registration(True)
+    body = {k: v for k, v in FORM.items() if k != "tier"}
+    body["name"] = "Default Tier %s" % repr(raw_tier)
+    body["tier"] = raw_tier
+    res = bare.client.post("/api/register", json=body)
+    assert res.status_code == 200, res.text
+    tid = res.json()["team"]["id"]
+    assert bare.game.db.one("SELECT tier FROM teams WHERE id = ?", (tid,))["tier"] == "intermediate"
+
+
+def test_default_intermediate_teams_assign_cleanly_under_balancing_rules(tmp_path):
+    app = create_app(data_dir=tmp_path, pack_dir=PACK, demo=False, lite=True, start_loops=False)
+    client = TestClient(app)
+    game = app.state.game
+    game.set_registration(True)
+    issued = []
+    for n in range(1, 13):
+        res = client.post("/api/register", json={
+            "name": "Squad %d" % n,
+            "members": ["Lead %d" % n, "Mate %d" % n],
+            "colleges": ["College A %d" % n, "College B %d" % n],
+            "emails": ["s%d@example.edu" % n],
+            "phone": "98765432%02d" % n,
+            "consent": True,
+        })
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["team"]["id"] == "T%02d" % n and len(data["pin"]) == 6
+        assert data["team"]["tier"] == "intermediate"
+        issued.append((data["team"]["id"], data["pin"]))
+    info = game.assign_roles(seed="balance-check", zones=2, impostors=2)
+    assert info["teams"] == 12 and info["zones"] == 2
+    assert game.db.scalar("SELECT COUNT(*) FROM teams WHERE role = 'detective'", default=0) == 0
+    zones = {z: game.db.scalar("SELECT COUNT(*) FROM teams WHERE zone = ?", (z,)) for z in (1, 2)}
+    assert zones == {1: 6, 2: 6}
+    for tid, pin in issued[:2]:
+        assert client.post("/api/login", json={"code": tid, "pin": pin}).status_code == 200
+
+
+def test_admin_verify_checkin_tier_manual_zone_and_sandbox_isolation(tmp_path):
+    from amongus.demo import seed_demo
+
+    app = create_app(data_dir=tmp_path, pack_dir=PACK, demo=False, lite=True, start_loops=False)
+    client = TestClient(app)
+    game = app.state.game
+
+    # Fresh live database starts with zero teams
+    assert game.db.scalar("SELECT COUNT(*) FROM teams", default=0) == 0
+    assert client.get("/api/board").json()["rows"] == []
+
+    # Admin login
+    secrets = app.state.secrets["staff"]
+    admin_tok = client.post("/api/staff/login", json={"username": "admin", "password": secrets["admin"]}).json()["token"]
+    judge_tok = client.post("/api/staff/login", json={"username": "judge1", "password": secrets["judge1"]}).json()["token"]
+    ah = {"Authorization": "Bearer " + admin_tok}
+    jh = {"Authorization": "Bearer " + judge_tok}
+
+    # Sandbox is strictly admin-only and never contaminates live DB
+    assert client.get("/api/admin/sandbox/status", headers=jh).status_code == 403
+    seeded = client.post("/api/admin/sandbox/seed", headers=ah, json={"teams": 12, "zones": 1})
+    assert seeded.status_code == 200 and seeded.json()["teams"] == 12
+    assert game.db.scalar("SELECT COUNT(*) FROM teams", default=0) == 0
+    assert client.get("/api/board").json()["rows"] == []
+
+    # seed_demo refuses non-demo live DB directly
+    with pytest.raises(RuntimeError):
+        seed_demo(game, teams=6)
+
+    # Register 12 real teams (no tier field)
+    client.post("/api/admin/registration", headers=ah, json={"open": True})
+    for n in range(1, 13):
+        r = client.post("/api/register", json={
+            "name": "Live Squad %d" % n,
+            "members": ["P1 %d" % n, "P2 %d" % n],
+            "colleges": ["Col A", "Col B"],
+            "emails": ["l%d@example.edu" % n],
+            "phone": "99887766%02d" % n,
+            "consent": True,
+        })
+        assert r.status_code == 200, r.text
+
+    # Verify, check-in, organizer tier edit, manual pre-seal zone assignment
+    assert client.post("/api/admin/teams/T01/verify", headers=ah, json={"verified": True}).status_code == 200
+    assert client.post("/api/admin/teams/T01/checkin", headers=ah, json={"checked_in": True}).status_code == 200
+    assert client.post("/api/admin/teams/T01/tier", headers=ah, json={"tier": "advanced"}).status_code == 200
+    assert client.post("/api/admin/teams/T01/zone", headers=ah, json={"zone": 2}).status_code == 200
+    assert client.post("/api/admin/teams/T01/zone", headers=jh, json={"zone": 1}).status_code == 403
+
+    ov = client.get("/api/admin/overview", headers=ah).json()
+    assert ov["summary"] == {
+        "registered_teams": 12, "participants_count": 24,
+        "verified_count": 1, "checked_in_count": 1, "pending_checkin_count": 11,
+    }
+    t01 = next(t for t in ov["teams"] if t["id"] == "T01")
+    assert t01["college_1"] == "Col A" and t01["college_2"] == "Col B" and t01["tier"] == "advanced" and t01["zone"] == 2
+
+    # Assign with preserve_zones=True -> T01 stays in Zone 2, 9/3 or balanced Crew/Imp, 0 Detectives
+    assigned = client.post("/api/admin/roles/assign", headers=ah, json={"zones": 2, "impostors": 2, "preserve_zones": True})
+    assert assigned.status_code == 200, assigned.text
+    assert game.team("T01")["zone"] == 2
+    assert game.db.scalar("SELECT COUNT(*) FROM teams WHERE role = 'detective'", default=0) == 0
+
+    # Once sealed, manual zone and tier edits are strictly locked (409)
+    assert client.post("/api/admin/teams/T01/zone", headers=ah, json={"zone": 1}).status_code == 409
+    assert client.post("/api/admin/teams/T01/tier", headers=ah, json={"tier": "beginner"}).status_code == 409
+
+    # Reject detectives > 0
+    assert client.post("/api/admin/roles/preview", headers=ah, json={"detectives": 1}).status_code == 400
+
+    # Sandbox reset clears only sandbox DB; live teams untouched
+    assert client.post("/api/admin/sandbox/reset", headers=ah).status_code == 200
+    assert game.db.scalar("SELECT COUNT(*) FROM teams", default=0) == 12
+    app.state.sandbox_mgr._close()
+
+
 @pytest.mark.parametrize("change,fragment", [
     ({"consent": False}, "fair-play"),
     ({"members": ["Only One"]}, "Both team members"),
     ({"emails": ["not-an-address"], "phone": ""}, "e-mail"),
     ({"emails": [], "phone": ""}, "reach you"),
     ({"phone": "12"}, "phone"),
+    ({"phone": "98+76543210"}, "phone"),
+    ({"colleges": "MIT"}, "colleges as a list"),
     ({"tier": "legend"}, "skill tier"),
+    ({"tier": False}, "skill tier"),
+    ({"tier": 123}, "skill tier"),
     ({"name": "x"}, "name"),
     ({"name": "Team 1"}, "taken"),
 ])

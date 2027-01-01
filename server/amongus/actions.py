@@ -53,8 +53,6 @@ class ActionsMixin:
             other = self._ally_of(team)
             ally = {"id": other["id"], "name": other["name"]} if other else None
         out = {"role": team["role"], "ally": ally}
-        if team["role"] == "detective":
-            out["asked"] = self.detective_answers(team_id)
         return out
 
     def open_reveal(self, actor="admin"):
@@ -280,24 +278,6 @@ class ActionsMixin:
 
     # ------------------------------------------------------------------------------------ crew tools
     @atomic
-    def use_detective(self, team_id, module):
-        team = self._in_play(team_id)
-        ev, _rt = self._running()
-        number = ev["round_no"]
-        if team["role"] != "detective":
-            raise GameError("No access.", 403)
-        if module not in MODULES:
-            raise GameError("Pick one of: " + ", ".join(MODULES))
-        if self._uses(team_id, "detective", number):
-            raise GameError("You have already asked this round.", 409)
-        yes = bool(self.db.scalar("SELECT COUNT(*) FROM sabotage_events WHERE zone = ? AND status = 'released' AND kind != 'red_herring' AND ' + ' || module || ' + ' LIKE ? AND COALESCE(visible_from_round, round_no) = ?",
-                                  (team["zone"], "% + " + module + " + %", number), default=0))  # a vent counts in the round after it dropped, as in the clue
-        self._use(team_id, "detective", number, {"module": module, "answer": yes})
-        self.db.audit(team_id, "detective_question", module, {"answer": yes})
-        self.touch()
-        return {"module": module, "answer": yes}
-
-    @atomic
     def ship_scan(self, team_id):
         """Every active team may run it: a refusal would announce an Impostor to whoever is looking at the screen."""
         team = self._in_play(team_id)
@@ -306,7 +286,7 @@ class ActionsMixin:
         previous = self.db.one("SELECT data FROM tokens WHERE team_id = ? AND kind = 'scan' AND round_no = ?", (team_id, number))
         if previous:
             return loads(previous["data"])
-        runs = self.db.query("SELECT t.modules FROM test_runs t JOIN teams m ON m.id = t.team_id WHERE t.round_no = ? AND m.zone = ? AND m.status = 'active' AND m.role IN ('crewmate', 'detective')",
+        runs = self.db.query("SELECT t.modules FROM test_runs t JOIN teams m ON m.id = t.team_id WHERE t.round_no = ? AND m.zone = ? AND m.status = 'active' AND m.role = 'crewmate'",
                              (number, team["zone"]))
         bars = []
         for module in MODULES:
