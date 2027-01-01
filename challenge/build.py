@@ -77,15 +77,13 @@ def write_tree(root, files):
 def make_zip(files):
     """Deterministic zip: sorted names, fixed timestamps, LF text."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for path in sorted(files):
             info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             archive.writestr(info, files[path].encode("utf-8"))
     return buffer.getvalue()
-
-
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -559,7 +557,7 @@ def build(out=DEFAULT_OUT, verbose=True):
             for path in sorted(workshop_files):
                 info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
                 info.create_system = 3
-                info.compress_type = zipfile.ZIP_DEFLATED
+                info.compress_type = zipfile.ZIP_STORED
                 info.external_attr = 0o644 << 16
                 workshop.writestr(info, workshop_files[path])
         manifest["support_files"] = {

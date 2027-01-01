@@ -100,8 +100,8 @@
   "pack": "orbit-mart-sample",
   "rounds": {
     "1": {
-      "bytes": 13441,
-      "ghost_sha256": "43998ea530616f423f5c972096b717c79d4d285d253fdffaf4a69e832878d894",
+      "bytes": 29757,
+      "ghost_sha256": "55b1feda0f3eff2f08639f3a273fb37ecb316b368b62026c054a7c05274338a6",
       "ghost_zip": "ghosts/R1.zip",
       "herring": [
         {
@@ -592,11 +592,11 @@
       ],
       "visible_tests": 30,
       "zip": "releases/R1.zip",
-      "zip_sha256": "43998ea530616f423f5c972096b717c79d4d285d253fdffaf4a69e832878d894"
+      "zip_sha256": "55b1feda0f3eff2f08639f3a273fb37ecb316b368b62026c054a7c05274338a6"
     },
     "2": {
-      "bytes": 12440,
-      "ghost_sha256": "8ad7abbef70ebffb9e48aac631d02dd1f7e1b71d6149d8c771e65319911fb3fe",
+      "bytes": 28345,
+      "ghost_sha256": "b3a5df3ec4c740485a303cd1576e94edf7568c842dc4fbaeb664b5e18f6de539",
       "ghost_zip": "ghosts/R2.zip",
       "herring": [
         {
@@ -1020,11 +1020,11 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R2.zip",
-      "zip_sha256": "8ad7abbef70ebffb9e48aac631d02dd1f7e1b71d6149d8c771e65319911fb3fe"
+      "zip_sha256": "b3a5df3ec4c740485a303cd1576e94edf7568c842dc4fbaeb664b5e18f6de539"
     },
     "3": {
-      "bytes": 12400,
-      "ghost_sha256": "004fa39ffe0c9361f6a8daf55bc689ab3e19c747b9995e22c473311e61cb5261",
+      "bytes": 28228,
+      "ghost_sha256": "a4aa8b3376ae4451ef04d1c2bbbb90990ceb4d2bc83ebe4e203f1159f3b7463c",
       "ghost_zip": "ghosts/R3.zip",
       "herring": [
         {
@@ -1454,10 +1454,10 @@
       "visible_red_at_start": [],
       "visible_tests": 26,
       "zip": "releases/R3.zip",
-      "zip_sha256": "004fa39ffe0c9361f6a8daf55bc689ab3e19c747b9995e22c473311e61cb5261"
+      "zip_sha256": "a4aa8b3376ae4451ef04d1c2bbbb90990ceb4d2bc83ebe4e203f1159f3b7463c"
     },
     "4": {
-      "bytes": 12558,
+      "bytes": 28547,
       "cascade": [
         {
           "detect": [
@@ -1484,7 +1484,7 @@
           "visible_failing": []
         }
       ],
-      "ghost_sha256": "2802a6ef135ad54d0028c8e6d9743cb57b2bffecf5256bc08c74c5a4c9dec580",
+      "ghost_sha256": "7ae42e7b809a6c234675952aaece4c044f8a346fd2501ad5541a4012f7d50e19",
       "ghost_zip": "ghosts/R4.zip",
       "herring": [
         {
@@ -1920,10 +1920,10 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R4.zip",
-      "zip_sha256": "2802a6ef135ad54d0028c8e6d9743cb57b2bffecf5256bc08c74c5a4c9dec580"
+      "zip_sha256": "7ae42e7b809a6c234675952aaece4c044f8a346fd2501ad5541a4012f7d50e19"
     },
     "5": {
-      "bytes": 12561,
+      "bytes": 28554,
       "cascade": [
         {
           "detect": [
@@ -1950,7 +1950,7 @@
           "visible_failing": []
         }
       ],
-      "ghost_sha256": "d05c5e5b327b43d4cc42d06b1d4bda0488b99e627b9263a414b13258a543b920",
+      "ghost_sha256": "e37afd327024ebe16aa9db35d4229d9b7a365aabc14ca7b732fbf7f6c99a9070",
       "ghost_zip": "ghosts/R5.zip",
       "herring": [
         {
@@ -2399,7 +2399,7 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R5.zip",
-      "zip_sha256": "d05c5e5b327b43d4cc42d06b1d4bda0488b99e627b9263a414b13258a543b920"
+      "zip_sha256": "e37afd327024ebe16aa9db35d4229d9b7a365aabc14ca7b732fbf7f6c99a9070"
     }
   },
   "support_files": {
@@ -2412,7 +2412,7 @@
     "clue_templates": "25780c1a366670b1b1eb44ccc81405c2d279a069041b726a4b54b1844761f4c6",
     "offline_requirements": "88ebc8b8a5bbede04b95cda6931bc4919eaca8b302e3d38aaef926d83cb47a49",
     "offline_wheel_list": "85e17e7f6ab50fc0285ed5ecb0bb310faa850336bc8500c0d1a60653154cab75",
-    "workshop_archive": "7fdb425bcab8783048057e1df4b47f18e5ae6703f7ca204fd953768742f9d57f"
+    "workshop_archive": "2e48a57d3cb4961461adc22bc876f58c97f50404d3608c0e3421affa3f948029"
   },
   "version": 1
 }
