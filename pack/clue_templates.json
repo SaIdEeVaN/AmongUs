@@ -1,0 +1,42 @@
+{
+  "constant": {
+    "module": "A numeric constant may have been changed in {module}.",
+    "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+    "window": "The change was delivered {window}."
+  },
+  "flipped": {
+    "module": "A comparison in {module} may have been reversed.",
+    "pattern": "Compare less-than, greater-than and equality operators.",
+    "window": "The change was delivered {window}."
+  },
+  "off_by_one": {
+    "module": "A boundary in {module} may have shifted.",
+    "pattern": "Check equality and boundary conditions for a one-step difference.",
+    "window": "The change was delivered {window}."
+  },
+  "rounding": {
+    "module": "A rounding rule in {module} may have changed.",
+    "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+    "window": "The change was delivered {window}."
+  },
+  "stale_cache": {
+    "module": "A cached value in {module} may not be refreshing.",
+    "pattern": "Trace updates and confirm dependent cached values are invalidated.",
+    "window": "The change was delivered {window}."
+  },
+  "swapped_args": {
+    "module": "Two values may have been passed in the wrong order in {module}.",
+    "pattern": "Check function argument order and numerator/denominator roles.",
+    "window": "The change was delivered {window}."
+  },
+  "timezone": {
+    "module": "A time calculation in {module} may use the wrong timezone.",
+    "pattern": "Check UTC conversion, offsets, midnight and daylight boundaries.",
+    "window": "The change was delivered {window}."
+  },
+  "validation": {
+    "module": "A validation check in {module} may have been removed.",
+    "pattern": "Test rejected inputs, missing values and boundary quantities.",
+    "window": "The change was delivered {window}."
+  }
+}

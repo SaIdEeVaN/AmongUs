@@ -1,0 +1,9 @@
+fastapi>=0.115
+uvicorn>=0.30
+websockets>=12
+pytest>=8
+pytest-timeout
+pyflakes
+httpx
+setuptools>=68
+wheel

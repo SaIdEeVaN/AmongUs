@@ -20,6 +20,7 @@ import zipfile
 from pathlib import Path
 
 from .catalogue.cascade import CASCADES
+from .catalogue.clues import CLUE_TEMPLATES
 from .catalogue.model import MODULE_FILES, apply_edits
 from .catalogue.herring import HERRINGS
 from .catalogue.organic import ORGANIC
@@ -76,15 +77,14 @@ def write_tree(root, files):
 def make_zip(files):
     """Deterministic zip: sorted names, fixed timestamps, LF text."""
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for path in sorted(files):
             info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             archive.writestr(info, files[path].encode("utf-8"))
     return buffer.getvalue()
-
-
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -374,6 +374,7 @@ def build(out=DEFAULT_OUT, verbose=True):
                 if item.name != "langs":
                     shutil.rmtree(item) if item.is_dir() else item.unlink()
         (out / "releases").mkdir(parents=True)
+        (out / "ghosts").mkdir(parents=True)
         manifest = {"pack": "orbit-mart-sample", "version": 1, "editable_files": EDITABLE, "rounds": {}}
 
         for round_no, title in ROUNDS.items():
@@ -432,6 +433,8 @@ def build(out=DEFAULT_OUT, verbose=True):
 
             archive = make_zip(release_files)
             (out / "releases" / ("R%d.zip" % round_no)).write_bytes(archive)
+            # Ghost teams receive the same organic-bug release, but never sabotage drops.
+            (out / "ghosts" / ("R%d.zip" % round_no)).write_bytes(archive)
 
             # visible set and what is red at the start, measured on the real release tree
             tree = workdir / ("release%d" % round_no)
@@ -481,6 +484,7 @@ def build(out=DEFAULT_OUT, verbose=True):
                 sabotage_entries.append({
                     "id": mutation.id, "module": mutation.module, "tier": mutation.tier, "pattern": mutation.pattern,
                     "title": mutation.title, "detect": list(mutation.detect), "files": files, "lines": lines,
+                    "clue_templates": dict(CLUE_TEMPLATES[mutation.pattern]),
                     "patch": "patches/R%d/%s.diff" % (round_no, mutation.id),
                     "revert": "patches/R%d/%s.revert.diff" % (round_no, mutation.id),
                     "sha256": sha256(forward), "visible": bool(shipped_failing), "visible_failing": shipped_failing,
@@ -503,6 +507,7 @@ def build(out=DEFAULT_OUT, verbose=True):
             manifest["rounds"][str(round_no)] = {
                 "round": round_no, "title": title, "release": "R%d" % round_no,
                 "zip": "releases/R%d.zip" % round_no, "zip_sha256": sha256(archive), "bytes": len(archive),
+                "ghost_zip": "ghosts/R%d.zip" % round_no, "ghost_sha256": sha256(archive),
                 "visible_dir": "visible/R%d" % round_no, "visible_tests": len(visible_ids), "visible_ids": visible_ids,
                 "visible_red_at_start": visible_red, "lint_baseline": start_lint,
                 "hidden_suite": suite, "regression": regression,
@@ -516,7 +521,7 @@ def build(out=DEFAULT_OUT, verbose=True):
         problems.raise_if_any()
         say("[5/5] hidden pool, pristine sources, manifest ...")
         write_tree(out / "hidden", {"conftest.py": conftest, **hidden})
-        write_tree(out / "clean", {"orbitmart/__init__.py": clean["orbitmart/__init__.py"]})
+        write_tree(out / "clean", {"orbitmart/" + path.split("/", 1)[1]: clean[path] for path in ["orbitmart/__init__.py"] + EDITABLE})
         manifest["allowlist"] = {
             "R%s:%s" % (key, entry["id"]): entry["sha256"]
             for key, info in manifest["rounds"].items() for entry in info["sabotage"] + info["herring"] + info.get("cascade", [])
@@ -524,7 +529,49 @@ def build(out=DEFAULT_OUT, verbose=True):
         manifest["module_map"] = {
             "tests/" + name: module_of(text) for name, text in {**visible_base, **visible_extra}.items()
         }
-        (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (out / "clue_templates.json").write_text(json.dumps(CLUE_TEMPLATES, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        offline = out / "offline"
+        offline.mkdir(parents=True, exist_ok=True)
+        (offline / "requirements.txt").write_text(
+            "fastapi>=0.115\nuvicorn>=0.30\nwebsockets>=12\npytest>=8\npytest-timeout\npyflakes\nhttpx\nsetuptools>=68\nwheel\n",
+            encoding="utf-8", newline="\n")
+        (offline / "WHEEL_LIST.md").write_text(
+            "# Offline Python wheel list\n\n"
+            "Prepare this wheelhouse on an internet-connected machine using the same OS, architecture and Python 3.12 version as the event laptops.\n\n"
+            "Packages: `fastapi`, `uvicorn`, `websockets`, `pytest`, `pytest-timeout`, `pyflakes`, `httpx`, `setuptools`, and `wheel`, plus their transitive dependencies.\n\n"
+            "PowerShell: `py -3.12 -m pip download -r pack/offline/requirements.txt -d wheels`\n\n"
+            "Install offline: `py -3.12 -m pip install --no-index --find-links wheels -r pack/offline/requirements.txt`\n\n"
+            "This file is the package checklist; the wheel binaries must be downloaded for the target laptop platform before the venue is disconnected.\n",
+            encoding="utf-8", newline="\n")
+        workshop_readme = (
+            "# Orbit Mart workshop archive\n\n"
+            "This archive contains the five student-facing releases and visible tests only. It intentionally excludes hidden tests, sabotage diffs, reverts and solutions.\n"
+        )
+        (out / "WORKSHOP_README.md").write_text(workshop_readme, encoding="utf-8", newline="\n")
+        workshop_path = out / "workshop.zip"
+        workshop_files = {"WORKSHOP_README.md": workshop_readme.encode("utf-8")}
+        for folder in ("releases", "visible"):
+            for item in sorted((out / folder).rglob("*")):
+                if item.is_file():
+                    workshop_files[item.relative_to(out).as_posix()] = item.read_bytes()
+        with zipfile.ZipFile(workshop_path, "w", zipfile.ZIP_STORED) as workshop:
+            for path in sorted(workshop_files):
+                info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
+                info.create_system = 3
+                info.compress_type = zipfile.ZIP_STORED
+                info.external_attr = 0o644 << 16
+                workshop.writestr(info, workshop_files[path])
+        manifest["support_files"] = {
+            "clue_templates": "clue_templates.json",
+            "offline_wheel_list": "offline/WHEEL_LIST.md",
+            "offline_requirements": "offline/requirements.txt",
+            "workshop_archive": "workshop.zip",
+        }
+        manifest["support_sha256"] = {
+            key: sha256((out / relative).read_bytes())
+            for key, relative in manifest["support_files"].items()
+        }
+        (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         say("pack written to %s" % out)
         return manifest
     finally:
