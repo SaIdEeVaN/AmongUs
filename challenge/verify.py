@@ -115,7 +115,7 @@ def harmless_edit(repo, rng, avoid):
                 continue
             index = rng.choice(candidates)
             lines[index] = lines[index] + "  # note"
-        path.write_text("\n".join(lines), encoding="utf-8")
+        path.write_bytes("\n".join(lines).encode("utf-8"))
         return
 
 
@@ -126,18 +126,18 @@ def halves(patch):
     return [part.encode("utf-8") for part in parts]
 
 
-def check_cascade(tree, entry, patch, suite_dir_files, work, where):
+def check_cascade(tree, entry, patch, suite_dir_files, work, where,round_no):
     """On `tree`: each half alone changes no test result and no lint finding; both together turn the detector red."""
     failures = []
     parts = halves(patch)
     if len(parts) != 2:
         return ["%s is not a diff of two files" % entry["id"]]
-    base_tree = work / ("cascade-%s-base" % entry["id"])
+    base_tree = work / ("cascade-R%d-%s-base-%s" % (round_no, entry["id"], where))
     shutil.copytree(tree, base_tree)
     write_tree(base_tree, suite_dir_files)
     base, base_lint = run_tests(base_tree), lint_warnings(base_tree)
-    for label, diff in (("first half", parts[0]), ("second half", parts[1]), ("both halves", patch)):
-        probe = work / ("cascade-%s-probe" % entry["id"])
+    for index, (label, diff) in enumerate((("first half", parts[0]), ("second half", parts[1]), ("both halves", patch))):
+        probe = work / (base_tree.name + "-probe-%d" % index)
         shutil.copytree(base_tree, probe, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
         ok, detail = safe_apply(probe, diff)
         if not ok:
@@ -202,7 +202,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
 
             # 2. clean apply and revert, no tests needed
             for entry in entries:
-                fresh = work / ("clean-%s" % entry["id"])
+                fresh = work / ("clean-R%d-%s" % (round_no, entry["id"]))
                 shutil.copytree(release, fresh)
                 ok, detail = safe_apply(fresh, patches[entry["id"]])
                 if not ok:
@@ -233,7 +233,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                     failures.append("R%d is not fully green after every solution: %s" % (round_no, not_green[:4]))
                 fixed_snapshot = snapshot(fixed)
                 for entry in entries:
-                    probe = work / ("probe-%s" % entry["id"])
+                    probe = work / ("probe-R%d-%s" % (round_no, entry["id"]))
                     shutil.copytree(fixed, probe)
                     ok, detail = safe_apply(probe, patches[entry["id"]])
                     if not ok:
@@ -250,7 +250,7 @@ def verify(pack=DEFAULT_OUT, rounds=None, copies=10, seed=7, quick=False, verbos
                     shutil.rmtree(probe, ignore_errors=True)
                 for entry in cascades:
                     for tree, where in ((release, "the release"), (fixed, "the fixed tree")):
-                        failures.extend(check_cascade(tree, entry, patches[entry["id"]], {"hidden/" + name: text for name, text in hidden_files.items()}, work, where))
+                        failures.extend(check_cascade(tree, entry, patches[entry["id"]], {"hidden/" + name: text for name, text in hidden_files.items()}, work, where, round_no))
                     say("    %s: each half alone changes nothing, both together fail (on the release and on a fixed tree)" % entry["id"])
                 say("    every patch turns its detector red on a fixed tree and its revert turns it green: %d" % len(patches))
 
