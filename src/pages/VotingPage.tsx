@@ -1,311 +1,287 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { AlertTriangle, CheckCircle2, Clock, SkipForward, Users, Vote } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, MessageCircle, SkipForward, Vote } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
 import { CrewmateSprite } from '@/assets/characters/CrewmateSprite';
+import { LiveAlertsBanner } from '@/components/game/LiveAlertsBanner';
 import { Navbar } from '@/components/layout/Navbar';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { GameTaskBar } from '@/components/ui/GameTaskBar';
-import { DEMO_MODE } from '@/config/runtimeMode';
-import { useGame } from '@/context/GameContext';
+import { useLiveGame } from '@/context/LiveContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
-import { SKIP, votesNeeded } from '@/rules/voting';
-import { formatTimer } from '@/utils/formatters';
+import { formatMmSs, liveApi } from '@/services/liveClient';
+import { SuitColor } from '@/types';
 
-export const VotingPage: React.FC = () => {
+const SUIT_CYCLE: SuitColor[] = ['red', 'cyan', 'blue', 'emerald', 'violet', 'amber', 'orange', 'lime', 'pink', 'slate'];
+const suitForId = (id: string): SuitColor => SUIT_CYCLE[(Number(id.replace(/\D+/g, '')) || 0) % SUIT_CYCLE.length];
+
+const LiveVotingScreen: React.FC = () => {
   const navigate = useNavigate();
-  const {
-    teams,
-    currentTeam,
-    isAdmin,
-    isSpectator,
-    currentRound,
-    votes,
-    castZoneVote,
-    simulateRemainingVotes,
-    resolveZoneVoting,
-  } = useGame();
+  const { teamState, rt, reloadTeamState } = useLiveGame();
   const { playSfx } = useSound();
   const { pushToast } = useToast();
-  const reduceMotion = useReducedMotion();
 
-  const [selectedSuspect, setSelectedSuspect] = useState<string | null>(null);
-  const [voteTimer, setVoteTimer] = useState(5 * 60);
-  const [meetingIntro, setMeetingIntro] = useState(!reduceMotion);
+  const [pick, setPick] = useState<string | null>(null);
+  const [mod, setMod] = useState('');
+  const [win, setWin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [whisper, setWhisper] = useState('');
+  const [whisperBusy, setWhisperBusy] = useState(false);
 
-  useEffect(() => {
-    if (!reduceMotion) {
-      playSfx('emergency');
-      const t = window.setTimeout(() => setMeetingIntro(false), 850);
-      return () => window.clearTimeout(t);
+  const voting = teamState?.voting;
+  const ev = teamState?.event;
+  const isGhost = Boolean(teamState?.team.ghost);
+  const lockAt = ev?.voting_lock ?? 1740;
+  const opensAt = ev?.voting_at ?? 1650;
+  const open = Boolean(voting?.open && !isGhost && ev?.status === 'running' && rt < lockAt);
+  const savedTarget = voting?.mine ? voting.mine.target ?? 'skip' : null;
+  const wordsCount = whisper.trim() ? whisper.trim().split(/\s+/).length : 0;
+
+  const submitVote = async () => {
+    if (!open || !pick || busy) return;
+    setBusy(true);
+    try {
+      await liveApi('/api/vote', {
+        method: 'POST',
+        body: {
+          target: pick === 'skip' ? null : pick,
+          module: mod || null,
+          window: win ? Number(win) : null,
+        },
+      });
+      setReceipt(pick);
+      playSfx('vote');
+      pushToast('VOTE SAVED', `Server recorded ballot for ${pick === 'skip' ? 'Skip' : pick}.`, 'cyan');
+      reloadTeamState();
+    } catch (e) {
+      pushToast('VOTE REJECTED', (e as Error).message, 'danger');
+    } finally {
+      setBusy(false);
     }
-  }, [reduceMotion]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setVoteTimer((t) => (t > 0 ? t - 1 : 0));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const zone = currentTeam.zone;
-  const zoneTeams = teams.filter((t) => t.zone === zone);
-  const activeTeams = zoneTeams.filter((t) => !t.eliminated);
-  const zoneVotes = votes[zone] || {};
-  const myLockedVote = zoneVotes[currentTeam.id];
-  const votesCastCount = activeTeams.filter((t) => Boolean(zoneVotes[t.id])).length;
-
-  const tallyByTarget: Record<string, number> = {};
-  Object.values(zoneVotes).forEach((target) => {
-    tallyByTarget[target] = (tallyByTarget[target] || 0) + 1;
-  });
-
-  const handleConfirmVote = () => {
-    if (!selectedSuspect || isSpectator) return;
-    castZoneVote(zone, currentTeam.id, selectedSuspect);
-    playSfx('vote');
-    pushToast('VOTE LOCKED!', `Ballot cast for ${selectedSuspect}`, 'cyan');
   };
 
-  const handleResolveAndReveal = () => {
-    resolveZoneVoting(zone);
-    navigate('/elimination');
+  const sendWhisper = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!whisper.trim() || wordsCount > 10 || whisperBusy) return;
+    setWhisperBusy(true);
+    try {
+      await liveApi('/api/whisper', { method: 'POST', body: { text: whisper.trim() } });
+      setWhisper('');
+      pushToast('WHISPER SENT', 'Queued for moderator screening (anonymous).', 'cyan');
+    } catch (e2) {
+      pushToast('WHISPER FAILED', (e2 as Error).message, 'danger');
+    } finally {
+      setWhisperBusy(false);
+    }
   };
+
+  if (!teamState || !voting || !ev) {
+    return (
+      <div className="relative flex min-h-screen flex-col overflow-x-hidden">
+        <SpaceshipBridgeBackground variant="meeting" scene="meeting" scrim="light" />
+        <Navbar />
+        <main className="relative z-10 mx-auto flex max-w-4xl flex-1 items-center justify-center p-8 text-sm text-[#94A3B8]">
+          Loading zone voting ballot...
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-hidden">
       <SpaceshipBridgeBackground variant="meeting" scene="meeting" scrim="light" />
       <Navbar />
 
-      {/* Emergency Meeting Banner Intro */}
-      <AnimatePresence>
-        {meetingIntro && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setMeetingIntro(false)}
-            className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[#070A12]/85 backdrop-blur-xs"
-          >
-            <motion.div
-              initial={{ scale: 0.78, rotate: -3 }}
-              animate={{ scale: 1, rotate: 0 }}
-              exit={{ scale: 1.08, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 180, damping: 16 }}
-              className="rounded-2xl border-4 border-[#070A12] bg-[#FF3B3B] px-10 py-6 text-center shadow-[0_8px_0_#7F1D1D,0_0_50px_rgba(255,59,59,0.65)]"
-            >
-              <AlertTriangle className="mx-auto h-12 w-12 text-white" />
-              <div className="font-display game-title-stroke mt-2 text-4xl uppercase tracking-wider text-white sm:text-6xl">
-                Emergency Meeting!
-              </div>
-              <p className="font-heading mt-1 text-xs font-bold uppercase tracking-widest text-white/90">
-                Zone {zone} · Round {currentRound} Suspicion Vote
-              </p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+        <LiveAlertsBanner />
+
         <HudPanel tone="red" className="mb-6 p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <motion.div
-                animate={reduceMotion ? undefined : { opacity: [0.65, 1, 0.65] }}
-                transition={{ duration: 1.8, repeat: Infinity }}
-                className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[#070A12] bg-[#FF3B3B] text-white shadow-[0_3px_0_#7F1D1D]"
-              >
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[#070A12] bg-[#FF3B3B] text-white">
                 <AlertTriangle className="h-6 w-6" />
-              </motion.div>
+              </div>
               <div>
-                <span className="font-heading text-[11px] font-bold uppercase tracking-[0.22em] text-[#FF6B6B]">
-                  Screen 10 · Emergency Zone Meeting
+                <span className="font-heading text-[11px] font-bold uppercase tracking-[0.24em] text-[#FF8A8A]">
+                  Emergency Meeting · Zone {teamState.team.zone ?? '—'}
                 </span>
-                <h1 className="font-display game-title-stroke text-2xl uppercase tracking-wider text-[#E2E8F0] sm:text-3xl">
-                  VOTING — Round {currentRound} (Zone {zone})
+                <h1 className="font-display game-title-stroke text-3xl uppercase tracking-wider text-white sm:text-4xl">
+                  Voting · Round {ev.round}
                 </h1>
               </div>
             </div>
-
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A] px-3.5 py-2">
-                <Clock className="h-4 w-4 text-[#FF3B3B]" />
-                <span className="font-mono text-base font-bold text-[#E2E8F0]">
-                  {formatTimer(voteTimer)}
-                </span>
-              </div>
               <StatusBadge
-                label={`${votesCastCount}/${activeTeams.length} Voted`}
+                label={`${voting.turnout?.cast ?? 0}/${voting.turnout?.eligible ?? 0} Voted`}
                 tone="cyan"
               />
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 items-center gap-3 border-t border-[#243047] pt-3 md:grid-cols-12">
-            <p className="text-xs font-medium text-[#94A3B8] md:col-span-7">
-              Protocol: One vote per active team. The leader is ejected with at least one third of the
-              valid votes (
-              <strong className="text-[#E2E8F0]">{votesNeeded(activeTeams.length)}</strong> if all{' '}
-              {activeTeams.length} teams vote). A tie, or Skip in the lead, ejects nobody.
-            </p>
-            <div className="md:col-span-5">
-              <GameTaskBar
-                label="Ballots Locked"
-                completed={votesCastCount}
-                total={activeTeams.length}
-                tone="cyan"
-              />
+              {ev.status === 'running' && (
+                <div className="flex items-center gap-2 rounded-xl border border-[#FF3B3B]/60 bg-[#0B0F1A]/90 px-3.5 py-1.5 font-mono text-sm font-bold text-[#FF6B6B]">
+                  <Clock className="h-4 w-4" />
+                  {open
+                    ? `Locks in ${formatMmSs(Math.max(0, lockAt - rt))}`
+                    : rt < opensAt
+                      ? `Opens in ${formatMmSs(Math.max(0, opensAt - rt))}`
+                      : 'Locked'}
+                </div>
+              )}
             </div>
           </div>
         </HudPanel>
 
-        {/* Character Voting Grid */}
-        <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {zoneTeams.map((team) => {
-            const isSelected = selectedSuspect === team.id;
-            const isVotedTarget = myLockedVote === team.id;
-            const voteCount = tallyByTarget[team.id] || 0;
-            const isMe = team.id === currentTeam.id;
-            const disabled = team.eliminated || isMe || isSpectator || Boolean(myLockedVote);
+        {isGhost && (
+          <HudPanel tone="cyan" className="mb-6 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading flex items-center gap-2 text-sm font-bold uppercase text-violet-300">
+                  <MessageCircle className="h-4 w-4" />
+                  Ghost Whisper (No Voting Access)
+                </h2>
+                <p className="mt-1 text-xs text-[#CBD5E1]">
+                  Ejected Crewmates cannot vote, but may send one anonymous 10-word whisper per round for moderator screening.
+                </p>
+              </div>
+              <span className={`font-mono text-xs font-bold ${wordsCount > 10 ? 'text-[#FF6B6B]' : 'text-[#22D3EE]'}`}>
+                {wordsCount} / 10 words
+              </span>
+            </div>
+            <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => void sendWhisper(e)}>
+              <input
+                type="text"
+                value={whisper}
+                onChange={(e) => setWhisper(e.target.value)}
+                placeholder="Ten words for the living..."
+                className="flex-1 rounded-lg border border-[#324261] bg-[#0B0F1A] px-3 py-2 text-xs text-white outline-none focus:border-violet-400"
+              />
+              <TacticalButton variant="accent" size="sm" type="submit" disabled={whisperBusy || wordsCount === 0 || wordsCount > 10}>
+                Send Whisper
+              </TacticalButton>
+            </form>
+          </HudPanel>
+        )}
 
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {(voting.candidates || []).map((t) => {
+            const activePick = (pick ?? savedTarget) === t.id;
             return (
-              <motion.button
-                key={team.id}
+              <button
+                key={t.id}
                 type="button"
-                disabled={disabled}
-                whileHover={disabled ? undefined : { y: -3, scale: 1.01 }}
-                whileTap={disabled ? undefined : { scale: 0.98 }}
+                disabled={!open || busy}
                 onClick={() => {
                   playSfx('click');
-                  setSelectedSuspect(team.id);
+                  setPick(t.id);
                 }}
-                className={`relative flex flex-col items-center rounded-2xl border-2 p-4 text-center shadow-[0_4px_0_#070A12] transition disabled:cursor-not-allowed ${
-                  team.eliminated
-                    ? 'border-[#243047]/60 bg-[#0B0F1A]/60 opacity-45'
-                    : isVotedTarget
-                      ? 'border-[#FF3B3B] bg-[#FF3B3B]/20 shadow-[0_4px_0_#7F1D1D,0_0_24px_rgba(255,59,59,0.35)]'
-                      : isSelected
-                        ? 'border-[#00E5FF] bg-[#00E5FF]/18 shadow-[0_4px_0_#0E7490,0_0_22px_rgba(0,229,255,0.32)]'
-                        : 'border-[#070A12] bg-[#151C2B]/90 ring-1 ring-inset ring-[#324261] hover:ring-[#00E5FF]/60'
+                className={`relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 text-center transition disabled:cursor-not-allowed ${
+                  activePick
+                    ? 'border-amber-400 bg-amber-500/20 shadow-[0_0_20px_rgba(251,191,36,0.3)]'
+                    : 'border-[#070A12] bg-[#0B0F1A]/90 ring-1 ring-inset ring-[#243047] hover:border-[#00E5FF]'
                 }`}
               >
-                {zoneVotes[team.id] && !team.eliminated && (
-                  <span className="font-heading absolute right-2.5 top-2.5 rounded-md border border-[#070A12] bg-emerald-500 px-2 py-0.5 text-[10px] font-bold uppercase text-[#070A12]">
-                    I Voted
+                <CrewmateSprite variant={suitForId(t.id)} pose="idle" className="h-14 w-12" />
+                <span className="font-mono text-xs font-bold text-[#22D3EE]">{t.id}</span>
+                <span className="font-heading text-sm font-bold text-white">{t.name}</span>
+                <span className="text-[10px] text-[#94A3B8]">{t.members.join(' & ')}</span>
+                {savedTarget === t.id && (
+                  <span className="rounded bg-emerald-400 px-2 py-0.5 text-[9px] font-extrabold uppercase text-[#05260f]">
+                    Saved
                   </span>
                 )}
-
-                <CrewmateSprite
-                  variant={team.suitColor}
-                  pose={team.eliminated ? 'ghost' : isSelected ? 'walk' : 'idle'}
-                  selected={isSelected}
-                  className="h-20 w-16"
-                />
-
-                <span className="font-mono mt-2 text-xs font-bold text-[#00E5FF]">
-                  {team.id}
-                </span>
-                <span className="font-heading text-sm font-bold text-[#E2E8F0]">{team.name}</span>
-                <span className="mt-0.5 text-[11px] text-[#94A3B8]">
-                  {team.eliminated
-                    ? 'ELIMINATED'
-                    : isMe
-                      ? 'Your squad'
-                    : `${team.members[0].name.split(' ')[0]} & ${team.members[1].name.split(' ')[0]}`}
-                </span>
-
-                {voteCount > 0 && (
-                  <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-[#FF3B3B]/55 bg-[#FF3B3B]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#FF8A8A]">
-                    <Users className="h-3 w-3" />
-                    {voteCount} {voteCount === 1 ? 'Vote' : 'Votes'}
-                  </span>
-                )}
-              </motion.button>
+              </button>
             );
           })}
+          {(voting.ghosts || []).filter((g) => g.id !== teamState.team.id).map((g) => (
+            <div
+              key={g.id}
+              className="flex flex-col items-center gap-2 rounded-2xl border-2 border-[#070A12] bg-[#0B0F1A]/55 p-4 text-center opacity-55"
+            >
+              <CrewmateSprite variant={suitForId(g.id)} pose="floating" className="h-14 w-12" />
+              <span className="font-mono text-xs font-bold text-[#94A3B8]">{g.id}</span>
+              <span className="font-heading text-sm font-bold text-[#CBD5E1]">{g.name}</span>
+              <span className="text-[10px] font-bold uppercase text-[#FF6B6B]">Ejected</span>
+            </div>
+          ))}
         </div>
 
-        {/* Voting Action Bar */}
-        <HudPanel tone="default" className="mt-6 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                disabled={isSpectator || Boolean(myLockedVote)}
-                onClick={() => {
-                  playSfx('click');
-                  setSelectedSuspect(SKIP);
-                }}
-                className={`font-heading inline-flex items-center gap-2 rounded-xl border-2 px-4 py-2 text-xs font-bold uppercase tracking-wider shadow-[0_3px_0_#070A12] transition disabled:opacity-50 ${
-                  selectedSuspect === 'SKIP' || myLockedVote === 'SKIP'
-                    ? 'border-[#070A12] bg-amber-400 text-[#070A12]'
-                    : 'border-[#070A12] bg-[#0B0F1A] text-[#94A3B8] ring-1 ring-inset ring-[#324261] hover:text-[#E2E8F0]'
-                }`}
-              >
-                <SkipForward className="h-4 w-4" />
-                Skip Vote ({tallyByTarget['SKIP'] || 0})
-              </button>
-
-              {myLockedVote ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Ballot locked for {myLockedVote}
-                </span>
-              ) : (
-                <TacticalButton
-                  variant="primary"
-                  size="md"
-                  disabled={!selectedSuspect || isSpectator}
-                  onClick={handleConfirmVote}
+        {open && (
+          <HudPanel tone="default" className="mt-5 p-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="font-heading mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  Optional Evidence — Suspected Module (+5 pts with window)
+                </label>
+                <select
+                  value={mod}
+                  onChange={(e) => setMod(e.target.value)}
+                  className="w-full rounded-lg border border-[#324261] bg-[#0B0F1A] px-3 py-2 text-xs text-white"
                 >
-                  <Vote className="h-4 w-4" />
-                  Confirm Vote
-                </TacticalButton>
-              )}
+                  <option value="">Not sure</option>
+                  {(voting.modules || []).map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="font-heading mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                  Optional Evidence — Drop Window
+                </label>
+                <select
+                  value={win}
+                  onChange={(e) => setWin(e.target.value)}
+                  className="w-full rounded-lg border border-[#324261] bg-[#0B0F1A] px-3 py-2 text-xs text-white"
+                >
+                  <option value="">Not sure</option>
+                  {(voting.windows || []).map((w) => (
+                    <option key={w.id} value={String(w.id)}>{w.label}</option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              {DEMO_MODE && (
-                <>
-                  <TacticalButton
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      simulateRemainingVotes(zone, false);
-                      pushToast('BALLOTS SIMULATED', `Zone ${zone} votes populated`, 'cyan');
-                    }}
-                  >
-                    Simulate Zone Votes
-                  </TacticalButton>
-                  <TacticalButton
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      simulateRemainingVotes(zone, true);
-                      pushToast('TIE SIMULATED', 'The top two suspects are level', 'gold');
-                    }}
-                  >
-                    Simulate Tie
-                  </TacticalButton>
-                </>
-              )}
-              {DEMO_MODE || isAdmin ? (
-                <TacticalButton variant="accent" size="md" onClick={handleResolveAndReveal}>
-                  Tally Votes & Reveal
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs font-semibold text-[#CBD5E1]">
+                {receipt || savedTarget ? (
+                  <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Ballot receipt saved: <strong>{(receipt || savedTarget) === 'skip' ? 'Skip' : (receipt || savedTarget)}</strong>
+                  </span>
+                ) : (
+                  '1/3 of valid votes ejects the leader; ties eject nobody; Skip counts as valid.'
+                )}
+              </div>
+              <div className="flex gap-2">
+                <TacticalButton
+                  variant={pick === 'skip' ? 'gold' : 'ghost'}
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setPick('skip')}
+                >
+                  <SkipForward className="h-3.5 w-3.5" />
+                  Skip Vote
                 </TacticalButton>
-              ) : (
-                <span className="text-xs text-[#94A3B8]">
-                  The organizer tallies the votes when the ballot closes.
-                </span>
-              )}
+                <TacticalButton variant="primary" size="md" disabled={busy || !pick} onClick={() => void submitVote()}>
+                  <Vote className="h-4 w-4" />
+                  {busy ? 'Saving...' : 'Lock Vote'}
+                </TacticalButton>
+              </div>
             </div>
-          </div>
-        </HudPanel>
+          </HudPanel>
+        )}
+
+        <div className="mt-6 flex justify-center gap-3">
+          <TacticalButton variant="ghost" size="sm" onClick={() => navigate('/clue-reveal')}>
+            Back to Clue Reveal
+          </TacticalButton>
+          <TacticalButton variant="accent" size="sm" onClick={() => navigate('/elimination')}>
+            View Vote Result
+          </TacticalButton>
+        </div>
       </main>
     </div>
   );
 };
+
+export const VotingPage: React.FC = () => <LiveVotingScreen />;

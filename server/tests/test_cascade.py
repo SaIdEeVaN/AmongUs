@@ -61,12 +61,6 @@ def test_the_clue_and_the_detective_and_the_evidence_know_both_modules(world):
     assert not any(e[1] == "vote_evidence" for e in scoring.score_round(4, teams, [], [event], votes=[scoring.VoteFacts("C", "I", other, 1)]))
 
 
-def test_the_detective_hears_yes_for_either_module(world):
-    imp, entry = queue(world)
-    detective = next(t for t in world.with_role("detective") if world.game.team(t)["zone"] == world.game.team(imp)["zone"])
-    assert world.game.use_detective(detective, entry["modules"][1])["answer"] is True
-
-
 @pytest.mark.parametrize("language", ["java", "cpp", "c"])
 @pytest.mark.parametrize("round_no", [4, 5])
 def test_a_team_in_another_language_gets_both_halves(world, language, round_no):

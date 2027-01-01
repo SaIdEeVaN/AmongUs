@@ -67,7 +67,7 @@ class Bot(threading.Thread):
         self.submitted = False
         self.role_info = None
         self.did_voting = False
-        self.detective_done = self.hint_done = self.scan_done = self.whispered = False
+        self.hint_done = self.scan_done = self.whispered = False
         self.sabotage_plan = sorted(self.rng.uniform(5, 800) for _ in range(2))
         self.sabotages_sent = 0
         self.rt_last = 0
@@ -117,10 +117,7 @@ class Bot(threading.Thread):
 
     def do_tools(self, rt):
         role = self.role_info.get("role")
-        if role == "detective" and not self.detective_done and rt > 700:
-            self.detective_done = True
-            self.api("POST", "/api/role/detective", {"module": self.rng.choice(["accounts", "inventory", "shipping", "billing", "reports"])})
-        if role in ("crewmate", "detective") and not self.scan_done and rt > 900:
+        if role == "crewmate" and not self.scan_done and rt > 900:
             self.scan_done = True
             self.api("GET", "/api/tools/scan")
         if self.tier == "beginner" and not self.hint_done and rt > 500 and self.rng.random() < 0.02:

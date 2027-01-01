@@ -47,7 +47,7 @@ def award(teams, share):
 
     Each prize carries `tie`: True when the winner is level with a neighbour on every tie-break and
     the judges must rule before it is announced."""
-    crew = sorted((t for t in teams if t["role"] in ("crewmate", "detective")), key=crew_sort_key)
+    crew = sorted((t for t in teams if t["role"] == "crewmate"), key=crew_sort_key)
     impostors = sorted((t for t in teams if t["role"] == "impostor" and t["status"] == "active"), key=impostor_sort_key)
     pools = {"impostor": impostors, "crew": crew}
     cursor = {"impostor": 0, "crew": 0}

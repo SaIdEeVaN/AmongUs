@@ -130,13 +130,25 @@ class LobbyMixin:
             if not EMAIL.match(email):
                 raise GameError("%s does not look like an e-mail address." % email)
         phone = re.sub(r"[^\d+]", "", str(body.get("phone") or ""))
-        if phone and not 7 <= len(phone.lstrip("+")) <= 15:
+        if phone and not re.fullmatch(r"\+?\d{7,15}", phone):
             raise GameError("Check the phone number.")
         if not emails and not phone:
             raise GameError("Give an e-mail address or a phone number so the organisers can reach you.")
-        tier = str(body.get("tier") or "").lower()
+        raw_tier = body.get("tier")
+        if raw_tier is not None and not isinstance(raw_tier, str):
+            raise GameError("Pick a skill tier: beginner, intermediate or advanced.")
+        tier = (raw_tier or "").strip().lower() or "intermediate"
         if tier not in TIERS:
             raise GameError("Pick a skill tier: beginner, intermediate or advanced.")
+        raw_colleges = body.get("colleges")
+        if raw_colleges is not None and not isinstance(raw_colleges, list):
+            raise GameError("Send colleges as a list.")
+        colleges = [_clean(c, 100) for c in (raw_colleges or [])][:2]
+        college_1 = colleges[0] if len(colleges) > 0 else _clean(body.get("college"), 100)
+        college_2 = colleges[1] if len(colleges) > 1 else college_1
+        college_combined = _clean(body.get("college"), 200) or (
+            college_1 if college_1.lower() == college_2.lower() else " / ".join(c for c in (college_1, college_2) if c)
+        )
         if not body.get("consent"):
             raise GameError("Accept the fair-play protocol to register.")
         try:
@@ -145,16 +157,16 @@ class LobbyMixin:
             zone_pref = None
         if zone_pref is not None and not 1 <= zone_pref <= config.MAX_ZONES:
             zone_pref = None
-        if self.db.one("SELECT 1 FROM teams WHERE lower(name) = ?", (name.lower(),)):
-            raise GameError("That team name is taken. Add something to make it yours.", 409)
         self._register_throttle(client)
-        if self.demo and self.db.scalar("SELECT COUNT(*) FROM registrations WHERE source = 'web'", default=0) >= DEMO_REGISTRATIONS:
-            raise GameError("The demo already has plenty of visitor teams. It clears when the next event starts.", 429)
         with self.db.tx():
+            if self.db.one("SELECT 1 FROM teams WHERE lower(name) = ?", (name.lower(),)):
+                raise GameError("That team name is taken. Add something to make it yours.", 409)
+            if self.demo and self.db.scalar("SELECT COUNT(*) FROM registrations WHERE source = 'web'", default=0) >= DEMO_REGISTRATIONS:
+                raise GameError("The demo already has plenty of visitor teams. It clears when the next event starts.", 429)
             team_id, pin = self.add_team(self._next_team_id(), name, members, phone or emails[0], tier, allow_started=self.demo)
-            self.db.execute("INSERT OR REPLACE INTO registrations (team_id, college, phone, emails, zone_pref, consent, source, created_at) "
-                            "VALUES (?, ?, ?, ?, ?, 1, 'web', ?)",
-                            (team_id, _clean(body.get("college"), 60), phone, dumps(emails), zone_pref, self.now()))
+            self.db.execute("INSERT OR REPLACE INTO registrations (team_id, college, college_1, college_2, phone, emails, zone_pref, consent, source, created_at) "
+                            "VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'web', ?)",
+                            (team_id, college_combined, college_1, college_2, phone, dumps(emails), zone_pref, self.now()))
             self.db.audit("public", "team_registered", team_id, {"tier": tier})
         self.__dict__["_signups"][client].append(self.now())
         token, team = self._open_team_session(self.team(team_id))
@@ -163,10 +175,10 @@ class LobbyMixin:
     def registrations_csv(self):
         out = io.StringIO()
         writer = SheetWriter(out)
-        writer.writerow(["team", "name", "member_1", "member_2", "email_1", "email_2", "phone", "college", "tier", "zone_preference", "registered_at"])
+        writer.writerow(["team", "name", "member_1", "member_2", "email_1", "email_2", "phone", "college", "college_1", "college_2", "tier", "zone_preference", "registered_at"])
         for r in self.db.query("SELECT t.id, t.name, t.members, t.tier, g.* FROM registrations g JOIN teams t ON t.id = g.team_id ORDER BY t.id"):
             members, emails = loads(r["members"], []), loads(r["emails"], [])
-            writer.writerow([r["id"], r["name"], *(members + ["", ""])[:2], *(emails + ["", ""])[:2], r["phone"], r["college"], r["tier"], r["zone_pref"], r["created_at"]])
+            writer.writerow([r["id"], r["name"], *(members + ["", ""])[:2], *(emails + ["", ""])[:2], r["phone"], r["college"], r["college_1"], r["college_2"], r["tier"], r["zone_pref"], r["created_at"]])
         return out.getvalue()
 
     # ------------------------------------------------------------------------------------ lobby
@@ -195,7 +207,7 @@ class LobbyMixin:
         """One tap into a sample team on a public demo, so a visitor can see the Crewmate or the Impostor screens."""
         if not self.demo:
             raise GameError("Not available.", 404)
-        role = role if role in ("crewmate", "impostor", "detective") else "crewmate"
+        role = role if role in ("crewmate", "impostor") else "crewmate"
         row = self.db.one("SELECT * FROM teams WHERE role = ? AND status = 'active' AND zone IS NOT NULL ORDER BY (id = 'T05') DESC, id LIMIT 1", (role,))
         if not row:
             raise GameError("No %s team has been assigned yet." % role, 404)

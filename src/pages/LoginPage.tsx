@@ -1,70 +1,112 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { KeyRound, UserCheck, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
+import { KeyRound, UserCheck, ShieldAlert, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { SpaceshipBridgeBackground } from '@/assets/backgrounds/SpaceshipBridgeBackground';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { HudPanel } from '@/components/ui/HudPanel';
 import { TacticalButton } from '@/components/ui/TacticalButton';
-import { DEMO_MODE } from '@/config/runtimeMode';
-import { useGame } from '@/context/GameContext';
 import { useSound } from '@/context/SoundContext';
 import { useToast } from '@/context/ToastContext';
+import {
+  liveApi,
+  liveSession,
+  type ApiError,
+  type StaffSessionInfo,
+  type TeamSessionInfo,
+} from '@/services/liveClient';
 
 const GAME_INPUT =
   'w-full rounded-xl border-2 border-[#070A12] bg-[#0B0F1A]/92 px-3.5 py-2.5 text-sm font-semibold text-[#E2E8F0] ring-1 ring-inset ring-[#324261] outline-none transition focus:border-[#00E5FF]';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { loginParticipant, loginAdmin } = useGame();
   const { playSfx } = useSound();
   const { pushToast } = useToast();
 
   const wantsAdmin = (useLocation().state as { mode?: string } | null)?.mode === 'admin';
   const [mode, setMode] = useState<'participant' | 'admin'>(wantsAdmin ? 'admin' : 'participant');
-  const [teamId, setTeamId] = useState(DEMO_MODE ? 'A01' : '');
-  const [accessCode, setAccessCode] = useState(DEMO_MODE ? 'AMONG-A01' : '');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPasscode, setAdminPasscode] = useState(DEMO_MODE ? 'ADMIN-2026' : '');
+  const [teamId, setTeamId] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [staffUser, setStaffUser] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+  const [showSecret, setShowSecret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [hintOpen, setHintOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setError('');
 
     if (mode === 'participant') {
-      if (!teamId.trim() || !accessCode.trim()) {
-        setError('Please enter both Team ID and Access Code.');
+      const code = teamId.trim().toUpperCase();
+      const pin = accessCode.trim();
+      if (!code || !pin) {
+        setError('Please enter both Team Code and PIN.');
         return;
       }
-      const res = loginParticipant(teamId, accessCode);
-      if (!res.ok) {
-        setError(res.error || 'Authentication failed.');
-        return;
+      setBusy(true);
+      try {
+        const res = await liveApi<TeamSessionInfo>('/api/login', {
+          method: 'POST',
+          kind: 'public',
+          body: { code, pin },
+        });
+        liveSession.set('team', { token: res.token, team: res.team });
+        playSfx('taskComplete');
+        pushToast('AIRLOCK GRANTED', `Authenticated Team ${res.team.id}`, 'cyan');
+        navigate('/lobby');
+      } catch (err) {
+        const apiErr = err as ApiError;
+        setError(
+          apiErr.status && apiErr.status < 502
+            ? apiErr.message
+            : 'Game server is unreachable. Check your connection and try again.',
+        );
+      } finally {
+        setBusy(false);
       }
-      playSfx('taskComplete');
-      pushToast('AIRLOCK GRANTED', `Authenticated Team ${teamId.toUpperCase()}`, 'cyan');
-      navigate('/lobby');
       return;
     }
 
-    if (!adminPasscode || (!DEMO_MODE && !adminEmail.trim())) {
-      setError(DEMO_MODE ? 'Please enter the passcode.' : 'Please enter your email and password.');
+    const username = staffUser.trim();
+    if (!username || !staffPassword) {
+      setError('Please enter both staff username and password.');
       return;
     }
     setBusy(true);
-    const res = await loginAdmin(adminPasscode, adminEmail);
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error || 'Admin verification failed.');
-      return;
+    try {
+      const res = await liveApi<StaffSessionInfo>('/api/staff/login', {
+        method: 'POST',
+        kind: 'public',
+        body: { username, password: staffPassword },
+      });
+      liveSession.set('staff', {
+        token: res.token,
+        username: res.username || username,
+        role: res.role,
+        zone: res.zone ?? null,
+      });
+      playSfx('taskComplete');
+      pushToast(
+        res.role === 'moderator' ? `ZONE ${res.zone ?? ''} CONSOLE` : 'COMMAND DECK ONLINE',
+        `Signed in as ${res.username || username} (${res.role})`,
+        'gold',
+      );
+      navigate(res.role === 'moderator' ? '/mod' : '/admin');
+    } catch (err) {
+      const apiErr = err as ApiError;
+      setError(
+        apiErr.status && apiErr.status < 502
+          ? apiErr.message
+          : 'Game server is unreachable. Check your connection and try again.',
+      );
+    } finally {
+      setBusy(false);
     }
-    playSfx('taskComplete');
-    pushToast('COMMAND DECK ONLINE', 'Organizer access verified', 'gold');
-    navigate('/admin');
   };
 
   return (
@@ -81,14 +123,13 @@ export const LoginPage: React.FC = () => {
           <HudPanel tone={mode === 'admin' ? 'red' : 'cyan'} className="p-6 sm:p-9">
             <div className="text-center">
               <span className="font-heading text-[11px] font-bold uppercase tracking-[0.24em] text-[#00E5FF]">
-                Screen 03 · Airlock Authentication
+                Airlock Authentication
               </span>
               <h1 className="font-display game-title-stroke mt-1 text-4xl uppercase tracking-wider text-[#E2E8F0]">
                 Login
               </h1>
             </div>
 
-            {/* Participant | Admin Game Toggle */}
             <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A] p-1.5">
               <button
                 type="button"
@@ -96,6 +137,7 @@ export const LoginPage: React.FC = () => {
                   playSfx('click');
                   setMode('participant');
                   setError('');
+                  setShowSecret(false);
                 }}
                 className={`font-heading flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold uppercase tracking-wider transition ${
                   mode === 'participant'
@@ -112,6 +154,7 @@ export const LoginPage: React.FC = () => {
                   playSfx('click');
                   setMode('admin');
                   setError('');
+                  setShowSecret(false);
                 }}
                 className={`font-heading flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold uppercase tracking-wider transition ${
                   mode === 'admin'
@@ -120,12 +163,15 @@ export const LoginPage: React.FC = () => {
                 }`}
               >
                 <ShieldAlert className="h-4 w-4" />
-                Admin
+                Staff
               </button>
             </div>
 
             {error && (
-              <div className="mt-4 rounded-xl border-2 border-[#FF3B3B] bg-[#FF3B3B]/15 px-3.5 py-2.5 text-xs font-semibold text-[#FF8A8A]">
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border-2 border-[#FF3B3B] bg-[#FF3B3B]/15 px-3.5 py-2.5 text-xs font-semibold text-[#FF8A8A]"
+              >
                 {error}
               </div>
             )}
@@ -135,70 +181,86 @@ export const LoginPage: React.FC = () => {
                 <>
                   <div>
                     <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-                      Team ID
+                      Team Code
                     </label>
                     <input
                       type="text"
                       value={teamId}
                       onChange={(e) => setTeamId(e.target.value)}
-                      placeholder="e.g. A01"
-                      aria-label="Team ID"
+                      placeholder="Issued on registration (e.g. T01)"
+                      aria-label="Team Code"
                       autoComplete="username"
                       className={GAME_INPUT}
                     />
                   </div>
                   <div>
                     <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-                      Access Code
+                      6-Digit PIN
                     </label>
                     <div className="relative">
                       <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#64748B]" />
                       <input
-                        type="password"
+                        type={showSecret ? 'text' : 'password'}
                         value={accessCode}
                         onChange={(e) => setAccessCode(e.target.value)}
-                        placeholder="From your registration"
-                        aria-label="Access code"
+                        placeholder="Enter server-issued PIN"
+                        aria-label="PIN"
                         autoComplete="current-password"
-                        className={`${GAME_INPUT} pl-9`}
+                        className={`${GAME_INPUT} pl-9 pr-10`}
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowSecret((v) => !v)}
+                        aria-label={showSecret ? 'Hide PIN' : 'Show PIN'}
+                        className="absolute right-3 top-2.5 text-[#94A3B8] hover:text-[#22D3EE]"
+                      >
+                        {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
                     </div>
                   </div>
                 </>
               ) : (
-                <div>
-                  {!DEMO_MODE && (
-                    <div className="mb-4">
-                      <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-                        Organizer Email
-                      </label>
-                      <input
-                        type="email"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        aria-label="Organizer email"
-                        autoComplete="username"
-                        className={GAME_INPUT}
-                      />
-                    </div>
-                  )}
-                  <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-                    {DEMO_MODE ? 'Organizer Command Passcode' : 'Organizer Password'}
-                  </label>
-                  <div className="relative">
-                    <ShieldAlert className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#FF3B3B]" />
+                <>
+                  <div>
+                    <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Staff Username
+                    </label>
                     <input
-                      type="password"
-                      value={adminPasscode}
-                      onChange={(e) => setAdminPasscode(e.target.value)}
-                      placeholder={DEMO_MODE ? 'ADMIN-2026' : 'Password'}
-                      aria-label="Organizer passcode"
-                      autoComplete="current-password"
-                      className={`${GAME_INPUT} pl-9 focus:border-[#FF3B3B]`}
+                      type="text"
+                      value={staffUser}
+                      onChange={(e) => setStaffUser(e.target.value)}
+                      placeholder="admin, mod1–mod5, mc, judge1"
+                      aria-label="Staff username"
+                      autoComplete="username"
+                      className={GAME_INPUT}
                     />
                   </div>
-                </div>
+                  <div>
+                    <label className="font-heading mb-1.5 block text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Staff Password
+                    </label>
+                    <div className="relative">
+                      <ShieldAlert className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#FF3B3B]" />
+                      <input
+                        type={showSecret ? 'text' : 'password'}
+                        value={staffPassword}
+                        onChange={(e) => setStaffPassword(e.target.value)}
+                        placeholder="Enter organizer password"
+                        aria-label="Staff password"
+                        autoComplete="current-password"
+                        className={`${GAME_INPUT} pl-9 pr-10 focus:border-[#FF3B3B]`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSecret((v) => !v)}
+                        aria-label={showSecret ? 'Hide password' : 'Show password'}
+                        className="absolute right-3 top-2.5 text-[#94A3B8] hover:text-[#FF6B6B]"
+                      >
+                        {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
 
               <TacticalButton
@@ -208,68 +270,22 @@ export const LoginPage: React.FC = () => {
                 className="w-full"
                 disabled={busy}
               >
-                {mode === 'participant' ? 'Login to Zone' : 'Enter Admin Command'}
+                {busy
+                  ? 'Authenticating...'
+                  : mode === 'participant'
+                    ? 'Login to Zone'
+                    : 'Enter Staff Command'}
                 <ArrowRight className="h-4 w-4" />
               </TacticalButton>
             </form>
 
-            {/* Demo Quick-Fill Credentials */}
-            {DEMO_MODE && (
-              <div className="mt-6 rounded-xl border-2 border-[#070A12] bg-[#0B0F1A]/85 p-3.5 ring-1 ring-inset ring-[#243047]">
-                <div className="font-heading mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#00E5FF]">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  One-Click Demo Credentials
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSfx('click');
-                      setMode('participant');
-                      setTeamId('A01');
-                      setAccessCode('AMONG-A01');
-                      setError('');
-                    }}
-                    className="rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2.5 py-1 text-xs font-bold text-[#00E5FF] hover:bg-[#00E5FF]/25"
-                  >
-                    Team A01
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSfx('click');
-                      setMode('participant');
-                      setTeamId('A04');
-                      setAccessCode('AMONG-A04');
-                      setError('');
-                    }}
-                    className="rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2.5 py-1 text-xs font-bold text-[#00E5FF] hover:bg-[#00E5FF]/25"
-                  >
-                    Team A04
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSfx('click');
-                      setMode('admin');
-                      setAdminPasscode('ADMIN-2026');
-                      setError('');
-                    }}
-                    className="rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
-                  >
-                    Admin (ADMIN-2026)
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
               <button
                 type="button"
                 onClick={() => setHintOpen((p) => !p)}
                 className="hover:text-[#00E5FF]"
               >
-                Forgot Access Code?
+                Forgot PIN?
               </button>
               <Link to="/register" className="font-bold text-[#00E5FF] hover:underline">
                 New Squad? Register →
@@ -278,15 +294,8 @@ export const LoginPage: React.FC = () => {
 
             {hintOpen && (
               <p className="mt-2 rounded-lg border border-[#243047] bg-[#151C2B] px-3 py-2 text-xs text-[#94A3B8]">
-                {DEMO_MODE ? (
-                  <>
-                    In demo mode, every team access code follows{' '}
-                    <code className="font-mono text-[#00E5FF]">AMONG-&lt;TEAM_ID&gt;</code> (or enter{' '}
-                    <code className="font-mono text-[#00E5FF]">DEMO</code>).
-                  </>
-                ) : (
-                  'Your access code was shown once, after you registered. Ask an organizer for help.'
-                )}
+                Your Team Code and 6-digit PIN were issued by the server on registration. Ask an
+                organizer at the check-in desk if you misplaced your credentials.
               </p>
             )}
           </HudPanel>

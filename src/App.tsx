@@ -1,12 +1,12 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { GameProvider } from '@/context/GameContext';
+import { LiveProvider } from '@/context/LiveContext';
 import { SoundProvider } from '@/context/SoundContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { AirlockTransition } from '@/components/game/AirlockTransition';
+import { EventSecurityGuard } from '@/components/game/EventSecurityGuard';
 import { FanNotice } from '@/components/layout/FanNotice';
-import { RequireAdmin } from '@/components/layout/RequireAdmin';
-import { DEMO_MODE } from '@/config/runtimeMode';
+import { RequireAdmin, RequireModerator, RequireTeam } from '@/components/layout/RequireAdmin';
 import { LandingPage } from '@/pages/LandingPage';
 
 const RegisterPage = lazy(() =>
@@ -17,12 +17,6 @@ const LoginPage = lazy(() =>
 );
 const LobbyPage = lazy(() =>
   import('@/pages/LobbyPage').then((m) => ({ default: m.LobbyPage })),
-);
-const CrewmateRevealPage = lazy(() =>
-  import('@/pages/CrewmateRevealPage').then((m) => ({ default: m.CrewmateRevealPage })),
-);
-const ImpostorRevealPage = lazy(() =>
-  import('@/pages/ImpostorRevealPage').then((m) => ({ default: m.ImpostorRevealPage })),
 );
 const GameplayPage = lazy(() =>
   import('@/pages/GameplayPage').then((m) => ({ default: m.GameplayPage })),
@@ -45,13 +39,15 @@ const LeaderboardPage = lazy(() =>
 const AdminDashboardPage = lazy(() =>
   import('@/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
 );
-
-// A production build has no demo bar at all: the constant folds, and its chunk is never emitted.
-const DemoControlBar = DEMO_MODE
-  ? lazy(() =>
-      import('@/components/layout/DemoControlBar').then((m) => ({ default: m.DemoControlBar })),
-    )
-  : null;
+const RoleGatePage = lazy(() =>
+  import('@/pages/RoleGatePage').then((m) => ({ default: m.RoleGatePage })),
+);
+const ModeratorPage = lazy(() =>
+  import('@/pages/ModeratorPage').then((m) => ({ default: m.ModeratorPage })),
+);
+const ProjectorPage = lazy(() =>
+  import('@/pages/ProjectorPage').then((m) => ({ default: m.ProjectorPage })),
+);
 
 const MissionLoader: React.FC = () => (
   <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B0F1A] text-[#00E5FF]">
@@ -66,7 +62,7 @@ export const App: React.FC = () => {
   return (
     <SoundProvider>
       <ToastProvider>
-        <GameProvider>
+        <LiveProvider>
           <BrowserRouter>
             <AirlockTransition>
               <Suspense fallback={<MissionLoader />}>
@@ -74,15 +70,72 @@ export const App: React.FC = () => {
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/login" element={<LoginPage />} />
-                  <Route path="/lobby" element={<LobbyPage />} />
-                  <Route path="/role-reveal/crewmate" element={<CrewmateRevealPage />} />
-                  <Route path="/role-reveal/impostor" element={<ImpostorRevealPage />} />
-                  <Route path="/gameplay" element={<GameplayPage />} />
-                  <Route path="/sabotage" element={<SabotagePage />} />
-                  <Route path="/clue-reveal" element={<ClueRevealPage />} />
-                  <Route path="/voting" element={<VotingPage />} />
-                  <Route path="/elimination" element={<EliminationPage />} />
                   <Route path="/leaderboard" element={<LeaderboardPage />} />
+                  <Route path="/projector" element={<ProjectorPage />} />
+                  <Route
+                    path="/lobby"
+                    element={
+                      <RequireTeam>
+                        <LobbyPage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/role"
+                    element={
+                      <RequireTeam>
+                        <RoleGatePage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/gameplay"
+                    element={
+                      <RequireTeam>
+                        <GameplayPage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/sabotage"
+                    element={
+                      <RequireTeam>
+                        <SabotagePage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/clue-reveal"
+                    element={
+                      <RequireTeam>
+                        <ClueRevealPage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/voting"
+                    element={
+                      <RequireTeam>
+                        <VotingPage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/elimination"
+                    element={
+                      <RequireTeam>
+                        <EliminationPage />
+                      </RequireTeam>
+                    }
+                  />
+                  <Route
+                    path="/mod"
+                    element={
+                      <RequireModerator>
+                        <ModeratorPage />
+                      </RequireModerator>
+                    }
+                  />
                   <Route
                     path="/admin"
                     element={
@@ -94,15 +147,11 @@ export const App: React.FC = () => {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
+              <EventSecurityGuard />
               <FanNotice />
             </AirlockTransition>
-            {DemoControlBar && (
-              <Suspense fallback={null}>
-                <DemoControlBar />
-              </Suspense>
-            )}
           </BrowserRouter>
-        </GameProvider>
+        </LiveProvider>
       </ToastProvider>
     </SoundProvider>
   );

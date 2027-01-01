@@ -34,7 +34,7 @@ def test_earlier_rounds_stay_and_the_current_one_pays_nothing(world):
     world.game.recompute_scores(1)
     assert scores(world, crew, 1) == earned and scores(world, crew, 2) == []
     results = world.game.results()
-    assert crew not in [p["team"] for p in results["prizes"]] + list(results["zone_winners"].values()) + [results["best_detective"]]
+    assert crew not in [p["team"] for p in results["prizes"]] + list(results["zone_winners"].values())
 
     assert world.post(world.staff("admin"), "/api/admin/teams/reinstate", {"id": crew}).status_code == 200
     assert scores(world, crew, 2) and world.game.team(crew)["status"] == "active"
