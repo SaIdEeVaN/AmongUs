@@ -101,7 +101,7 @@
   "rounds": {
     "1": {
       "bytes": 29757,
-      "ghost_sha256": "55b1feda0f3eff2f08639f3a273fb37ecb316b368b62026c054a7c05274338a6",
+      "ghost_sha256": "8feb10a6db6e538dd8e907e334ed393b2e36488e1411869c42358dc437241473",
       "ghost_zip": "ghosts/R1.zip",
       "herring": [
         {
@@ -592,11 +592,11 @@
       ],
       "visible_tests": 30,
       "zip": "releases/R1.zip",
-      "zip_sha256": "55b1feda0f3eff2f08639f3a273fb37ecb316b368b62026c054a7c05274338a6"
+      "zip_sha256": "8feb10a6db6e538dd8e907e334ed393b2e36488e1411869c42358dc437241473"
     },
     "2": {
       "bytes": 28345,
-      "ghost_sha256": "b3a5df3ec4c740485a303cd1576e94edf7568c842dc4fbaeb664b5e18f6de539",
+      "ghost_sha256": "0e274b43cf64906ac482f3c6c190f63d561e9878b0358c230cb71a41fbea1075",
       "ghost_zip": "ghosts/R2.zip",
       "herring": [
         {
@@ -1020,11 +1020,11 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R2.zip",
-      "zip_sha256": "b3a5df3ec4c740485a303cd1576e94edf7568c842dc4fbaeb664b5e18f6de539"
+      "zip_sha256": "0e274b43cf64906ac482f3c6c190f63d561e9878b0358c230cb71a41fbea1075"
     },
     "3": {
       "bytes": 28228,
-      "ghost_sha256": "a4aa8b3376ae4451ef04d1c2bbbb90990ceb4d2bc83ebe4e203f1159f3b7463c",
+      "ghost_sha256": "a8e64506cd48088972d3131a6fcd4132c998d0f02d50e8e989b8504afbd83f53",
       "ghost_zip": "ghosts/R3.zip",
       "herring": [
         {
@@ -1454,7 +1454,7 @@
       "visible_red_at_start": [],
       "visible_tests": 26,
       "zip": "releases/R3.zip",
-      "zip_sha256": "a4aa8b3376ae4451ef04d1c2bbbb90990ceb4d2bc83ebe4e203f1159f3b7463c"
+      "zip_sha256": "a8e64506cd48088972d3131a6fcd4132c998d0f02d50e8e989b8504afbd83f53"
     },
     "4": {
       "bytes": 28547,
@@ -1484,7 +1484,7 @@
           "visible_failing": []
         }
       ],
-      "ghost_sha256": "7ae42e7b809a6c234675952aaece4c044f8a346fd2501ad5541a4012f7d50e19",
+      "ghost_sha256": "b43f183283cf80b116b5d1857f038b47b9fb359864eee7c5e4ba385f0519918b",
       "ghost_zip": "ghosts/R4.zip",
       "herring": [
         {
@@ -1920,7 +1920,7 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R4.zip",
-      "zip_sha256": "7ae42e7b809a6c234675952aaece4c044f8a346fd2501ad5541a4012f7d50e19"
+      "zip_sha256": "b43f183283cf80b116b5d1857f038b47b9fb359864eee7c5e4ba385f0519918b"
     },
     "5": {
       "bytes": 28554,
@@ -1950,7 +1950,7 @@
           "visible_failing": []
         }
       ],
-      "ghost_sha256": "e37afd327024ebe16aa9db35d4229d9b7a365aabc14ca7b732fbf7f6c99a9070",
+      "ghost_sha256": "1687d2891972bba40f6371fdcda52b1125bc0ad7badef081dc0aa88e3f676aa9",
       "ghost_zip": "ghosts/R5.zip",
       "herring": [
         {
@@ -2399,7 +2399,7 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R5.zip",
-      "zip_sha256": "e37afd327024ebe16aa9db35d4229d9b7a365aabc14ca7b732fbf7f6c99a9070"
+      "zip_sha256": "1687d2891972bba40f6371fdcda52b1125bc0ad7badef081dc0aa88e3f676aa9"
     }
   },
   "support_files": {
@@ -2412,7 +2412,7 @@
     "clue_templates": "25780c1a366670b1b1eb44ccc81405c2d279a069041b726a4b54b1844761f4c6",
     "offline_requirements": "88ebc8b8a5bbede04b95cda6931bc4919eaca8b302e3d38aaef926d83cb47a49",
     "offline_wheel_list": "85e17e7f6ab50fc0285ed5ecb0bb310faa850336bc8500c0d1a60653154cab75",
-    "workshop_archive": "2e48a57d3cb4961461adc22bc876f58c97f50404d3608c0e3421affa3f948029"
+    "workshop_archive": "16aa0643b48f656c3ada8b7db56f5aed25b6ff229dc3d824de5701c60e238111"
   },
   "version": 1
 }

@@ -80,6 +80,7 @@ def make_zip(files):
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for path in sorted(files):
             info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
+            info.create_system = 3
             info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             archive.writestr(info, files[path].encode("utf-8"))
