@@ -103,6 +103,11 @@ def run_failover(
     python_exe: str | None = None,
 ) -> int:
     python_exe = python_exe or sys.executable
+    repo_root = Path(__file__).resolve().parents[1]
+    server_dir = repo_root / "server"
+    env = dict(os.environ)
+    existing_pythonpath = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(server_dir) + (os.pathsep + existing_pythonpath if existing_pythonpath else "")
     backup = Path(backup)
     secrets = Path(secrets)
     pack = Path(pack)
@@ -154,7 +159,7 @@ def run_failover(
         recover_cmd.append("--keep-sessions")
 
     print("Running: %s" % " ".join(recover_cmd))
-    done = subprocess.run(recover_cmd)
+    done = subprocess.run(recover_cmd, env=env)
     if done.returncode != 0:
         print("failover: recovery failed with exit code %d." % done.returncode, file=sys.stderr)
         return done.returncode
@@ -178,7 +183,7 @@ def run_failover(
         print("  %s" % rendered)
         return 0
 
-    env = dict(os.environ, AMONGUS_RUNNER=runner, AMONGUS_DATA=str(data_dir), AMONGUS_PACK=str(pack))
+    env.update(AMONGUS_RUNNER=runner, AMONGUS_DATA=str(data_dir), AMONGUS_PACK=str(pack))
     print("\nStarting standby server (runner=%s)..." % runner)
     started = subprocess.run(serve_cmd, env=env)
     return started.returncode
