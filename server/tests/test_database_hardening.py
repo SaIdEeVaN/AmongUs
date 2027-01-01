@@ -1,4 +1,6 @@
+
 import os
+import json
 import sqlite3
 
 import pytest
@@ -13,8 +15,15 @@ def test_database_uses_wal_full_sync_and_reports_health(tmp_path, monkeypatch):
     db = Database(tmp_path / "nested" / "event.sqlite")
     try:
         info = db.diagnostics()
-        assert info == {"journal_mode": "wal", "synchronous": 2, "foreign_keys": True, "quick_check": "ok"}
-        db.execute("INSERT INTO audit_log (ts, actor, kind) VALUES (1, 'test', 'created')")
+        assert info == {
+            "journal_mode": "wal",
+            "synchronous": 2,
+            "foreign_keys": True,
+            "quick_check": "ok",
+        }
+        db.execute(
+            "INSERT INTO audit_log (ts, actor, kind) VALUES (1, 'test', 'created')"
+        )
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("UPDATE audit_log SET kind='changed' WHERE actor='test'")
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
@@ -45,7 +54,9 @@ def test_cloud_configuration_fails_closed(monkeypatch, tmp_path):
         validate_cloud_configuration(tmp_path, demo=False)
 
 
-def test_cloud_configuration_accepts_single_instance_safe_baseline(monkeypatch, tmp_path):
+def test_cloud_configuration_accepts_single_instance_safe_baseline(
+    monkeypatch, tmp_path
+):
     monkeypatch.setenv("AMONGUS_CLOUD", "1")
     monkeypatch.setenv("AMONGUS_DATA", str(tmp_path))
     monkeypatch.setenv("AMONGUS_PUBLIC", "1")
@@ -64,8 +75,14 @@ def test_readiness_endpoint_reports_storage_health(tmp_path):
     from amongus.pack import Pack
 
     pack = Pack(PACK)
-    app = create_app(data_dir=tmp_path, pack_dir=PACK, demo=False, scorer=fake_scorer(pack),
-                     inline_scoring=True, start_loops=False)
+    app = create_app(
+        data_dir=tmp_path,
+        pack_dir=PACK,
+        demo=False,
+        scorer=fake_scorer(pack),
+        inline_scoring=True,
+        start_loops=False,
+    )
     try:
         with TestClient(app, client=("203.0.113.10", 43123)) as client:
             response = client.get("/api/ready")
@@ -75,3 +92,30 @@ def test_readiness_endpoint_reports_storage_health(tmp_path):
     finally:
         app.state.game.pool.shutdown(wait=False, cancel_futures=True)
         app.state.game.db.close()
+
+
+def test_load_secrets_fails_if_existing_file_permissions_cannot_be_secured(
+    tmp_path, monkeypatch
+):
+    from amongus import main
+
+    path = tmp_path / "secrets.json"
+    path.write_text(
+        json.dumps(
+            {
+                "hmac_key": "secret",
+                "staff": {
+                    name: "password" for name in main.staff_names()
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def fail_permissions(fd, target):
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(main, "owner_only", fail_permissions)
+
+    with pytest.raises(OSError, match="permission denied"):
+        main.load_secrets(tmp_path, demo=False)

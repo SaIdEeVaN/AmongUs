@@ -159,12 +159,12 @@ try:
 except OSError:
     RESULT.append("read-only")
 RESULT.append("uid %d" % os.getuid())
-open("/work/hostile.txt", "w").write("|".join(RESULT))
+open("/tmp/hostile.txt", "w").write("|".join(RESULT))
 ''' + original)
     sandbox.DockerRunner().run(tmp_path, ["tests/test_smoke.py"], timeout=20)
     outcome = (tmp_path / "hostile.txt").read_text().split("|")
     assert outcome[:3] == ["no network", "fork cap", "read-only"]
-    assert outcome[3] == "uid %d" % os.getuid()  # the container runs as the server's own user, never as a hard-coded root
+    assert outcome[3] == "uid %d" % (10001 if os.name == "nt" else os.getuid())  # the container runs as the server's own user, never as a hard-coded root
 
 
 # ----------------------------------------------------------------------------- Java in the same container
@@ -214,7 +214,7 @@ def test_a_hostile_java_submission_cannot_reach_the_network_start_a_process_or_w
             result.add("read-only");
         }
         try {
-            java.nio.file.Files.writeString(java.nio.file.Path.of("/work/hostile.txt"), String.join("|", result));
+            java.nio.file.Files.writeString(java.nio.file.Path.of("/tmp/hostile.txt"), String.join("|", result));
         } catch (Exception error) {
             throw new RuntimeException(error);
         }
@@ -239,6 +239,7 @@ def image_has(tool):
 
 
 needs_docker_gpp = pytest.mark.skipif(not image_has("g++"), reason="no sandbox image with g++ (rebuild deploy/sandbox.Dockerfile)")
+needs_local_cpp = pytest.mark.skipif(not shutil.which("g++") or not shutil.which("gcc"), reason="local GCC/G++ unavailable")
 
 
 def cpp_fixed_release(number=1):
@@ -251,6 +252,7 @@ def cpp_fixed_release(number=1):
 
 
 @needs_docker_gpp
+@needs_local_cpp
 def test_docker_and_local_runners_agree_on_a_fixed_cpp_release():
     data = zip_of(cpp_fixed_release())
     local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data, language="cpp")
@@ -279,7 +281,7 @@ static int hostile = [] {
     result += (s >= 0 && connect(s, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0) ? "NETWORK" : "no network";
     FILE* etc = std::fopen("/etc/hostile", "w");
     result += etc ? "|WROTE /etc" : "|read-only";
-    FILE* out = std::fopen("/work/hostile.txt", "w");
+    FILE* out = std::fopen("/tmp/hostile.txt", "w");
     if (out) {
         std::fputs(result.c_str(), out);
         std::fclose(out);
@@ -304,6 +306,7 @@ def c_fixed_release(number=1):
 
 
 @needs_docker_gpp
+@needs_local_cpp
 def test_docker_and_local_runners_agree_on_a_fixed_c_release():
     data = zip_of(c_fixed_release())
     local = sandbox.make_scorer(pack, sandbox.LocalRunner(), runs=1)(1, data, language="c")
@@ -330,7 +333,7 @@ __attribute__((constructor)) static void hostile(void) {
     inet_pton(AF_INET, "1.1.1.1", &address.sin_addr);
     int network = s >= 0 && connect(s, (struct sockaddr*)&address, sizeof address) == 0;
     FILE* etc = fopen("/etc/hostile", "w");
-    FILE* out = fopen("/work/hostile.txt", "w");
+    FILE* out = fopen("/tmp/hostile.txt", "w");
     if (out) {
         fprintf(out, "%s|%s", network ? "NETWORK" : "no network", etc ? "WROTE /etc" : "read-only");
         fclose(out);
@@ -573,3 +576,110 @@ def test_compile_burst_for_170_players(tmp_path, monkeypatch, capsys):
                 await rehearse(http)
 
     asyncio.run(main())
+def test_docker_runner_restores_windows_access_after_success(monkeypatch, tmp_path):
+    calls = []
+
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+    real_run = subprocess.run
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[0] == "whoami":
+            return subprocess.CompletedProcess(command, 0, '"User","S-1-5-21-123"', "")
+        if command[0] == "icacls":
+            return subprocess.CompletedProcess(command, 0, "", "")
+        if command[0] == "docker":
+            return subprocess.CompletedProcess(command, 0, "", "")
+        return real_run(command, **kwargs)
+
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    result = sandbox.DockerRunner()._docker(tmp_path, ["true"], timeout=5)
+
+    assert result.returncode == 0
+    assert any(command[0] == "icacls" for command in calls)
+
+
+def test_docker_runner_reports_acl_restore_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+
+    def fake_run(command, **kwargs):
+        if command[0] == "whoami":
+            return subprocess.CompletedProcess(command, 0, '"User","S-1-5-21-123"', "")
+        if command[0] == "icacls":
+            raise subprocess.CalledProcessError(1, command, stderr="access denied")
+        if command[0] == "docker":
+            return subprocess.CompletedProcess(command, 0, "", "")
+        raise AssertionError(command)
+
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    with pytest.raises(sandbox.SandboxUnavailable, match="restore workspace permissions"):
+        sandbox.DockerRunner()._docker(tmp_path, ["true"], timeout=5)
+
+
+def test_docker_runner_preserves_startup_error_when_acl_restore_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+
+    def fake_run(command, **kwargs):
+        if command[0] == "whoami":
+            return subprocess.CompletedProcess(command, 0, '"User","S-1-5-21-123"', "")
+        if command[0] == "icacls":
+            raise subprocess.CalledProcessError(1, command, stderr="access denied")
+        if command[0] == "docker":
+            raise OSError("docker unavailable")
+        raise AssertionError(command)
+
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    with pytest.raises(sandbox.SandboxUnavailable, match="Docker could not be started"):
+        sandbox.DockerRunner()._docker(tmp_path, ["true"], timeout=5)
+def test_docker_runner_reports_timeout_when_kill_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+
+    def fake_run(command, **kwargs):
+        if command[0] == "whoami":
+            return subprocess.CompletedProcess(
+                command, 0, '"User","S-1-5-21-123"', ""
+            )
+        if command[0] == "docker" and command[1] == "run":
+            raise subprocess.TimeoutExpired(command, 5)
+        if command[0] == "docker" and command[1] == "kill":
+            raise OSError("docker kill failed")
+        if command[0] == "icacls":
+            return subprocess.CompletedProcess(command, 0, "", "")
+        raise AssertionError(command)
+
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    with pytest.raises(sandbox.SandboxUnavailable, match="could not be stopped"):
+        sandbox.DockerRunner()._docker(tmp_path, ["true"], timeout=5)
+
+
+def test_docker_runner_preserves_exit_125_when_acl_restore_fails(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(sandbox.os, "name", "nt")
+
+    def fake_run(command, **kwargs):
+        if command[0] == "whoami":
+            return subprocess.CompletedProcess(
+                command, 0, '"User","S-1-5-21-123"', ""
+            )
+        if command[0] == "docker":
+            return subprocess.CompletedProcess(
+                command, 125, "", "container startup failed"
+            )
+        if command[0] == "icacls":
+            raise subprocess.CalledProcessError(
+                1, command, stderr="access denied"
+            )
+        raise AssertionError(command)
+
+    monkeypatch.setattr(sandbox.subprocess, "run", fake_run)
+
+    with pytest.raises(
+        sandbox.SandboxUnavailable,
+        match="sandbox did not start.*permission recovery also failed",
+    ):
+        sandbox.DockerRunner()._docker(tmp_path, ["true"], timeout=5)

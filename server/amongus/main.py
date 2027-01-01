@@ -35,10 +35,7 @@ def load_secrets(data_dir, demo):
         if missing:  # a file written for five zones gains mod6..mod8 without touching the passwords already printed
             data["staff"].update({name: make() for name in missing})
             _write_secret_file(path, data)
-        try:
-            owner_only(None, path)
-        except OSError:
-            pass
+        owner_only(None, path)
         return data
     data = {"hmac_key": pysecrets.token_hex(32), "staff": {name: make() for name in staff_names()}}
     _write_secret_file(path, data)
@@ -296,6 +293,14 @@ class GuardMiddleware:
         return await self.guard(scope, receive, send_headers)
 
 
+def app_from_env():
+    """uvicorn amongus.main:app_from_env --factory"""
+    if config.env("LITE") != "1":
+        sandbox.require_runner()
+    return create_app()
+
+
+__all__ = ["create_app", "app_from_env", "os"]
 def app_from_env():
     """uvicorn amongus.main:app_from_env --factory"""
     if config.env("LITE") != "1":

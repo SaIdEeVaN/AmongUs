@@ -368,51 +368,199 @@ class DockerRunner:
 
     def _docker(self, tree, inner, timeout, memory_mb=None, cpus=1):
         name = "amongus-" + uuid.uuid4().hex[:12]
+        tree = str(Path(tree).resolve())
+
+        def restore_windows_access():
+            if os.name != "nt":
+                return
+
+            identity = subprocess.run(
+                ["whoami", "/user", "/fo", "csv", "/nh"],
+                capture_output=True, text=True, check=True,
+            )
+            fields = identity.stdout.strip().strip('"').split('","')
+            sid = fields[-1].strip('"')
+            if not sid.startswith("S-1-"):
+                raise RuntimeError("Could not determine Windows user SID.")
+
+            subprocess.run(
+                ["icacls", tree, "/grant:r", f"*{sid}:(OI)(CI)F", "/T", "/C"],
+                capture_output=True, text=True, check=True,
+            )
+
         command = [
             "docker", "run", "--rm", "--name", name, "--network", "none",
-            "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB), "--cpus", str(cpus), "--pids-limit", "128",
+            "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB),
+            "--cpus", str(cpus), "--pids-limit", "128",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--read-only", "--tmpfs", "/tmp:rw,size=64m",
-            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONHASHSEED=0",
+            "--read-only", "--tmpfs", "/tmp:rw,exec,size=64m",
+            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-e", "PYTHONHASHSEED=0",
         ]
-        if hasattr(os, "getuid"):  # run as the server's own user, never root, so only /work is writable
+
+        if hasattr(os, "getuid"):
             command += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
-        command += ["-v", "%s:/work" % tree, "-w", "/work", self.image, *inner]
+        else:
+            command += ["--user", "10001:10001"]
+
+        command += ["-v", tree + ":/work", "-w", "/work", self.image, *inner]
+
+        done = None
+        timed_out = False
+        startup_error = None
+        kill_error = None
+
         try:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
+            done = subprocess.run(
+                command, capture_output=True, text=True, timeout=timeout + 10
+            )
         except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "kill", name], capture_output=True)
-            return None
+            timed_out = True
+            try:
+                subprocess.run(
+    ["docker", "kill", name],
+    capture_output=True, text=True, check=True, timeout=10,)
+            except (OSError, subprocess.SubprocessError) as error:
+                kill_error = error
         except OSError as error:
-            raise SandboxUnavailable("Docker could not be started: %s" % error) from error
-        if done.returncode == 125:  # docker itself failed (no image, daemon down): the tests never ran, so there is no result to record
-            raise SandboxUnavailable("the sandbox did not start: %s" % (done.stderr.strip()[:300] or "docker run failed"))
+            startup_error = error
+
+        restore_error = None
+        try:
+            restore_windows_access()
+        except Exception as error:
+            restore_error = error
+
+        if startup_error is not None:
+            message = "Docker could not be started: %s" % startup_error
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message) from startup_error
+
+        if done is not None and done.returncode == 125:
+            message = "the sandbox did not start: %s" % (
+                done.stderr.strip()[:300] or "docker run failed"
+            )
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message)
+
+        if kill_error is not None:
+            message = "Docker timed out and could not be stopped: %s" % kill_error
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message) from kill_error
+
+        if restore_error is not None:
+            raise SandboxUnavailable(
+                "Could not restore workspace permissions: %s" % restore_error
+            ) from restore_error
+
+        if timed_out:
+            return None
+
         return done
 
     def run(self, tree, targets, timeout=None):
         timeout = timeout or config.SANDBOX_TIMEOUT
-        inner = ["python", "-m", "pytest", "--continue-on-collection-errors", "--junitxml", "/work/.junit.xml",
+        script = (
+            'python -m pytest --continue-on-collection-errors '
+            '--junitxml=/tmp/junit.xml "$@"; '
+            'status=$?; '
+            'printf "\\n__AMONGUS_HOSTILE__\\n"; '
+            'cat /tmp/hostile.txt 2>/dev/null || true; '
+            'printf "\\n__AMONGUS_JUNIT__\\n"; '
+            'cat /tmp/junit.xml 2>/dev/null || true; '
+            'exit "$status"'
+        )
+        inner = ["sh", "-c", script, "sandbox",
                  *_pytest_limits(timeout), *targets]
-        self._docker(str(tree), inner, timeout)
-        return parse_junit(Path(tree) / ".junit.xml")
+        done = self._docker(str(tree), inner, timeout)
+        if done is None:
+            return {}
+
+        output = done.stdout
+        if "__AMONGUS_HOSTILE__" in output:
+            hostile = output.split("__AMONGUS_HOSTILE__", 1)[1].split(
+                "__AMONGUS_JUNIT__", 1
+            )[0].strip()
+            if hostile:
+                (Path(tree) / "hostile.txt").write_text(hostile, encoding="utf-8")
+
+        if "__AMONGUS_JUNIT__" not in output:
+            return {}
+        report = output.rsplit("__AMONGUS_JUNIT__", 1)[1].strip()
+        if not report:
+            return {}
+        report_path = Path(tree) / ".junit.xml"
+        report_path.write_text(report, encoding="utf-8")
+        return parse_junit(report_path)
 
     def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
-        """The judge inside the container. Java: the image holds a JDK and the compiled test kit in /opt/amongus/javakit.
-        C and C++: the image holds gcc and g++; the judge is the pack's own testkit/judge.py, copied into the tree from the pack."""
+        """Run compiled-language judges in Docker and transfer results through stdout."""
         timeout = timeout or config.SANDBOX_TIMEOUT
         native_only = [n for n in (pack.translator.native(t) for t in only or []) if n] or None
+
         if pack.language in langs.NATIVE:
-            inner = ["python", "-I", "/work/testkit/judge.py",
-                     *langs.native_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000,
-                                        jobs=config.SANDBOX_CPUS_COMPILED, work="/work/.build")]
+            judge = [
+                "python", "-I", "/work/testkit/judge.py",
+                *langs.native_args(
+                    pack.editable, targets, native_only, repeat,
+                    budget_ms=timeout * 1000,
+                    jobs=config.SANDBOX_CPUS_COMPILED,
+                    work="/tmp/build",
+                    out="/tmp/results.json",
+                ),
+            ]
         else:
-            inner = ["java", *langs.JAVA_OPTIONS, "-cp", "/opt/amongus/javakit",
-                     *langs.judge_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000)]
+            judge = [
+                "java", *langs.JAVA_OPTIONS,
+                "-cp", "/opt/amongus/javakit",
+                *langs.judge_args(
+                    pack.editable, targets, native_only, repeat,
+                    budget_ms=timeout * 1000,
+                    out="/tmp/results.json",
+                ),
+            ]
+
+        script = (
+            '"$@"; status=$?; '
+            'printf "\\n__AMONGUS_RESULTS__\\n"; '
+            'cat /tmp/results.json 2>/dev/null || true; '
+            'printf "\\n__AMONGUS_HOSTILE__\\n"; '
+            'cat /tmp/hostile.txt 2>/dev/null || true; '
+            'exit "$status"'
+        )
+        done = self._docker(
+            str(tree),
+            ["sh", "-c", script, "sandbox", *judge],
+            timeout + 15,
+            memory_mb=max(
+                config.SANDBOX_MEMORY_MB_COMPILED,
+                langs.memory_mb(pack.language),
+            ),
+            cpus=config.SANDBOX_CPUS_COMPILED,
+        )
+        if done is None:
+            return {}, {}
+
+        output = done.stdout
+        if "__AMONGUS_HOSTILE__" in output:
+            hostile = output.split("__AMONGUS_HOSTILE__", 1)[1].strip()
+            if hostile:
+                (Path(tree) / "hostile.txt").write_text(hostile, encoding="utf-8")
+
+        if "__AMONGUS_RESULTS__" not in output:
+            return {}, {}
+
+        report = output.split("__AMONGUS_RESULTS__", 1)[1].split(
+            "__AMONGUS_HOSTILE__", 1
+        )[0].strip()
+        if not report:
+            return {}, {}
+
         out = Path(tree) / ".results.json"
-        if out.exists():
-            out.unlink()
-        self._docker(str(tree), inner, timeout + 15, memory_mb=max(config.SANDBOX_MEMORY_MB_COMPILED, langs.memory_mb(pack.language)),
-                     cpus=config.SANDBOX_CPUS_COMPILED)
+        out.write_text(report, encoding="utf-8")
         return langs.read_results(out, pack.translator, repeat)
 
     def lint(self, tree):
