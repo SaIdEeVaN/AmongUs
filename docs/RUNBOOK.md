@@ -65,6 +65,14 @@ the standby and on any server that did not build the image.
 write `$env:AMONGUS_RUNNER = "docker"` (then run the command) in place of `export` or a `NAME=value` prefix. Windows as the server
 has not been tested: rehearse on it first.
 
+**Member 4 setup sheets & offline scripts:**
+- Windows NSSM service setup & uninstall: [`deploy/windows/README.md`](../deploy/windows/README.md) (`deploy/windows/install-amongus-service.ps1`)
+- Offline laptop setup & `ship doctor` collector: `ops/setup_laptop_offline.ps1` and `ops/collect_doctor.py`
+- Locked VS Code profile (Python only, AI off): [`docs/member4/VSCODE_PROFILE.md`](member4/VSCODE_PROFILE.md) ([settings JSON](member4/vscode-profile-settings.json))
+- LAN configuration & IP plan: [`docs/member4/LAN_CONFIG.md`](member4/LAN_CONFIG.md)
+- Pre-event Discord setup sheet: [`docs/member4/DISCORD_SETUP.md`](member4/DISCORD_SETUP.md)
+- Fallback USB & failover scripts: `ops/build_usb_releases.py`, `ops/apply_shared_patch.py`, `ops/sync_usb_backup.py`, `ops/failover.py`, `ops/rehearse_failover.py`
+
 ## 3. Pre-flight (event morning)
 
 On the server laptop:
