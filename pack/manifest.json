@@ -2409,9 +2409,9 @@
     "workshop_archive": "workshop.zip"
   },
   "support_sha256": {
-    "clue_templates": "cf8d9bfca8a1cf538243799ae372d7ed23fe1cc75c86c11bc6d19ce80372b404",
-    "offline_requirements": "4d1482733eb901b29397dcdd0d51df6aa74d4e84bfbf63061175d171d7b9c35d",
-    "offline_wheel_list": "10cbf8a1337ebdb9f36e5e60571a1fbc1e6895f92cb36e185cb388b3accf2b25",
+    "clue_templates": "25780c1a366670b1b1eb44ccc81405c2d279a069041b726a4b54b1844761f4c6",
+    "offline_requirements": "88ebc8b8a5bbede04b95cda6931bc4919eaca8b302e3d38aaef926d83cb47a49",
+    "offline_wheel_list": "85e17e7f6ab50fc0285ed5ecb0bb310faa850336bc8500c0d1a60653154cab75",
     "workshop_archive": "7fdb425bcab8783048057e1df4b47f18e5ae6703f7ca204fd953768742f9d57f"
   },
   "version": 1

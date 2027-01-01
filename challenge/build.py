@@ -530,12 +530,12 @@ def build(out=DEFAULT_OUT, verbose=True):
         manifest["module_map"] = {
             "tests/" + name: module_of(text) for name, text in {**visible_base, **visible_extra}.items()
         }
-        (out / "clue_templates.json").write_text(json.dumps(CLUE_TEMPLATES, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (out / "clue_templates.json").write_text(json.dumps(CLUE_TEMPLATES, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         offline = out / "offline"
         offline.mkdir(parents=True, exist_ok=True)
         (offline / "requirements.txt").write_text(
             "fastapi>=0.115\nuvicorn>=0.30\nwebsockets>=12\npytest>=8\npytest-timeout\npyflakes\nhttpx\nsetuptools>=68\nwheel\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         (offline / "WHEEL_LIST.md").write_text(
             "# Offline Python wheel list\n\n"
             "Prepare this wheelhouse on an internet-connected machine using the same OS, architecture and Python 3.12 version as the event laptops.\n\n"
@@ -543,12 +543,12 @@ def build(out=DEFAULT_OUT, verbose=True):
             "PowerShell: `py -3.12 -m pip download -r pack/offline/requirements.txt -d wheels`\n\n"
             "Install offline: `py -3.12 -m pip install --no-index --find-links wheels -r pack/offline/requirements.txt`\n\n"
             "This file is the package checklist; the wheel binaries must be downloaded for the target laptop platform before the venue is disconnected.\n",
-            encoding="utf-8")
+            encoding="utf-8", newline="\n")
         workshop_readme = (
             "# Orbit Mart workshop archive\n\n"
             "This archive contains the five student-facing releases and visible tests only. It intentionally excludes hidden tests, sabotage diffs, reverts and solutions.\n"
         )
-        (out / "WORKSHOP_README.md").write_text(workshop_readme, encoding="utf-8")
+        (out / "WORKSHOP_README.md").write_text(workshop_readme, encoding="utf-8", newline="\n")
         workshop_path = out / "workshop.zip"
         workshop_files = {"WORKSHOP_README.md": workshop_readme.encode("utf-8")}
         for folder in ("releases", "visible"):
@@ -572,7 +572,7 @@ def build(out=DEFAULT_OUT, verbose=True):
             key: sha256((out / relative).read_bytes())
             for key, relative in manifest["support_files"].items()
         }
-        (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         say("pack written to %s" % out)
         return manifest
     finally:
