@@ -98,7 +98,7 @@ export const EVENT_RULES: RuleItem[] = [
   {
     title: 'Two-Member Squads & Secret Roles',
     description:
-      'Teams of two are assigned to one of five independent zones (8 Crewmate & 4 Impostor teams in a 12-team zone). Roles remain strictly confidential.',
+      'Teams of two are assigned to one of five independent zones (9 Crewmate & 3 Impostor teams proposed in a 12-team zone). Roles remain strictly confidential.',
     category: 'gameplay',
   },
   {
@@ -131,11 +131,4 @@ export const EVENT_RULES: RuleItem[] = [
       'Eliminated teams have their true role verified by organizers and cannot cast further votes or submit sabotage requests.',
     category: 'voting',
   },
-];
-
-export const SAMPLE_ZONE_TEAMS = [
-  { id: 'A01', name: 'CodeBros', status: 'Ready' as const },
-  { id: 'A02', name: 'Debuggers', status: 'Ready' as const },
-  { id: 'A03', name: 'NullPointers', status: 'Waiting' as const },
-  { id: 'A04', name: 'ByteForce', status: 'Ready' as const },
 ];

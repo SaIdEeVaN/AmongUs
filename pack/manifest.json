@@ -100,7 +100,9 @@
   "pack": "orbit-mart-sample",
   "rounds": {
     "1": {
-      "bytes": 13441,
+      "bytes": 29757,
+      "ghost_sha256": "8feb10a6db6e538dd8e907e334ed393b2e36488e1411869c42358dc437241473",
+      "ghost_zip": "ghosts/R1.zip",
       "herring": [
         {
           "files": [
@@ -323,6 +325,11 @@
       "round": 1,
       "sabotage": [
         {
+          "clue_templates": {
+            "module": "A numeric constant may have been changed in {module}.",
+            "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_us_tax_rate_is_seven_percent"
           ],
@@ -345,6 +352,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A boundary in {module} may have shifted.",
+            "pattern": "Check equality and boundary conditions for a one-step difference.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_points_to_next_tier"
           ],
@@ -364,6 +376,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_silver_starts_at_five_hundred_points"
           ],
@@ -385,6 +402,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A rounding rule in {module} may have changed.",
+            "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
           ],
@@ -406,6 +428,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_prorate_charges_the_remaining_days"
           ],
@@ -427,6 +454,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A validation check in {module} may have been removed.",
+            "pattern": "Test rejected inputs, missing values and boundary quantities.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_reserve_rejects_zero_quantity"
           ],
@@ -446,6 +478,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A cached value in {module} may not be refreshing.",
+            "pattern": "Trace updates and confirm dependent cached values are invalidated.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_reserve"
           ],
@@ -467,6 +504,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A time calculation in {module} may use the wrong timezone.",
+            "pattern": "Check UTC conversion, offsets, midnight and daylight boundaries.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_revenue_by_day_uses_the_utc_day"
           ],
@@ -550,10 +592,12 @@
       ],
       "visible_tests": 30,
       "zip": "releases/R1.zip",
-      "zip_sha256": "8eb883bd4c68ff02bd7115cac38a66a3c48779f548d44bf817bfab840369be51"
+      "zip_sha256": "8feb10a6db6e538dd8e907e334ed393b2e36488e1411869c42358dc437241473"
     },
     "2": {
-      "bytes": 12440,
+      "bytes": 28345,
+      "ghost_sha256": "0e274b43cf64906ac482f3c6c190f63d561e9878b0358c230cb71a41fbea1075",
+      "ghost_zip": "ghosts/R2.zip",
       "herring": [
         {
           "files": [
@@ -741,6 +785,11 @@
       "round": 2,
       "sabotage": [
         {
+          "clue_templates": {
+            "module": "A numeric constant may have been changed in {module}.",
+            "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_free_shipping_starts_exactly_at_the_threshold"
           ],
@@ -762,6 +811,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A boundary in {module} may have shifted.",
+            "pattern": "Check equality and boundary conditions for a one-step difference.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_mask_email_keeps_only_the_first_letter"
           ],
@@ -781,6 +835,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_pick_carrier_two_kilo_boundary"
           ],
@@ -800,6 +859,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A rounding rule in {module} may have changed.",
+            "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_tax_rounds_half_up"
           ],
@@ -821,6 +885,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A validation check in {module} may have been removed.",
+            "pattern": "Test rejected inputs, missing values and boundary quantities.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_add_points_rejects_negative"
           ],
@@ -840,6 +909,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_refund_rate_percent"
           ],
@@ -859,6 +933,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A cached value in {module} may not be refreshing.",
+            "pattern": "Trace updates and confirm dependent cached values are invalidated.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_cached_available_refreshes_after_add_stock"
           ],
@@ -880,6 +959,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A time calculation in {module} may use the wrong timezone.",
+            "pattern": "Check UTC conversion, offsets, midnight and daylight boundaries.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_cutoff_uses_the_utc_hour"
           ],
@@ -936,10 +1020,12 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R2.zip",
-      "zip_sha256": "91f21291ca6fd773cb602a812c98bc22d3dead7bff637497acbc8f6059f01f7e"
+      "zip_sha256": "0e274b43cf64906ac482f3c6c190f63d561e9878b0358c230cb71a41fbea1075"
     },
     "3": {
-      "bytes": 12400,
+      "bytes": 28228,
+      "ghost_sha256": "a8e64506cd48088972d3131a6fcd4132c998d0f02d50e8e989b8504afbd83f53",
+      "ghost_zip": "ghosts/R3.zip",
       "herring": [
         {
           "files": [
@@ -1133,6 +1219,11 @@
       "round": 3,
       "sabotage": [
         {
+          "clue_templates": {
+            "module": "A numeric constant may have been changed in {module}.",
+            "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_password_rejects_seven_chars"
           ],
@@ -1154,6 +1245,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A boundary in {module} may have shifted.",
+            "pattern": "Check equality and boundary conditions for a one-step difference.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares"
           ],
@@ -1175,6 +1271,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_reserve_all_remaining_stock"
           ],
@@ -1194,6 +1295,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A time calculation in {module} may use the wrong timezone.",
+            "pattern": "Check UTC conversion, offsets, midnight and daylight boundaries.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_to_utc_converts_the_offset"
           ],
@@ -1215,6 +1321,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A rounding rule in {module} may have changed.",
+            "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_round_half_up"
           ],
@@ -1234,6 +1345,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A validation check in {module} may have been removed.",
+            "pattern": "Test rejected inputs, missing values and boundary quantities.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_parse_address_rejects_an_empty_part"
           ],
@@ -1253,6 +1369,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding"
           ],
@@ -1272,6 +1393,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_tax_excludes_shipping"
           ],
@@ -1328,10 +1454,10 @@
       "visible_red_at_start": [],
       "visible_tests": 26,
       "zip": "releases/R3.zip",
-      "zip_sha256": "30a969ab040dbf052323cefa023f2b9061e45b01cd0213255e7dbbd8b772d3c7"
+      "zip_sha256": "a8e64506cd48088972d3131a6fcd4132c998d0f02d50e8e989b8504afbd83f53"
     },
     "4": {
-      "bytes": 12558,
+      "bytes": 28547,
       "cascade": [
         {
           "detect": [
@@ -1358,6 +1484,8 @@
           "visible_failing": []
         }
       ],
+      "ghost_sha256": "b43f183283cf80b116b5d1857f038b47b9fb359864eee7c5e4ba385f0519918b",
+      "ghost_zip": "ghosts/R4.zip",
       "herring": [
         {
           "files": [
@@ -1555,6 +1683,11 @@
       "round": 4,
       "sabotage": [
         {
+          "clue_templates": {
+            "module": "A numeric constant may have been changed in {module}.",
+            "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_welcome_coupon_is_ten_percent"
           ],
@@ -1576,6 +1709,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A boundary in {module} may have shifted.",
+            "pattern": "Check equality and boundary conditions for a one-step difference.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_refund_rate_percent"
           ],
@@ -1595,6 +1733,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_cutoff_hour_is_exclusive"
           ],
@@ -1614,6 +1757,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A cached value in {module} may not be refreshing.",
+            "pattern": "Trace updates and confirm dependent cached values are invalidated.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_tier_updates_after_earning_points"
           ],
@@ -1635,6 +1783,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A rounding rule in {module} may have changed.",
+            "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_region_cost_rounds_half_up"
           ],
@@ -1654,6 +1807,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_billing_edge.py::test_split_payment_gives_the_remainder_to_the_first_shares"
           ],
@@ -1673,6 +1831,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A validation check in {module} may have been removed.",
+            "pattern": "Test rejected inputs, missing values and boundary quantities.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_valid_sku_must_be_in_the_catalog"
           ],
@@ -1692,6 +1855,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_cart_weight_counts_quantity"
           ],
@@ -1752,10 +1920,10 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R4.zip",
-      "zip_sha256": "c71de3981fb5ba420f6c01c37fbc54d6bffc92b3605944763aeb054c73032b1d"
+      "zip_sha256": "b43f183283cf80b116b5d1857f038b47b9fb359864eee7c5e4ba385f0519918b"
     },
     "5": {
-      "bytes": 12561,
+      "bytes": 28554,
       "cascade": [
         {
           "detect": [
@@ -1782,6 +1950,8 @@
           "visible_failing": []
         }
       ],
+      "ghost_sha256": "1687d2891972bba40f6371fdcda52b1125bc0ad7badef081dc0aa88e3f676aa9",
+      "ghost_zip": "ghosts/R5.zip",
       "herring": [
         {
           "files": [
@@ -1993,6 +2163,11 @@
       "round": 5,
       "sabotage": [
         {
+          "clue_templates": {
+            "module": "A numeric constant may have been changed in {module}.",
+            "pattern": "Look for a changed rate, threshold, limit or fixed value.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_eu_transit_is_six_business_days"
           ],
@@ -2014,6 +2189,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A boundary in {module} may have shifted.",
+            "pattern": "Check equality and boundary conditions for a one-step difference.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_top_products_returns_the_requested_count"
           ],
@@ -2035,6 +2215,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_session_is_invalid_at_the_exact_expiry"
           ],
@@ -2056,6 +2241,11 @@
           ]
         },
         {
+          "clue_templates": {
+            "module": "A rounding rule in {module} may have changed.",
+            "pattern": "Inspect decimal conversion, rounding mode and truncation.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_shipping_edge.py::test_overweight_rounds_up_to_the_next_kilo"
           ],
@@ -2075,6 +2265,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "Two values may have been passed in the wrong order in {module}.",
+            "pattern": "Check function argument order and numerator/denominator roles.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_reports_edge.py::test_growth_percent_sign_and_rounding"
           ],
@@ -2094,6 +2289,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A validation check in {module} may have been removed.",
+            "pattern": "Test rejected inputs, missing values and boundary quantities.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_duplicate_email_rejected"
           ],
@@ -2113,6 +2313,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A time calculation in {module} may use the wrong timezone.",
+            "pattern": "Check UTC conversion, offsets, midnight and daylight boundaries.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_accounts_edge.py::test_session_lasts_thirty_minutes"
           ],
@@ -2132,6 +2337,11 @@
           "visible_failing": []
         },
         {
+          "clue_templates": {
+            "module": "A comparison in {module} may have been reversed.",
+            "pattern": "Compare less-than, greater-than and equality operators.",
+            "window": "The change was delivered {window}."
+          },
           "detect": [
             "hidden/test_inventory_edge.py::test_commit_reduces_on_hand_and_reserved"
           ],
@@ -2189,8 +2399,20 @@
       ],
       "visible_tests": 26,
       "zip": "releases/R5.zip",
-      "zip_sha256": "af2a0a8c59f204b451fa2ca0794c8ee160b784c17e92f600514282c0ad676f08"
+      "zip_sha256": "1687d2891972bba40f6371fdcda52b1125bc0ad7badef081dc0aa88e3f676aa9"
     }
+  },
+  "support_files": {
+    "clue_templates": "clue_templates.json",
+    "offline_requirements": "offline/requirements.txt",
+    "offline_wheel_list": "offline/WHEEL_LIST.md",
+    "workshop_archive": "workshop.zip"
+  },
+  "support_sha256": {
+    "clue_templates": "25780c1a366670b1b1eb44ccc81405c2d279a069041b726a4b54b1844761f4c6",
+    "offline_requirements": "88ebc8b8a5bbede04b95cda6931bc4919eaca8b302e3d38aaef926d83cb47a49",
+    "offline_wheel_list": "85e17e7f6ab50fc0285ed5ecb0bb310faa850336bc8500c0d1a60653154cab75",
+    "workshop_archive": "16aa0643b48f656c3ada8b7db56f5aed25b6ff229dc3d824de5701c60e238111"
   },
   "version": 1
 }

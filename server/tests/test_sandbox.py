@@ -159,7 +159,7 @@ try:
 except OSError:
     RESULT.append("read-only")
 RESULT.append("uid %d" % os.getuid())
-open("/tmp/hostile.txt", "w").write("|".join(RESULT))
+open("/work/hostile.txt", "w").write("|".join(RESULT))
 ''' + original)
     sandbox.DockerRunner().run(tmp_path, ["tests/test_smoke.py"], timeout=20)
     outcome = (tmp_path / "hostile.txt").read_text().split("|")
@@ -214,7 +214,7 @@ def test_a_hostile_java_submission_cannot_reach_the_network_start_a_process_or_w
             result.add("read-only");
         }
         try {
-            java.nio.file.Files.writeString(java.nio.file.Path.of("/tmp/hostile.txt"), String.join("|", result));
+            java.nio.file.Files.writeString(java.nio.file.Path.of("/work/hostile.txt"), String.join("|", result));
         } catch (Exception error) {
             throw new RuntimeException(error);
         }
@@ -281,7 +281,7 @@ static int hostile = [] {
     result += (s >= 0 && connect(s, reinterpret_cast<sockaddr*>(&address), sizeof address) == 0) ? "NETWORK" : "no network";
     FILE* etc = std::fopen("/etc/hostile", "w");
     result += etc ? "|WROTE /etc" : "|read-only";
-    FILE* out = std::fopen("/tmp/hostile.txt", "w");
+    FILE* out = std::fopen("/work/hostile.txt", "w");
     if (out) {
         std::fputs(result.c_str(), out);
         std::fclose(out);
@@ -333,7 +333,7 @@ __attribute__((constructor)) static void hostile(void) {
     inet_pton(AF_INET, "1.1.1.1", &address.sin_addr);
     int network = s >= 0 && connect(s, (struct sockaddr*)&address, sizeof address) == 0;
     FILE* etc = fopen("/etc/hostile", "w");
-    FILE* out = fopen("/tmp/hostile.txt", "w");
+    FILE* out = fopen("/work/hostile.txt", "w");
     if (out) {
         fprintf(out, "%s|%s", network ? "NETWORK" : "no network", etc ? "WROTE /etc" : "read-only");
         fclose(out);

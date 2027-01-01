@@ -34,6 +34,9 @@ param(
     [string]$Runner = "docker",
     [string]$LogDir = "",
     [string]$NssmPath = "nssm",
+    [string]$ServiceAccount = "",
+    [Security.SecureString]$ServicePassword = $null,
+    [switch]$LockPermissions,
     [switch]$DryRun,
     [switch]$Uninstall
 )
@@ -75,6 +78,31 @@ function Invoke-Nssm {
     & $Bin @Arguments
     if ($LASTEXITCODE -ne 0) {
         throw "NSSM command failed (exit $LASTEXITCODE): $Bin $rendered"
+    }
+}
+
+function Lock-FolderPermissions {
+    param(
+        [string]$Folder,
+        [string]$Account,
+        [switch]$Dry
+    )
+    $grants = @("*S-1-5-18:(OI)(CI)(F)", "*S-1-5-32-544:(OI)(CI)(F)")
+    if ($Account) {
+        $grants += "${Account}:(OI)(CI)(F)"
+    }
+    $icaclsArgs = @($Folder, "/inheritance:r")
+    foreach ($grant in $grants) {
+        $icaclsArgs += "/grant:r"
+        $icaclsArgs += $grant
+    }
+    if ($Dry) {
+        Write-Host ("[DRY-RUN] icacls " + ($icaclsArgs -join " "))
+        return
+    }
+    & icacls @icaclsArgs | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "icacls failed (exit $LASTEXITCODE) for folder: $Folder"
     }
 }
 
@@ -130,6 +158,22 @@ if (-not $DryRun) {
     if (-not (Test-Path -LiteralPath (Join-Path $PackDir "manifest.json"))) {
         throw "Content pack manifest.json not found under: $PackDir"
     }
+    if ($Runner -eq "docker") {
+        if (-not (Get-Command -Name docker -ErrorAction SilentlyContinue)) {
+            throw "Docker CLI was not found on PATH. Install Docker before installing with -Runner docker."
+        }
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & docker image inspect amongus-sandbox *> $null
+            $dockerExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($dockerExit -ne 0) {
+            throw "Docker image 'amongus-sandbox' was not found (or Docker is not running). Build or load it before installing with -Runner docker."
+        }
+    }
     $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if ($existing) {
         throw "Service '$ServiceName' already exists. Run with -Uninstall first before reinstalling."
@@ -168,6 +212,35 @@ Invoke-Nssm -Bin $resolvedNssm -Arguments @("set", $ServiceName, "AppRotateOnlin
 Invoke-Nssm -Bin $resolvedNssm -Arguments @("set", $ServiceName, "AppRotateBytes", "10485760") -Dry:$DryRun
 $envArgs = @("set", $ServiceName, "AppEnvironmentExtra") + $envLines
 Invoke-Nssm -Bin $resolvedNssm -Arguments $envArgs -Dry:$DryRun
+
+if ($ServiceAccount) {
+    if ($DryRun) {
+        Write-Host "[DRY-RUN] $resolvedNssm set $ServiceName ObjectName $ServiceAccount <password-hidden>"
+    } else {
+        $pwSecure = $ServicePassword
+        if (-not $pwSecure) {
+            $pwSecure = Read-Host -Prompt "Enter password for service account '$ServiceAccount'" -AsSecureString
+        }
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pwSecure)
+        try {
+            $plainPw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            & $resolvedNssm set $ServiceName ObjectName $ServiceAccount $plainPw
+            if ($LASTEXITCODE -ne 0) {
+                throw "NSSM ObjectName configuration failed (exit $LASTEXITCODE) for account '$ServiceAccount'."
+            }
+        } finally {
+            $plainPw = $null
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+}
+
+if ($LockPermissions) {
+    Lock-FolderPermissions -Folder $DataDir -Account $ServiceAccount -Dry:$DryRun
+    if ($LogDir -ne $DataDir) {
+        Lock-FolderPermissions -Folder $LogDir -Account $ServiceAccount -Dry:$DryRun
+    }
+}
 
 if ($Runner -eq "docker") {
     Write-Host "NOTE: Ensure Docker Desktop/Engine starts on boot and the 'amongus-sandbox' image is loaded before starting the service."

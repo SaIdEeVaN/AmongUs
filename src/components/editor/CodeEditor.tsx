@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
-import { Annotation, Compartment, EditorState } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import {
+  Decoration,
+  type DecorationSet,
   EditorView,
   drawSelection,
   highlightActiveLine,
@@ -18,6 +20,7 @@ import {
 import { HighlightStyle, bracketMatching, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { python } from '@codemirror/lang-python';
 import { tags as t } from '@lezer/highlight';
+import { lineChanges } from '@/mission/diff.js';
 
 // CodeMirror 6, bundled with the app: nothing is fetched from a CDN. Only the lazy pages import it.
 
@@ -26,10 +29,35 @@ interface CodeEditorProps {
   onChange: (value: string) => void;
   readOnly?: boolean;
   label: string;
+  patchedLines?: number[];
+  jumpTo?: { line: number; token: number } | null;
 }
 
 /** Marks a change that came in through `value`, so it is not reported back as an edit. */
 const fromOutside = Annotation.define<boolean>();
+
+const setPatched = StateEffect.define<number[]>();
+const patchedDeco = Decoration.line({ class: 'cm-patched-line' });
+const patchedField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decos, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setPatched)) {
+        const builder = new RangeSetBuilder<Decoration>();
+        const unique = [...new Set(effect.value)].sort((a, b) => a - b);
+        for (const lineNo of unique) {
+          if (lineNo >= 1 && lineNo <= tr.state.doc.lines) {
+            const line = tr.state.doc.line(lineNo);
+            builder.add(line.from, line.from, patchedDeco);
+          }
+        }
+        return builder.finish();
+      }
+    }
+    return decos.map(tr.changes);
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 const palette = HighlightStyle.define([
   { tag: [t.keyword, t.bool, t.null, t.self], color: '#569CD6' },
@@ -52,6 +80,10 @@ const theme = EditorView.theme(
     '.cm-lineNumbers .cm-gutterElement': { padding: '0 12px 0 16px' },
     '.cm-activeLine': { backgroundColor: 'rgba(255, 255, 255, 0.045)' },
     '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#E2E8F0' },
+    '.cm-patched-line': {
+      backgroundColor: 'rgba(255, 59, 59, 0.14)',
+      borderLeft: '3px solid #FF3B3B',
+    },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#00E5FF', borderLeftWidth: '2px' },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
       backgroundColor: '#264F78',
@@ -67,7 +99,14 @@ const lock = (readOnly: boolean) => [
 ];
 
 /** One Python file. Give it a `key` per file, so each file starts with its own cursor and undo history. */
-export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, readOnly = false, label }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({
+  value,
+  onChange,
+  readOnly = false,
+  label,
+  patchedLines = [],
+  jumpTo = null,
+}) => {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const locked = useRef(new Compartment());
@@ -88,6 +127,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, readOnl
           bracketMatching(),
           python(),
           syntaxHighlighting(palette),
+          patchedField,
           theme,
           indentUnit.of('    '),
           EditorState.tabSize.of(4),
@@ -117,16 +157,35 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ value, onChange, readOnl
 
   useEffect(() => {
     const editor = view.current;
-    if (!editor || editor.state.doc.toString() === value) return;
-    editor.dispatch({
-      changes: { from: 0, to: editor.state.doc.length, insert: value },
-      annotations: fromOutside.of(true),
-    });
+    if (!editor) return;
+    const current = editor.state.doc.toString();
+    if (current === value) return;
+    // Apply minimal line-level changes so cursor and undo history survive patches and teammate saves.
+    const changes = lineChanges(current, value);
+    if (changes.length) {
+      editor.dispatch({ changes, annotations: fromOutside.of(true) });
+    }
   }, [value]);
 
   useEffect(() => {
     view.current?.dispatch({ effects: locked.current.reconfigure(lock(readOnly)) });
   }, [readOnly]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setPatched.of(patchedLines) });
+  }, [patchedLines, value]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || !jumpTo) return;
+    const lineNo = Math.min(Math.max(1, jumpTo.line), editor.state.doc.lines);
+    const line = editor.state.doc.line(lineNo);
+    editor.dispatch({
+      selection: { anchor: line.from },
+      effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+    });
+    editor.focus();
+  }, [jumpTo]);
 
   return <div ref={host} className="h-full" />;
 };

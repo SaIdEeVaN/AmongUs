@@ -68,8 +68,10 @@ COMMS_DOWN_SECONDS = 300
 DRIVER_SWAP_SECONDS = 420
 
 # ---------------------------------------------------------------- roles per zone
+# Detective has been removed from the game concept: only Crewmates and Impostors remain.
+# In a 12-team zone: 9 Crewmates and 3 Impostors (subject to organizer configuration).
 IMPOSTORS_PER_ZONE = 3
-DETECTIVES_PER_ZONE = 1
+DETECTIVES_PER_ZONE = 0
 ZONES = 5  # the playbook's default: five zones, five moderators
 MAX_ZONES = 8  # the most the admin may choose; mod1..mod8 accounts exist for them
 MAX_TEAMS = 99  # team codes are T01..T99

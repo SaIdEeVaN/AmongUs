@@ -8,6 +8,7 @@ Defences, in order:
      (development and the public demo) applies rlimits but is NOT a security boundary;
   4. every submission runs three times and the median result counts, so a flaky test cannot decide a round.
 """
+import csv
 import io
 import os
 import shutil
@@ -368,7 +369,7 @@ class DockerRunner:
 
     def _docker(self, tree, inner, timeout, memory_mb=None, cpus=1):
         name = "amongus-" + uuid.uuid4().hex[:12]
-        tree = str(Path(tree).resolve())
+        tree = os.path.realpath(os.fspath(tree))
 
         def restore_windows_access():
             if os.name != "nt":
@@ -378,8 +379,10 @@ class DockerRunner:
                 ["whoami", "/user", "/fo", "csv", "/nh"],
                 capture_output=True, text=True, check=True,
             )
-            fields = identity.stdout.strip().strip('"').split('","')
-            sid = fields[-1].strip('"')
+            rows = list(csv.reader(identity.stdout.splitlines()))
+            if not rows or len(rows[0]) < 2:
+                raise RuntimeError("Could not determine Windows user SID.")
+            sid = rows[0][1].strip()
             if not sid.startswith("S-1-"):
                 raise RuntimeError("Could not determine Windows user SID.")
 
@@ -393,7 +396,7 @@ class DockerRunner:
             "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB),
             "--cpus", str(cpus), "--pids-limit", "128",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--read-only", "--tmpfs", "/tmp:rw,exec,size=64m",
+            "--read-only", "--tmpfs", "/tmp:rw,size=64m",
             "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1",
             "-e", "PYTHONHASHSEED=0",
         ]
@@ -418,8 +421,9 @@ class DockerRunner:
             timed_out = True
             try:
                 subprocess.run(
-    ["docker", "kill", name],
-    capture_output=True, text=True, check=True, timeout=10,)
+                    ["docker", "kill", name],
+                    capture_output=True, text=True, check=True, timeout=10,
+                )
             except (OSError, subprocess.SubprocessError) as error:
                 kill_error = error
         except OSError as error:
@@ -463,104 +467,33 @@ class DockerRunner:
 
     def run(self, tree, targets, timeout=None):
         timeout = timeout or config.SANDBOX_TIMEOUT
-        script = (
-            'python -m pytest --continue-on-collection-errors '
-            '--junitxml=/tmp/junit.xml "$@"; '
-            'status=$?; '
-            'printf "\\n__AMONGUS_HOSTILE__\\n"; '
-            'cat /tmp/hostile.txt 2>/dev/null || true; '
-            'printf "\\n__AMONGUS_JUNIT__\\n"; '
-            'cat /tmp/junit.xml 2>/dev/null || true; '
-            'exit "$status"'
-        )
-        inner = ["sh", "-c", script, "sandbox",
+        report = Path(tree) / ".junit.xml"
+        if report.exists():
+            report.unlink()
+        inner = ["python", "-m", "pytest", "--continue-on-collection-errors", "--junitxml", "/work/.junit.xml",
                  *_pytest_limits(timeout), *targets]
-        done = self._docker(str(tree), inner, timeout)
-        if done is None:
+        if self._docker(str(tree), inner, timeout) is None:
             return {}
-
-        output = done.stdout
-        if "__AMONGUS_HOSTILE__" in output:
-            hostile = output.split("__AMONGUS_HOSTILE__", 1)[1].split(
-                "__AMONGUS_JUNIT__", 1
-            )[0].strip()
-            if hostile:
-                (Path(tree) / "hostile.txt").write_text(hostile, encoding="utf-8")
-
-        if "__AMONGUS_JUNIT__" not in output:
-            return {}
-        report = output.rsplit("__AMONGUS_JUNIT__", 1)[1].strip()
-        if not report:
-            return {}
-        report_path = Path(tree) / ".junit.xml"
-        report_path.write_text(report, encoding="utf-8")
-        return parse_junit(report_path)
+        return parse_junit(report)
 
     def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
-        """Run compiled-language judges in Docker and transfer results through stdout."""
+        """The judge inside the container. Java: the image holds a JDK and the compiled test kit in /opt/amongus/javakit.
+        C and C++: the image holds gcc and g++; the judge is the pack's own testkit/judge.py, copied into the tree from the pack."""
         timeout = timeout or config.SANDBOX_TIMEOUT
         native_only = [n for n in (pack.translator.native(t) for t in only or []) if n] or None
-
         if pack.language in langs.NATIVE:
-            judge = [
-                "python", "-I", "/work/testkit/judge.py",
-                *langs.native_args(
-                    pack.editable, targets, native_only, repeat,
-                    budget_ms=timeout * 1000,
-                    jobs=config.SANDBOX_CPUS_COMPILED,
-                    work="/tmp/build",
-                    out="/tmp/results.json",
-                ),
-            ]
+            inner = ["python", "-I", "/work/testkit/judge.py",
+                     *langs.native_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000,
+                                        jobs=config.SANDBOX_CPUS_COMPILED, work="/work/.build")]
         else:
-            judge = [
-                "java", *langs.JAVA_OPTIONS,
-                "-cp", "/opt/amongus/javakit",
-                *langs.judge_args(
-                    pack.editable, targets, native_only, repeat,
-                    budget_ms=timeout * 1000,
-                    out="/tmp/results.json",
-                ),
-            ]
-
-        script = (
-            '"$@"; status=$?; '
-            'printf "\\n__AMONGUS_RESULTS__\\n"; '
-            'cat /tmp/results.json 2>/dev/null || true; '
-            'printf "\\n__AMONGUS_HOSTILE__\\n"; '
-            'cat /tmp/hostile.txt 2>/dev/null || true; '
-            'exit "$status"'
-        )
-        done = self._docker(
-            str(tree),
-            ["sh", "-c", script, "sandbox", *judge],
-            timeout + 15,
-            memory_mb=max(
-                config.SANDBOX_MEMORY_MB_COMPILED,
-                langs.memory_mb(pack.language),
-            ),
-            cpus=config.SANDBOX_CPUS_COMPILED,
-        )
-        if done is None:
-            return {}, {}
-
-        output = done.stdout
-        if "__AMONGUS_HOSTILE__" in output:
-            hostile = output.split("__AMONGUS_HOSTILE__", 1)[1].strip()
-            if hostile:
-                (Path(tree) / "hostile.txt").write_text(hostile, encoding="utf-8")
-
-        if "__AMONGUS_RESULTS__" not in output:
-            return {}, {}
-
-        report = output.split("__AMONGUS_RESULTS__", 1)[1].split(
-            "__AMONGUS_HOSTILE__", 1
-        )[0].strip()
-        if not report:
-            return {}, {}
-
+            inner = ["java", *langs.JAVA_OPTIONS, "-cp", "/opt/amongus/javakit",
+                     *langs.judge_args(pack.editable, targets, native_only, repeat, budget_ms=timeout * 1000)]
         out = Path(tree) / ".results.json"
-        out.write_text(report, encoding="utf-8")
+        if out.exists():
+            out.unlink()
+        if self._docker(str(tree), inner, timeout + 15, memory_mb=max(config.SANDBOX_MEMORY_MB_COMPILED, langs.memory_mb(pack.language)),
+                        cpus=config.SANDBOX_CPUS_COMPILED) is None:
+            return {}, {}
         return langs.read_results(out, pack.translator, repeat)
 
     def lint(self, tree):

@@ -9,7 +9,7 @@ The prototype's default for each is in brackets; change it in `server/amongus/co
 
 - [ ] Registration: open it in `/admin` (*Registration and schedule*) when the registration page is published, close it at T-7 (the playbook's date). It also closes itself when round 1 starts. Download `registrations.csv` for contact details (admin only) and delete it after the event.
 - [ ] Headcount and zone split (56 teams gives zones of 12, 11, 11, 11, 11; the server splits any count evenly, skill-balanced).
-- [ ] Roles per zone: 3 Impostors, 1 Detective (drawn from the advanced tier), the rest Crewmates (`IMPOSTORS_PER_ZONE`).
+- [ ] Roles per zone: 3 Impostors, the rest Crewmates (`IMPOSTORS_PER_ZONE`).
 - [ ] Impostors know exactly one ally (a ring: A knows B, B knows C, C knows A).
 - [ ] Vote rule with Skip: most votes wins if it holds at least a third of valid votes; a tie means nobody is ejected.
 - [ ] Prize rule: S = share of Impostor teams still active after round 5, across all zones; bands at 60% and 20%.
@@ -164,7 +164,7 @@ In `/admin`, *Registration and schedule*, set the start time. Every lobby counts
 
 Open **Teams and roles** in `/admin`.
 - **A walk-in arrives after the roles were assigned.** Add it with *Add these teams*: it joins the smallest zone as Crew and nobody else moves. Print its card from the cards page.
-- **A team does not show.** Press *remove* on its row. If it was an Impostor or the Detective the console says its zone is a seat short: assign roles again (this reshuffles everybody, so do it before cards and the sealed list are handed out), or play on.
+- **A team does not show.** Press *remove* on its row. If it was an Impostor the console says its zone is a seat short: assign roles again (this reshuffles everybody, so do it before cards and the sealed list are handed out), or play on.
 - **The headcount changes a lot.** Use *Preview the split* to see zone sizes for other zone and Impostor counts before assigning. More than five zones needs more moderators: zone N signs in as `modN` (all eight accounts exist; their passwords are in `data/secrets.json`).
 
 ## 5. Who does what inside a round
