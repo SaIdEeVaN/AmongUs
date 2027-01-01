@@ -1029,3 +1029,162 @@ def test_suspended_team_receives_no_automatic_round_points(world):
         (team, 1),
     )
     assert automatic == []
+
+
+def test_last_stand_eligibility_and_restrictions(world):
+    world.start(1)
+    imp_id = an_impostor(world)
+    imp = world.team(imp_id)
+    assert world.get(imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+
+    # Jump to Round 5
+    world.game.db.execute("UPDATE event SET round_no = 4, status = 'break' WHERE id = 1")
+    world.start(5)
+    critical = next(e for e in world.pack.menu(5) if e["tier"] == "critical")
+    minor = next(e for e in world.pack.menu(5) if e["tier"] == "minor")
+
+    assert world.get(imp, "/api/role/sabotage").json()["last_stand"]["available"] is True
+
+    # Non-critical and vent are rejected for Last Stand
+    assert world.post(imp, "/api/role/sabotage", {"patch": minor["id"], "last_stand": True}).status_code == 400
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True, "vent": True}).status_code == 400
+
+    # Paused state makes Last Stand unavailable in state and rejected on submit
+    world.post(world.staff("admin"), "/api/admin/round/pause")
+    assert world.get(imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True}).status_code == 409
+    world.post(world.staff("admin"), "/api/admin/round/resume")
+
+    # Spend full budget (2) and be on cooldown: Last Stand is still free and allowed
+    assert world.post(imp, "/api/role/sabotage", {"patch": minor["id"]}).status_code == 200
+    world.at(361)
+    minor2 = [e for e in world.pack.menu(5) if e["tier"] == "minor"][1]
+    assert world.post(imp, "/api/role/sabotage", {"patch": minor2["id"]}).status_code == 200
+    assert world.get(imp, "/api/role/sabotage").json()["budget"]["used"] == 2
+
+    ls = world.post(imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True})
+    assert ls.status_code == 200
+    ev_row = world.game.db.one("SELECT * FROM sabotage_events WHERE id = ?", (ls.json()["event"],))
+    assert ev_row["heat"] == 0 and ev_row["budget_cost"] == 0 and ev_row["last_stand"] == 1
+
+    # Once per game
+    assert world.get(imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True}).status_code == 409
+
+    # Ejected, post-window-3, and stopped/break conditions for another impostor
+    other_imp_id = [t for t in world.with_role("impostor") if t != imp_id][0]
+    other_imp = world.team(other_imp_id)
+    assert world.get(other_imp, "/api/role/sabotage").json()["last_stand"]["available"] is True
+
+    world.at(850)  # post-window-3
+    assert world.get(other_imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+    assert world.post(other_imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True}).status_code == 409
+
+    world.game.db.execute("UPDATE teams SET status = 'ejected', ejected_round = 4 WHERE id = ?", (other_imp_id,))
+    world.at(100)
+    assert world.get(other_imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+    assert world.post(other_imp, "/api/role/sabotage", {"patch": critical["id"], "last_stand": True}).status_code == 403
+
+    world.game.db.execute("UPDATE event SET status = 'break' WHERE id = 1")
+    assert world.get(imp, "/api/role/sabotage").json()["last_stand"]["available"] is False
+
+
+def test_concurrent_sabotage_requests_respect_cooldown_and_budget(world):
+    from concurrent.futures import ThreadPoolExecutor
+
+    world.start()
+    imp_id = an_impostor(world)
+    imp = world.team(imp_id)
+    patches = [e["id"] for e in world.pack.menu(1)[:4]]
+
+    # 4 simultaneous requests at t=0: at most 1 succeeds (cooldown prevents more)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda p: world.post(imp, "/api/role/sabotage", {"patch": p}).status_code, patches))
+    assert results.count(200) == 1
+    assert world.get(imp, "/api/role/sabotage").json()["budget"]["used"] == 1
+
+    # After cooldown, 3 simultaneous requests for the final budget slot: at most 1 succeeds (budget=2)
+    world.at(361)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results2 = list(pool.map(lambda p: world.post(imp, "/api/role/sabotage", {"patch": p}).status_code, patches[1:]))
+    assert results2.count(200) == 1
+    assert world.get(imp, "/api/role/sabotage").json()["budget"]["used"] == 2
+
+
+def test_wildcard_rejection_frees_slot_and_window_three_expires_pending(world):
+    world.game.vetter = lambda number, diff: {"ok": True, "reasons": [], "detectors": ["hidden/test_billing_edge.py::test_us_tax_rate_is_seven_percent"]}
+    world.start()
+    imp = world.team(an_impostor(world))
+    good_diff = "diff --git a/orbitmart/billing.py b/orbitmart/billing.py\n--- a/orbitmart/billing.py\n+++ b/orbitmart/billing.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n"
+    bad_header_diff = good_diff.replace("+++ b/orbitmart/billing.py", "+++ orbitmart/billing.py")
+
+    # Missing b/ prefix is rejected by vet_diff
+    assert world.post(imp, "/api/role/wildcard", {"diff": bad_header_diff}).status_code == 400
+
+    # Submit and reject: slot becomes available again
+    sent = world.post(imp, "/api/role/wildcard", {"diff": good_diff, "note": "first"})
+    assert sent.status_code == 200
+    eid = sent.json()["event"]
+    assert world.post(world.staff("mod1"), "/api/mod/wildcard/%d/reject" % eid).json()["status"] == "rejected"
+    assert world.get(imp, "/api/role/sabotage").json()["wildcard"]["used"] is False
+
+    # Re-submit after cooldown and let window 3 expire: pending wildcard is auto-rejected
+    world.at(361)
+    sent2 = world.post(imp, "/api/role/wildcard", {"diff": good_diff, "note": "second"})
+    assert sent2.status_code == 200
+    eid2 = sent2.json()["event"]
+    world.at(841)  # window 3 releases
+    row = world.game.db.one("SELECT status FROM sabotage_events WHERE id = ?", (eid2,))
+    assert row["status"] == "rejected"
+    assert world.get(imp, "/api/role/sabotage").json()["wildcard"]["used"] is False
+    assert any(r["kind"] == "wildcard_expired" for r in world.game.db.query("SELECT kind FROM audit_log"))
+
+
+def test_reactor_meltdown_invalid_rounds_and_repeat_use_restriction(world):
+    world.start(1)
+    imp = world.team(an_impostor(world))
+    critical_r3 = next(e for e in world.pack.menu(3) if e["tier"] == "critical")
+    # Round 1 menu has no critical patch
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical_r3["id"]}).status_code == 404
+
+    # In Round 3, one Reactor Meltdown is allowed; a second in Round 4 is rejected
+    world.game.db.execute("UPDATE event SET round_no = 2, status = 'break' WHERE id = 1")
+    world.start(3)
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical_r3["id"]}).status_code == 200
+
+    world.game.db.execute("UPDATE event SET round_no = 3, status = 'break' WHERE id = 1")
+    world.start(4)
+    critical_r4 = next(e for e in world.pack.menu(4) if e["tier"] == "critical")
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical_r4["id"]}).status_code == 409
+
+
+def test_heat_totals_halve_with_integer_floor_division_across_rounds(world):
+    world.start(1)
+    imp_id = an_impostor(world)
+    imp = world.team(imp_id)
+    # R1: drop two minor patches (1 + 1 = 2 heat)
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-01"}).status_code == 200
+    world.at(361)
+    assert world.post(imp, "/api/role/sabotage", {"patch": "S1-02"}).status_code == 200
+    world.at(541)
+    assert world.game.heat_totals(1)[imp_id] == 2
+
+    # R2: 2 // 2 = 1; drop one minor (1) and one major (2) -> 1 + 3 = 4
+    world.game.db.execute("UPDATE event SET round_no = 1, status = 'break' WHERE id = 1")
+    world.start(2)
+    minor_r2 = next(e for e in world.pack.menu(2) if e["tier"] == "minor")
+    major_r2 = next(e for e in world.pack.menu(2) if e["tier"] == "major")
+    assert world.post(imp, "/api/role/sabotage", {"patch": minor_r2["id"]}).status_code == 200
+    world.at(361)
+    assert world.post(imp, "/api/role/sabotage", {"patch": major_r2["id"]}).status_code == 200
+    world.at(541)
+    assert world.game.heat_totals(2)[imp_id] == 4
+
+    # R3: 4 // 2 = 2; drop critical (3) -> 2 + 3 = 5; R4 with no drops -> 5 // 2 = 2
+    world.game.db.execute("UPDATE event SET round_no = 2, status = 'break' WHERE id = 1")
+    world.start(3)
+    critical_r3 = next(e for e in world.pack.menu(3) if e["tier"] == "critical")
+    assert world.post(imp, "/api/role/sabotage", {"patch": critical_r3["id"]}).status_code == 200
+    world.at(241)
+    assert world.game.heat_totals(3)[imp_id] == 5
+    assert world.game.heat_totals(4)[imp_id] == 2

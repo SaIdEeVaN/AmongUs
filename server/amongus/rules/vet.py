@@ -25,8 +25,10 @@ def vet_diff(diff_text, editable_files, max_lines=None):
         if BLOCKED_HEADER.match(line):
             reasons.append("not a plain text edit: %s" % line.split(" ", 1)[0])
         if line.startswith("+++ "):
-            path = line[4:].strip()
-            path = path[2:] if path.startswith("b/") else path
+            if not line.startswith("+++ b/"):
+                reasons.append("invalid file header %r (expected +++ b/...)" % line)
+                continue
+            path = line[6:].strip()
             files.append(path)
             if path.startswith("/") or ".." in path.split("/") or "\\" in path:
                 reasons.append("unsafe path %r" % path)
