@@ -1,4 +1,4 @@
-// Turns what the in-browser pytest run reported into what the Mission screen shows. Pure functions: tested in Node (portal/e2e/runner.mjs).
+// Turns what the in-browser pytest run reported into what the Mission screen shows. Pure functions.
 
 /** rows: the runner's rows. kit: { visible_ids, module_map }. Every visible test gets exactly one entry. A module that would not
  *  import produces one collection error for the whole file: it is spread over that file's tests so the list never hides them. */

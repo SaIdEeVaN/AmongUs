@@ -34,7 +34,7 @@ SPLIT = {"organic": "fixes", "cover_fix": "fixes", "ghost_fix": "fixes", "sabota
 # Until the reveal a team's own page shows only what reads the same for every role: a bug is worth full points on it, whoever fixed it.
 OPEN_CATEGORIES = {"organic": 1, "cover_fix": 2, "ghost_fix": 1, "hint": 1, "penalty": 1, "adjust": 1}
 
-# The projector's finale, in real seconds. These mirror STEP and REPLAY_SECONDS in portal/src/Projector.jsx.
+# The projector's finale, in real seconds (originally mirrored STEP/REPLAY_SECONDS in the retired portal/src/Projector.jsx; live stage is src/pages/ProjectorPage.tsx).
 REVEAL_STEP, REVEAL_PAUSE, REPLAY_SECONDS = 0.32, 2.5, 10
 
 
