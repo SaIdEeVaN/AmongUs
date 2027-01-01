@@ -550,12 +550,17 @@ def build(out=DEFAULT_OUT, verbose=True):
         )
         (out / "WORKSHOP_README.md").write_text(workshop_readme, encoding="utf-8")
         workshop_path = out / "workshop.zip"
+        workshop_files = {"WORKSHOP_README.md": workshop_readme.encode("utf-8")}
+        for folder in ("releases", "visible"):
+            for item in sorted((out / folder).rglob("*")):
+                if item.is_file():
+                    workshop_files[item.relative_to(out).as_posix()] = item.read_bytes()
         with zipfile.ZipFile(workshop_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as workshop:
-            workshop.writestr("WORKSHOP_README.md", workshop_readme)
-            for folder in ("releases", "visible"):
-                for item in sorted((out / folder).rglob("*")):
-                    if item.is_file():
-                        workshop.write(item, item.relative_to(out).as_posix())
+            for path in sorted(workshop_files):
+                info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                info.external_attr = 0o644 << 16
+                workshop.writestr(info, workshop_files[path])
         manifest["support_files"] = {
             "clue_templates": "clue_templates.json",
             "offline_wheel_list": "offline/WHEEL_LIST.md",
