@@ -558,6 +558,7 @@ def build(out=DEFAULT_OUT, verbose=True):
         with zipfile.ZipFile(workshop_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as workshop:
             for path in sorted(workshop_files):
                 info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
+                info.create_system = 3
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.external_attr = 0o644 << 16
                 workshop.writestr(info, workshop_files[path])
