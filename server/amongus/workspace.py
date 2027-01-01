@@ -466,6 +466,9 @@ class WorkspaceMixin:
                 raise GameError("This server does not run code, so %s cannot be tested here. Your code is still saved." % langs.label(language), 403)
             if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
                 raise GameError("The round is locked: hands off the keyboard.", 423)
+            remaining = self.comms_down_remaining(ev)
+            if remaining:
+                raise GameError("Comms Down: running tests is disabled for %d s." % remaining, 409, {"retry_in": remaining})
 
             if not hasattr(self, "_ws_run_executor"):
                 self._ws_workers = config.compile_workers()
@@ -538,7 +541,7 @@ class WorkspaceMixin:
                 if self._ws_run_tickets[team].digest in waiting:
                     self._ws_publish(team, None, GameError("The round is locked. No new tests can start.", 423))
             return
-        if not free or self.scoring_pending():
+        if not free or self.scoring_pending() or self.comms_down_remaining(ev):
             return
         # The executor holds only active jobs. The FIFO holds keys without source copies.
         for digest, active in flights.items():
@@ -556,6 +559,11 @@ class WorkspaceMixin:
                 ev, rt = self._running()
                 if rt >= config.HARD_STOP + config.WEB_SAVE_GRACE:
                     raise GameError("The round is locked. No new tests can start.", 423)
+                if self.comms_down_remaining(ev):
+                    # Comms Down began after dispatch: keep the job queued instead of running or dropping it.
+                    if digest in self._ws_run_flights:
+                        self._ws_run_flights[digest] = False
+                    return
                 # Recheck all subscribers. A teammate may have edited files while
                 # waiting, but someone else can still need the original build.
                 for team_id in self._ws_running:
@@ -615,7 +623,7 @@ class WorkspaceMixin:
         number = ev["round_no"]
         if not self.db.scalar("SELECT 1 FROM workspaces WHERE round_no = ? LIMIT 1", (number,)):
             return 0
-        if getattr(self, "_ws_run_flights", None) and self._ws_locked(ev):
+        if getattr(self, "_ws_run_flights", None):
             self.ws_resume_compilers()
         landed = self._ws_apply_round(number)
         if self.rt(ev) >= config.HARD_STOP + config.WEB_FINAL_DELAY:

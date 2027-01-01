@@ -346,6 +346,52 @@ def test_chaos_cards_are_announced_by_the_mc_and_comms_down_blocks_ship_test(wor
     assert world.post(world.staff("mc"), "/api/admin/chaos").status_code == 400  # only once
 
 
+def test_comms_down_rejects_test_reports_without_side_effects_and_freezes_while_paused(world):
+    world.game.db.execute("UPDATE event SET round_no = 1, status = 'break' WHERE id = 1")
+    world.start(2)
+    crew_id = world.with_role("crewmate")[0]
+    crew_headers = world.team(crew_id)
+    assert world.post(crew_headers, "/api/workspace/open").status_code == 200
+    world.at(100)
+    assert world.post(world.staff("mc"), "/api/admin/chaos").json()["card"] == "comms_down"
+
+    modules = {"billing": {"passed": 2, "failed": 0}}
+    ship_rep = world.post(crew_headers, "/api/ship/test-report", {"modules": modules})
+    ws_rep = world.post(crew_headers, "/api/workspace/test-report", {"modules": modules})
+    assert ship_rep.status_code == 409 and ship_rep.json()["retry_in"] == config.COMMS_DOWN_SECONDS
+    assert ws_rep.status_code == 409 and ws_rep.json()["retry_in"] == config.COMMS_DOWN_SECONDS
+
+    # Rejected reports must not touch test_runs, Ship Scan, audit_log attempts or scores.
+    assert world.game.db.one("SELECT * FROM test_runs WHERE team_id = ? AND round_no = 2", (crew_id,)) is None
+    assert world.game.db.scalar("SELECT COUNT(*) FROM audit_log WHERE actor = ? AND kind = 'ship_test'", (crew_id,), default=0) == 0
+    state = world.get(crew_headers, "/api/state").json()
+    assert state["mission"]["tests"] is None and state["mission"]["attempts"] == 0
+    assert world.game.total(crew_id) == 0
+    scan = world.get(crew_headers, "/api/tools/scan").json()
+    assert scan["teams_reporting"] == 0 and all(bar["share"] is None for bar in scan["bars"])
+
+    # Advance 100 s, then pause for longer than COMMS_DOWN_SECONDS: remaining time must freeze.
+    world.at(200)
+    assert world.post(world.staff("admin"), "/api/admin/round/pause").status_code == 200
+    assert world.game.comms_down_remaining() == config.COMMS_DOWN_SECONDS - 100
+    world.clock.t += config.COMMS_DOWN_SECONDS + 120
+    paused_status = world.get(crew_headers, "/api/ship/status").json()
+    assert paused_status["paused"] is True and paused_status["comms_down"] is True
+    paused_rep = world.post(crew_headers, "/api/ship/test-report", {"modules": modules})
+    assert paused_rep.status_code == 409 and paused_rep.json()["retry_in"] == config.COMMS_DOWN_SECONDS - 100
+
+    # Resume: countdown continues from where it paused.
+    assert world.post(world.staff("admin"), "/api/admin/round/resume").status_code == 200
+    world.clock.t += 50
+    resumed_rep = world.post(crew_headers, "/api/workspace/test-report", {"modules": modules})
+    assert resumed_rep.status_code == 409 and resumed_rep.json()["retry_in"] == config.COMMS_DOWN_SECONDS - 150
+    world.clock.t += config.COMMS_DOWN_SECONDS - 150
+    assert world.get(crew_headers, "/api/ship/status").json()["comms_down"] is False
+    assert world.post(crew_headers, "/api/ship/test-report", {"modules": modules}).status_code == 200
+    assert world.post(crew_headers, "/api/workspace/test-report", {"modules": modules}).status_code == 200
+    assert world.game.db.one("SELECT passed, failed FROM test_runs WHERE team_id = ? AND round_no = 2", (crew_id,)) == {"passed": 2, "failed": 0}
+
+
 # ----------------------------------------------------------------------------- submissions and scoring
 def test_a_submission_is_scored_and_points_follow(world):
     world.start()

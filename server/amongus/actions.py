@@ -381,6 +381,10 @@ class ActionsMixin:
     def press_buzzer(self, team_id):
         team = self._in_play(team_id)
         ev, rt = self._running()
+        if ev["paused_at"]:
+            raise GameError("The clock is paused.", 409)
+        if rt >= config.HARD_STOP:
+            raise GameError("The emergency buzzer closes at the hard stop.", 409)
         if self.db.one("SELECT 1 FROM buzzers WHERE team_id = ?", (team_id,)):
             raise GameError("One press per team per game.", 409)
         self.db.execute("INSERT INTO buzzers (round_no, team_id, zone, at, rt) VALUES (?, ?, ?, ?, ?)", (ev["round_no"], team_id, team["zone"], self.now(), rt))
@@ -536,9 +540,7 @@ class ActionsMixin:
     def ship_status(self, team_id):
         ev = self.event()
         row = self.round_row(ev["round_no"]) if ev["round_no"] else None
-        comms_down = False
-        if row and row["chaos"] == "comms_down" and row["chaos_at"] and ev["status"] == "running":
-            comms_down = (self.rt(ev) - (row["chaos_rt"] or 0)) < config.COMMS_DOWN_SECONDS
+        comms_down = bool(self.comms_down_remaining(ev))
         team = self.team(team_id)
         return {"now": self.now(), "round": ev["round_no"], "run": repr(row["started_at"]) if row else None, "status": ev["status"], "rt": self.rt(ev), "scale": ev["time_scale"],
                 "paused": bool(ev["paused_at"]), "comms_down": comms_down, "hard_stop": config.HARD_STOP,
@@ -621,6 +623,9 @@ class ActionsMixin:
         ev = self.event()
         if ev["status"] != "running":
             return
+        remaining = self.comms_down_remaining(ev)
+        if remaining:
+            raise GameError("Comms Down: running tests is disabled for %d s." % remaining, 409, {"retry_in": remaining})
         if not isinstance(modules or {}, dict) or not all(isinstance(s, dict) for s in (modules or {}).values()):
             raise GameError("Send the test counts per module.")
         clean = {m: {key: number_in(s.get(key, 0), "A test count", whole=True) for key in ("passed", "failed")}
@@ -720,6 +725,8 @@ class ActionsMixin:
             raise GameError("Uploads are switched off on this server.", 403)
         team = self._in_play(team_id)
         ev, rt = self._running()
+        if ev["paused_at"]:
+            raise GameError("The clock is paused.", 409)
         events = self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND zone = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"], team["zone"]))
         live = [e for e in events if rt < e["release_rt"] + config.REACTOR_COUNTDOWN]
         if not live:

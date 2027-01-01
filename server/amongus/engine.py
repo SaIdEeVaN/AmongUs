@@ -133,6 +133,17 @@ class GameCore:
             return ev["status"]
         return phase_at(self.rt(ev))
 
+    def comms_down_remaining(self, ev=None):
+        """Whole round-seconds remaining while Comms Down is active (0 otherwise). Freezes while paused."""
+        ev = ev or self.event()
+        if ev["status"] != "running" or not ev["round_no"]:
+            return 0
+        row = self.round_row(ev["round_no"])
+        if not row or row["chaos"] != "comms_down" or not row["chaos_at"]:
+            return 0
+        left = config.COMMS_DOWN_SECONDS - (self.rt(ev) - (row["chaos_rt"] or 0.0))
+        return math.ceil(left) if left > 0 else 0
+
     def round_row(self, round_no=None):
         round_no = round_no if round_no is not None else self.event()["round_no"]
         return self.db.one("SELECT * FROM rounds WHERE round_no = ?", (round_no,))
