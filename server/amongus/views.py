@@ -286,10 +286,9 @@ class ViewsMixin:
         zone_winners = {}
         for team in sorted(teams, key=lambda x: (-x["total"], x["id"])):
             zone_winners.setdefault(team["zone"], team["id"])
-        detectives = sorted((t for t in teams if t["role"] == "detective"), key=lambda x: (-x["total"], x["id"]))
         return {"survival_share": round(share, 3), "impostors_active": impostor_active, "impostors_total": impostor_total,
                 "band": prizes.band(share), "prizes": prizes.award(teams, share), "zone_winners": zone_winners,
-                "best_detective": detectives[0]["id"] if detectives else None, "final": ev["status"] == "finished"}
+                "final": ev["status"] == "finished"}
 
     # ------------------------------------------------------------------------------------ moderator console
     def mod_overview(self, zone):
@@ -364,16 +363,39 @@ class ViewsMixin:
 
     def admin_overview(self):
         ev = self.event()
-        teams = self.db.query("SELECT * FROM teams ORDER BY id")
+        teams = self.db.query(
+            "SELECT t.*, r.college, r.college_1, r.college_2, r.phone, r.emails, r.zone_pref, r.source "
+            "FROM teams t LEFT JOIN registrations r ON r.team_id = t.id ORDER BY t.id"
+        )
         board = {r["id"]: r["total"] for r in self.leaderboard()}
         rows = []
+        participants_count = 0
         for t in teams:
             doctor = loads(t["doctor"], None)
-            rows.append({"id": t["id"], "name": t["name"], "zone": t["zone"], "tier": t["tier"], "role": t["role"], "status": t["status"], "seat": t["seat"],
-                         "pin": t["pin"], "total": board.get(t["id"], 0), "doctor": doctor, "doctor_at": t["doctor_at"]})
+            members = loads(t["members"], []) or []
+            emails = loads(t["emails"], []) or []
+            participants_count += len(members) if members else 2
+            rows.append({
+                "id": t["id"], "name": t["name"], "zone": t["zone"], "tier": t["tier"], "role": t["role"],
+                "status": t["status"], "seat": t["seat"], "pin": t["pin"], "total": board.get(t["id"], 0),
+                "doctor": doctor, "doctor_at": t["doctor_at"], "members": members,
+                "college": t["college"] or "", "college_1": t["college_1"] or "", "college_2": t["college_2"] or "",
+                "phone": t["phone"] or t["contact"] or "", "emails": emails, "zone_pref": t["zone_pref"],
+                "verified_at": t["verified_at"], "verified_by": t["verified_by"],
+                "checked_in_at": t["checked_in_at"], "checked_in_by": t["checked_in_by"],
+            })
+        verified_count = sum(1 for r in rows if r["verified_at"])
+        checked_in_count = sum(1 for r in rows if r["checked_in_at"])
         number = ev["round_no"]
         return {
             "now": self.now(), "event": self._event_block(ev), "chaos": self._chaos_block(ev), "teams": rows, "seed": ev["seed"],
+            "summary": {
+                "registered_teams": len(rows),
+                "participants_count": participants_count,
+                "verified_count": verified_count,
+                "checked_in_count": checked_in_count,
+                "pending_checkin_count": len(rows) - checked_in_count,
+            },
             "roles_sealed": bool(ev["roles_sealed"]), "queue": self.queue_stats(), "scoring": self._round_scoring(number),
             "backup": self.backup_status, "runner": self.runner_name,
             "compiler": {"enabled": self.workspace_enabled and self.code_runs_enabled, **self.ws_queue_stats()},
@@ -439,14 +461,8 @@ class ViewsMixin:
                  for v in self.db.query("SELECT round_no, target FROM votes WHERE voter = ? ORDER BY round_no DESC", (team_id,))]
         return {"patches": patches, "clues": clues, "votes": votes}
 
-    def detective_answers(self, team_id):
-        """Every question a Detective has asked and what it was told, newest first. Only the role screen shows it."""
-        return [{"round": row["round_no"], **{k: loads(row["data"], {}).get(k) for k in ("module", "answer")}}
-                for row in self.db.query("SELECT round_no, data FROM tokens WHERE team_id = ? AND kind = 'detective' ORDER BY id DESC", (team_id,))]
-
     def inbox(self, team_id):
-        """Answers a team was given once: bought hints and its disputes with the rulings. Newest first. It sits on the coding
-        screen, which others can see, so nothing here may name a role: the Detective's answers are on the role screen."""
+        """Answers a team was given once: bought hints and its disputes with the rulings. Newest first."""
         self.team(team_id)
         items = []
         for row in self.db.query("SELECT round_no, at, data FROM tokens WHERE team_id = ? AND kind = 'hint'", (team_id,)):

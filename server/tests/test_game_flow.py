@@ -16,9 +16,7 @@ from amongus.engine import GameError
 # ----------------------------------------------------------------------------- setup and roles
 def test_roles_follow_the_zone_template(world):
     kinds = [world.role_of(t["id"]) for t in world.game.db.query("SELECT id FROM teams")]
-    assert kinds.count("impostor") == 3 and kinds.count("detective") == 1 and kinds.count("crewmate") == 8
-    detective = world.with_role("detective")[0]
-    assert world.game.team(detective)["tier"] == "advanced"
+    assert kinds.count("impostor") == 3 and kinds.count("crewmate") == 9 and "detective" not in kinds
 
 
 def test_each_impostor_learns_exactly_one_ally_and_crew_learn_none(world):
@@ -54,7 +52,7 @@ def test_role_pages_answer_403_to_teams_without_that_role(world):
     world.start()
     crew = world.team(world.with_role("crewmate")[0])
     assert world.get(crew, "/api/role/sabotage").status_code == 403
-    assert world.post(crew, "/api/role/detective", {"module": "billing"}).status_code == 403
+    assert world.post(crew, "/api/role/detective", {"module": "billing"}).status_code in (404, 405)
     assert world.get(crew, "/api/role/backchannel").status_code == 403
 
 
@@ -284,15 +282,10 @@ def test_back_channel_allows_three_short_messages_a_round_between_allies(world):
 
 
 # ----------------------------------------------------------------------------- crew tools
-def test_the_detective_asks_one_private_yes_no_question_a_round(world):
+def test_the_detective_endpoint_is_removed(world):
     world.start()
-    world.post(world.team(an_impostor(world)), "/api/role/sabotage", {"patch": "S1-01"})  # billing
-    world.at(241)
-    detective = world.team(world.with_role("detective")[0])
-    assert world.post(detective, "/api/role/detective", {"module": "billing"}).json()["answer"] is True
-    assert world.post(detective, "/api/role/detective", {"module": "shipping"}).status_code == 409
-    world.game.db.execute("DELETE FROM tokens")
-    assert world.post(detective, "/api/role/detective", {"module": "shipping"}).json()["answer"] is False
+    crew = world.team(world.with_role("crewmate")[0])
+    assert world.post(crew, "/api/role/detective", {"module": "billing"}).status_code in (404, 405)
 
 
 def test_ship_scan_shows_module_health_as_the_share_of_green_crew_runs(world):
@@ -302,7 +295,7 @@ def test_ship_scan_shows_module_health_as_the_share_of_green_crew_runs(world):
         modules = {"billing": {"passed": 4, "failed": 0 if index < 6 else 1}, "shipping": {"passed": 3, "failed": 0}}
         world.post(world.team(team_id), "/api/ship/test-report", {"modules": modules})
     bars = {b["module"]: b for b in world.get(world.team(crew[0]), "/api/tools/scan").json()["bars"]}
-    assert bars["billing"]["share"] == 0.75 and bars["shipping"]["share"] == 1.0 and bars["accounts"]["share"] is None
+    assert bars["billing"]["share"] == 0.67 and bars["shipping"]["share"] == 1.0 and bars["accounts"]["share"] is None
     assert world.get(world.team(crew[0]), "/api/state").json()["tools"]["scan"] is True
 
 
@@ -663,7 +656,7 @@ def test_the_final_round_ends_the_event_and_computes_prizes(world):
     assert world.game.event()["status"] == "finished"
     results = world.get(world.staff("admin"), "/api/admin/results").json()
     assert results["final"] is True and results["survival_share"] == 1.0 and results["band"][0] == "impostor:1"
-    assert [p["amount"] for p in results["prizes"]] == [5000, 3000, 2000] and results["best_detective"]
+    assert [p["amount"] for p in results["prizes"]] == [5000, 3000, 2000] and "best_detective" not in results
 
 
 # ----------------------------------------------------------------------------- security and records
@@ -739,7 +732,7 @@ def test_the_setup_preview_shows_zone_sizes_without_writing_anything(tmp_path):
     reply = w.post(w.staff("admin"), "/api/admin/roles/preview", {})
     assert reply.status_code == 200
     preview = reply.json()
-    assert preview["teams"] == 70 and preview["zones"] == 5 and preview["impostors"] == 3 and preview["detectives"] == 1
+    assert preview["teams"] == 70 and preview["zones"] == 5 and preview["impostors"] == 3 and "detectives" not in preview
     assert [z["teams"] for z in preview["per_zone"]] == [14] * 5 and preview["impostor_total"] == 15
     assert preview["moderators"] == ["mod1", "mod2", "mod3", "mod4", "mod5"]
     assert w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE zone IS NOT NULL", default=0) == 0  # nothing was assigned
@@ -748,11 +741,11 @@ def test_the_setup_preview_shows_zone_sizes_without_writing_anything(tmp_path):
 
 def test_the_admin_can_choose_zones_and_roles_and_a_sixth_moderator_can_sign_in(tmp_path):
     w = seventy(tmp_path)
-    done = w.post(w.staff("admin"), "/api/admin/roles/assign", {"seed": "six", "zones": 6, "impostors": 3, "detectives": 2}).json()
-    assert done["zones"] == 6 and done["detectives"] == 2 and done["teams"] == 70
+    done = w.post(w.staff("admin"), "/api/admin/roles/assign", {"seed": "six", "zones": 6, "impostors": 3}).json()
+    assert done["zones"] == 6 and done["impostors"] == 3 and done["teams"] == 70
     sizes = [w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE zone = ?", (z,)) for z in range(1, 7)]
     assert sorted(sizes) == [11, 11, 12, 12, 12, 12]
-    assert w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE role = 'detective'", default=0) == 12
+    assert w.game.db.scalar("SELECT COUNT(*) FROM teams WHERE role = 'detective'", default=0) == 0
     assert w.post(w.staff("mod6"), "/api/mod/clue/0/approve").status_code != 401  # mod6 exists and is a moderator
     assert w.get(w.staff("mod6"), "/api/mod/overview").status_code == 200
 
@@ -762,18 +755,18 @@ def test_setup_values_are_validated(tmp_path):
     admin = w.staff("admin")
     assert w.post(admin, "/api/admin/roles/preview", {"zones": 9}).status_code == 400
     assert w.post(admin, "/api/admin/roles/preview", {"impostors": 0}).status_code == 400
-    assert w.post(admin, "/api/admin/roles/preview", {"detectives": 4}).status_code == 400
-    assert w.post(admin, "/api/admin/roles/preview", {"zones": 8, "impostors": 7}).status_code == 400  # 8 per zone cannot hold 7 + 1 + 2
+    assert w.post(admin, "/api/admin/roles/preview", {"detectives": 1}).status_code == 400
+    assert w.post(admin, "/api/admin/roles/preview", {"zones": 8, "impostors": 7}).status_code == 400  # 8 per zone cannot hold 7 + 2
     assert w.post(admin, "/api/admin/roles/preview", {"zones": "five"}).status_code == 400
 
 
 def test_recommended_setup_grows_with_the_zone_size(tmp_path):
     w = World(tmp_path, teams=12, assign=False)
     rec = w.game.recommended_setup
-    assert rec(24) == {"zones": 2, "impostors": 3, "detectives": 1}
-    assert rec(60) == {"zones": 5, "impostors": 3, "detectives": 1}
-    assert rec(70) == {"zones": 5, "impostors": 3, "detectives": 1}
-    assert rec(80) == {"zones": 5, "impostors": 4, "detectives": 1}  # 16 per zone
+    assert rec(24) == {"zones": 2, "impostors": 3}
+    assert rec(60) == {"zones": 5, "impostors": 3}
+    assert rec(70) == {"zones": 5, "impostors": 3}
+    assert rec(80) == {"zones": 5, "impostors": 4}  # 16 per zone
 
 
 def test_a_team_added_after_the_roles_are_sealed_joins_the_smallest_zone_as_crew(tmp_path):

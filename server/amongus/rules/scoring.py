@@ -5,7 +5,7 @@ fell and who was ejected, this returns every point entry for a round. Recomputin
 the server deletes the round's automatic entries and writes these, so a re-score after a judge
 overrides a flaky test simply gives the corrected numbers.
 
-Crewmate (Detective scores the same)
+Crewmate
   organic bug fixed 10 x severity | sabotage fixed +15, first 3 fixers in the zone +5
   all visible tests green +5 | lint clean +5 | vote for an Impostor +20 (+5 module and window match)
   survive the round +5 | Reactor Meltdown unfixed at zero -10, first 3 fixers +10
@@ -19,14 +19,14 @@ from typing import Optional
 
 from .. import config
 
-CREW = ("crewmate", "detective")
+CREW = ("crewmate",)
 
 
 @dataclass
 class TeamFacts:
     id: str
     zone: int
-    role: str  # impostor | detective | crewmate
+    role: str  # impostor | crewmate
     ghost: bool = False  # ejected before this round began
     ejected_now: bool = False  # ejected by this round's vote
     passed: Optional[frozenset] = None  # hidden tests passed in the final submission; None = nothing scored

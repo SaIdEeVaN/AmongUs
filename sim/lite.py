@@ -86,7 +86,7 @@ class LiteTeam:
             self.new_round(ev["round_no"])
         role, active = team["role"], team["status"] == "active"
         try:
-            if active and role in ("crewmate", "detective"):
+            if active and role == "crewmate":
                 self.receive_patches()
             for due, bug_id in list(self.fix_plan):
                 if rt >= due:
@@ -102,7 +102,7 @@ class LiteTeam:
             self.use_tools(rt, role, active)
             if role == "impostor" and active:
                 self.sabotage(rt)
-            if active and role in ("crewmate", "detective"):
+            if active and role == "crewmate":
                 self.maybe_reactor(rt)
             if not self.submitted and rt >= config.HARD_STOP - 2:
                 self.submitted = True
@@ -110,7 +110,7 @@ class LiteTeam:
                 g.ship_submit(self.id, verdict_zip(verdict["passed"], verdict["visible"]), "final", trusted=True)
             if config.VOTING_AT <= rt < config.VOTING_LOCK and not self.voted and active:
                 self.vote(role)
-            if not active and not self.whispered and config.DISCUSSION_AT <= rt < config.VOTING_LOCK and role in ("crewmate", "detective"):
+            if not active and not self.whispered and config.DISCUSSION_AT <= rt < config.VOTING_LOCK and role == "crewmate":
                 self.whispered = True
                 g.post_whisper(self.id, "billing felt wrong around the second drop")
         except GameError:
@@ -129,10 +129,7 @@ class LiteTeam:
         g = self.g
         if not active:
             return
-        if role == "detective" and "detective" not in self.tools and rt > 700:
-            self.tools.add("detective")
-            g.use_detective(self.id, self.rng.choice(MODULES))
-        if role in ("crewmate", "detective") and "scan" not in self.tools and rt > 900:
+        if role == "crewmate" and "scan" not in self.tools and rt > 900:
             self.tools.add("scan")
             g.ship_scan(self.id)
         if self.tier == "beginner" and "hint" not in self.tools and rt > 500 and self.rng.random() < 0.02:

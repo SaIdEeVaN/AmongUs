@@ -18,6 +18,7 @@ from .game import Game
 from .guard import Guard, RequestBodies
 from .hub import Hub
 from .pack import Pack
+from .sandbox_db import SandboxManager
 
 REPO = Path(__file__).resolve().parents[2]
 PING_GAP = 0.2
@@ -154,6 +155,8 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     game.visible_runner = sandbox.make_visible_runner(pack, runner) if runner_name not in ("lite",) else None
     game.ensure_staff(staff_accounts(secrets["staff"]))
     hub = Hub()
+    game.hub = hub
+    sandbox_mgr = SandboxManager(data_dir, pack, now=now, hmac_key=secrets["hmac_key"])
     dist = Path(config.env("UI", REPO / "portal" / "dist"))
     standby = config.env("STANDBY_DIR")
     game.standby_dir = standby
@@ -173,6 +176,7 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
             task.cancel()
         game.pool.shutdown(wait=False, cancel_futures=True)
         game.ws_shutdown()
+        sandbox_mgr._close()
         if lock:
             lock.close()
 
@@ -226,8 +230,9 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
     install_error_handlers(app)
     guard = Guard(app)  # wraps the whole app below; see guard.py
     app.state.guard = guard
-    app.include_router(build_router(game))
+    app.include_router(build_router(game, sandbox_mgr=sandbox_mgr))
     app.state.game = game
+    app.state.sandbox_mgr = sandbox_mgr
     app.state.hub = hub
     app.state.secrets = secrets
 
@@ -241,8 +246,27 @@ def create_app(data_dir=None, pack_dir=None, demo=None, now=time.time, scorer=No
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
                     break
-                if message.get("text") == "ping":
+                raw_text = message.get("text")
+                if raw_text == "ping":
                     await websocket.send_text(json.dumps({"t": "pong", "now": game.now()}))
+                elif raw_text and raw_text.startswith("{"):
+                    try:
+                        payload = json.loads(raw_text)
+                    except ValueError:
+                        payload = None
+                    if isinstance(payload, dict):
+                        msg_type = payload.get("t")
+                        if msg_type == "auth":
+                            token = payload.get("token")
+                            if isinstance(token, str) and 0 < len(token) <= 256:
+                                found = await run_in_threadpool(game.session, token)
+                                if found and found["kind"] == "team":
+                                    hub.mark_team(websocket, found["subject"])
+                                    await websocket.send_text(json.dumps({"t": "auth_ok", "now": game.now()}))
+                                else:
+                                    hub.clear_team(websocket)
+                        elif msg_type == "unauth":
+                            hub.clear_team(websocket)
                 await asyncio.sleep(PING_GAP)  # a screen pings now and then; a flood is read no faster than this
         except (WebSocketDisconnect, RuntimeError):
             pass

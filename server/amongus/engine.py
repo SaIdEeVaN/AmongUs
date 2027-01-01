@@ -29,7 +29,7 @@ from .rules import clues as clue_rules
 from .rules import roles as role_rules
 from .rules import scoring, voting
 
-CREW = ("crewmate", "detective")
+CREW = ("crewmate",)
 MODULES = ("accounts", "inventory", "shipping", "billing", "reports")
 TIERS = ("beginner", "intermediate", "advanced")
 TEAM_ID = re.compile(r"[A-Z0-9_-]{1,12}")
@@ -321,8 +321,8 @@ class GameCore:
             self.db.execute("DELETE FROM teams WHERE id = ?", (team_id,))
             self.db.audit(actor, "team_removed", team_id, {"zone": row["zone"], "role": row["role"]})
         warnings = []
-        if row["role"] in ("impostor", "detective"):
-            warnings.append("Zone %s lost its %s. Assign roles again, or play on with one fewer." % (row["zone"], row["role"]))
+        if row["role"] == "impostor":
+            warnings.append("Zone %s lost its impostor. Assign roles again, or play on with one fewer." % row["zone"])
         self._write_sealed()
         self.touch()
         return {"removed": team_id, "warnings": warnings}
@@ -348,8 +348,8 @@ class GameCore:
         self.recompute_scores(ev["round_no"])
         self.touch()
         warnings = []
-        if team["role"] in ("impostor", "detective"):
-            warnings.append("Zone %s is now one %s short." % (team["zone"], team["role"].title()))
+        if team["role"] == "impostor":
+            warnings.append("Zone %s is now one Impostor short." % team["zone"])
         return {"withdrawn": team["id"], "warnings": warnings}
 
     def reinstate_team(self, team_id, actor="admin"):
@@ -368,51 +368,112 @@ class GameCore:
         self.touch()
         return {"reinstated": team["id"]}
 
+    # ------------------------------------------------------------------------------------ admin verification & pre-seal controls
+    def set_team_verified(self, team_id, verified, actor="admin"):
+        tid = str(team_id or "").strip().upper()
+        self.team(tid)
+        val = bool(verified)
+        self.db.execute("UPDATE teams SET verified_at = ?, verified_by = ? WHERE id = ?",
+                        (self.now() if val else None, actor if val else None, tid))
+        self.db.audit(actor, "team_verified" if val else "team_unverified", tid)
+        self.touch()
+        return {"id": tid, "verified": val}
+
+    def set_team_checked_in(self, team_id, checked_in, actor="admin"):
+        tid = str(team_id or "").strip().upper()
+        self.team(tid)
+        val = bool(checked_in)
+        self.db.execute("UPDATE teams SET checked_in_at = ?, checked_in_by = ? WHERE id = ?",
+                        (self.now() if val else None, actor if val else None, tid))
+        self.db.audit(actor, "team_checked_in" if val else "team_check_in_cleared", tid)
+        self.touch()
+        return {"id": tid, "checked_in": val}
+
+    def set_team_tier(self, team_id, tier, actor="admin"):
+        ev = self.event()
+        if ev["roles_sealed"] or ev["round_no"] > 0:
+            raise GameError("Skill tier cannot be changed after roles are sealed.", 409)
+        tid = str(team_id or "").strip().upper()
+        self.team(tid)
+        clean_tier = str(tier or "").strip().lower()
+        if clean_tier not in TIERS:
+            raise GameError("Tier must be beginner, intermediate or advanced.")
+        self.db.execute("UPDATE teams SET tier = ? WHERE id = ?", (clean_tier, tid))
+        self.db.audit(actor, "team_tier_updated", tid, {"tier": clean_tier})
+        self.touch()
+        return {"id": tid, "tier": clean_tier}
+
+    def set_team_zone(self, team_id, zone, actor="admin"):
+        """Guarded manual zone assignment: permitted only BEFORE roles are sealed, reveal opens, or round 1 starts."""
+        ev = self.event()
+        if ev["roles_sealed"] or ev["reveal_open"] or ev["round_no"] > 0:
+            raise GameError("Zones are locked after roles are sealed.", 409)
+        tid = str(team_id or "").strip().upper()
+        self.team(tid)
+        if zone in (None, "", 0):
+            target_zone = None
+        else:
+            try:
+                target_zone = int(zone)
+            except (TypeError, ValueError):
+                raise GameError("Zone must be a whole number or empty.")
+            if not 1 <= target_zone <= config.MAX_ZONES:
+                raise GameError("Choose a zone between 1 and %d." % config.MAX_ZONES)
+        with self.db.tx():
+            self.db.execute("UPDATE teams SET zone = ? WHERE id = ?", (target_zone, tid))
+            self.db.execute("UPDATE sessions SET zone = ? WHERE kind = 'team' AND subject = ?", (target_zone, tid))
+            self.db.audit(actor, "team_zone_assigned", tid, {"zone": target_zone})
+        self.touch()
+        return {"id": tid, "zone": target_zone}
+
     # ------------------------------------------------------------------------------------ zones and roles
     def recommended_setup(self, count=None, zones=None):
-        """Defaults for the team count (and the zone count, when the admin has chosen one): five zones from 40 teams up (the playbook), an extra Impostor from 16 per zone."""
+        """Defaults for the team count (and the zone count, when the admin has chosen one): five zones from 40 teams up,
+        3 Impostors per 12-team zone (9 Crewmates + 3 Impostors), extra Impostor from 16 per zone."""
         n = self.db.scalar("SELECT COUNT(*) FROM teams", default=0) if count is None else count
         zones = zones or (config.ZONES if n >= config.ZONES * 8 else max(1, n // 12))
         zones = max(1, min(zones, config.MAX_ZONES))
         biggest = -(-n // zones) if n else 0
-        return {"zones": zones, "impostors": config.IMPOSTORS_PER_ZONE + (1 if biggest >= config.BIG_ZONE else 0),
-                "detectives": config.DETECTIVES_PER_ZONE}
+        return {"zones": zones, "impostors": config.IMPOSTORS_PER_ZONE + (1 if biggest >= config.BIG_ZONE else 0)}
 
-    def _setup_values(self, zones, impostors, detectives, count):
+    def _setup_values(self, zones, impostors, count):
         rec = self.recommended_setup(count)
         try:
             zones = int(zones) if zones else rec["zones"]
             rec = self.recommended_setup(count, zones)
             impostors = int(impostors) if impostors not in (None, "") else rec["impostors"]
-            detectives = int(detectives) if detectives not in (None, "") else rec["detectives"]
         except (TypeError, ValueError):
-            raise GameError("Zones, Impostors and Detectives must be whole numbers.")
+            raise GameError("Zones and Impostors must be whole numbers.")
         if not 1 <= zones <= config.MAX_ZONES:
             raise GameError("Choose between 1 and %d zones." % config.MAX_ZONES)
         if impostors < 1:
             raise GameError("A zone needs at least one Impostor.")
-        if not 0 <= detectives <= 3:
-            raise GameError("Detectives per zone: 0 to 3.")
         smallest = count // zones
-        if smallest < impostors + detectives + 2:
-            raise GameError("%d teams in %d zones leaves %d per zone: too few for %d Impostors, %d Detectives and two Crewmates."
-                            % (count, zones, smallest, impostors, detectives))
-        return zones, impostors, detectives
+        if smallest < impostors + 2:
+            raise GameError("%d teams in %d zones leaves %d per zone: too few for %d Impostors and two Crewmates."
+                            % (count, zones, smallest, impostors))
+        return zones, impostors
 
-    def preview_roles(self, zones=None, impostors=None, detectives=None):
+    def _preset_zones(self, teams, zone_count, preserve_zones):
+        if not preserve_zones:
+            return None
+        return {t["id"]: t["zone"] for t in teams if isinstance(t.get("zone"), int) and 1 <= t["zone"] <= zone_count}
+
+    def preview_roles(self, zones=None, impostors=None, preserve_zones=False):
         """What an assignment would look like (zone sizes and role counts), without writing anything."""
-        teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
+        teams = self.db.query("SELECT id, tier, zone FROM teams ORDER BY id")
         if not teams:
             raise GameError("Add teams first.")
-        zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
-        assignment, warnings = role_rules.assign_all(teams, zones, "preview", impostors, detectives)
+        zones, impostors = self._setup_values(zones, impostors, len(teams))
+        preset = self._preset_zones(teams, zones, preserve_zones)
+        assignment, warnings = role_rules.assign_all(teams, zones, "preview", impostors, preset_zones=preset)
         rows = {}
         for info in assignment.values():
-            row = rows.setdefault(info["zone"], {"zone": info["zone"], "teams": 0, "impostor": 0, "detective": 0, "crewmate": 0})
+            row = rows.setdefault(info["zone"], {"zone": info["zone"], "teams": 0, "impostor": 0, "crewmate": 0})
             row["teams"] += 1
             row[info["role"]] += 1
         per_zone = [rows[z] for z in sorted(rows)]
-        return {"teams": len(teams), "zones": zones, "impostors": impostors, "detectives": detectives, "per_zone": per_zone,
+        return {"teams": len(teams), "zones": zones, "impostors": impostors, "per_zone": per_zone,
                 "impostor_total": sum(r["impostor"] for r in per_zone), "moderators": ["mod%d" % r["zone"] for r in per_zone],
                 "warnings": warnings, "recommended": self.recommended_setup(len(teams))}
 
@@ -439,31 +500,31 @@ class GameCore:
             except FileNotFoundError:
                 pass
 
-    def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin", detectives=None):
+    def assign_roles(self, seed=None, zones=None, impostors=None, actor="admin", preserve_zones=False):
         ev = self.event()
         if ev["round_no"] > 0:
             raise GameError("Roles are locked once round 1 has started.")
         if ev["reveal_open"]:  # a team may already have read its role: a second draw would leave it playing the wrong one
             raise GameError("The role reveal is open, so teams may already know their roles. They cannot be assigned again.")
-        teams = self.db.query("SELECT id, tier FROM teams ORDER BY id")
+        teams = self.db.query("SELECT id, tier, zone FROM teams ORDER BY id")
         if not teams:
             raise GameError("Add teams first.")
         seed = str(seed) if seed else secrets.token_hex(4)
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", seed):
             raise GameError("The role-assignment seed must be 1 to 64 letters, numbers, underscores or hyphens.")
-        zones, impostors, detectives = self._setup_values(zones, impostors, detectives, len(teams))
-        assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, detectives)
+        zones, impostors = self._setup_values(zones, impostors, len(teams))
+        preset = self._preset_zones(teams, zones, preserve_zones)
+        assignment, warnings = role_rules.assign_all(teams, zones, seed, impostors, preset_zones=preset)
         with self.db.tx():
             for team_id, info in assignment.items():
                 self.db.execute("UPDATE teams SET zone = ?, role = ?, ally = ?, status = 'active', ejected_round = NULL WHERE id = ?",
                                 (info["zone"], info["role"], info["ally"], team_id))
             self.db.execute("UPDATE event SET seed = ?, roles_sealed = 1 WHERE id = 1", (seed,))
             self.db.audit(actor, "roles_assigned", None, {"seed": seed, "zones": zones, "impostors": impostors,
-                                                           "detectives": detectives, "warnings": warnings})
+                                                           "preserve_zones": bool(preserve_zones), "warnings": warnings})
         self._write_sealed()
         self.touch()
-        return {"seed": seed, "zones": zones, "impostors": impostors, "detectives": detectives, "warnings": warnings,
-                "teams": len(assignment)}
+        return {"seed": seed, "zones": zones, "impostors": impostors, "warnings": warnings, "teams": len(assignment)}
 
     # ------------------------------------------------------------------------------------ rounds
     @atomic
@@ -658,7 +719,7 @@ class GameCore:
         self.db.audit("system", "window_released", str(window), {"round": number, "events": released})
 
     def _crew_pool(self, zone):
-        return [t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active' AND role IN ('crewmate', 'detective')", (zone,))]
+        return [t["id"] for t in self.db.query("SELECT id FROM teams WHERE zone = ? AND status = 'active' AND role = 'crewmate'", (zone,))]
 
     def heat_totals(self, number):
         """Running heat per team, halved at the start of every round."""
@@ -742,7 +803,7 @@ class GameCore:
         order = []
         if not detect:
             return order
-        crew = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE role IN ('crewmate', 'detective') AND zone = ?", (event["zone"],))}
+        crew = {t["id"] for t in self.db.query("SELECT id FROM teams WHERE role = 'crewmate' AND zone = ?", (event["zone"],))}
         for team_id, received_at, passed in uploads:
             if team_id in order or team_id not in crew or received_at < landed.get(team_id, float("inf")):
                 continue

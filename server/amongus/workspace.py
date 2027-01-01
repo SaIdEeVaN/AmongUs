@@ -627,7 +627,7 @@ class WorkspaceMixin:
         # before applying anything, since a team may have changed state in the meantime.
         waiting = self.db.query("""
             SELECT w.team_id FROM workspaces w JOIN teams t ON t.id = w.team_id
-            WHERE w.round_no = ? AND t.status = 'active' AND t.role IN ('crewmate', 'detective')
+            WHERE w.round_no = ? AND t.status = 'active' AND t.role = 'crewmate'
               AND EXISTS (
                 SELECT 1 FROM sabotage_events e
                 WHERE e.round_no = w.round_no AND e.zone = t.zone AND e.status = 'released'

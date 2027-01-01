@@ -71,7 +71,7 @@ def team(team_id, role, total, status="active", **extra):
 
 
 def test_award_pays_impostors_first_when_they_survive():
-    field = [team("C1", "crewmate", 90), team("C2", "detective", 80), team("I1", "impostor", 70), team("I2", "impostor", 95),
+    field = [team("C1", "crewmate", 90), team("C2", "crewmate", 80), team("I1", "impostor", 70), team("I2", "impostor", 95),
              team("I3", "impostor", 99, status="ejected")]
     paid = prizes.award(field, 0.6)
     assert [(p["amount"], p["team"]) for p in paid] == [(5000, "I2"), (3000, "I1"), (2000, "C1")]  # ejected I3 is not eligible
@@ -146,34 +146,26 @@ def test_fifty_six_teams_split_into_four_zones_of_eleven_and_one_of_twelve():
 def test_seventy_teams_split_into_five_zones_of_fourteen_with_balanced_roles():
     tiers = ["beginner", "intermediate", "advanced"]
     teams = [{"id": "T%02d" % n, "tier": tiers[n % 3]} for n in range(1, 71)]
-    result, warnings = roles.assign_all(teams, 5, "seventy", 3, 1)
+    result, warnings = roles.assign_all(teams, 5, "seventy", 3)
     by_zone = {}
     for team_id, info in result.items():
         by_zone.setdefault(info["zone"], []).append(info["role"])
     assert sorted(len(v) for v in by_zone.values()) == [14] * 5
-    assert all(v.count("impostor") == 3 and v.count("detective") == 1 and v.count("crewmate") == 10 for v in by_zone.values())
+    assert all(v.count("impostor") == 3 and v.count("crewmate") == 11 and "detective" not in v for v in by_zone.values())
     assert not warnings
     allies = {t: i["ally"] for t, i in result.items() if i["role"] == "impostor"}
     assert len(allies) == 15 and all(a in allies and a != t for t, a in allies.items())
 
 
-def test_more_detectives_than_advanced_teams_spill_into_lower_tiers_with_a_warning():
-    teams = [{"id": "A", "tier": "advanced"}] + [{"id": "I%d" % n, "tier": "intermediate"} for n in range(9)]
-    result, warnings = roles.assign_roles(teams, 1, "s", impostors=2, detectives=2)[0], roles.assign_roles(teams, 1, "s", impostors=2, detectives=2)[2]
-    assert sorted(r for r in result.values()).count("detective") == 2
-    assert any("fewer advanced teams than Detectives" in w for w in warnings)
-
-
-def test_every_zone_gets_three_impostors_one_detective_from_advanced():
+def test_every_zone_gets_three_impostors_and_nine_crewmates_in_a_twelve_team_zone():
     teams = sample_teams()
     result, _warnings = roles.assign_all(teams, 5, seed=7)
     tier = {t["id"]: t["tier"] for t in teams}
     for zone in range(1, 6):
         members = [i for i, r in result.items() if r["zone"] == zone]
         kinds = [result[m]["role"] for m in members]
-        assert kinds.count("impostor") == 3 and kinds.count("detective") == 1
-        detective = [m for m in members if result[m]["role"] == "detective"][0]
-        assert tier[detective] == "advanced"
+        assert kinds.count("impostor") == 3 and kinds.count("crewmate") == len(members) - 3
+        assert "detective" not in kinds
         assert len({tier[m] for m in members if result[m]["role"] == "impostor"}) == 3  # spread across skill tiers
 
 
@@ -191,7 +183,7 @@ def test_impostors_know_exactly_one_ally_in_a_ring():
         assert walk == set(impostors)
 
 
-def test_crew_and_detective_have_no_ally_and_the_seed_makes_it_replayable():
+def test_crew_have_no_ally_and_the_seed_makes_it_replayable():
     a, _ = roles.assign_all(sample_teams(), 5, seed=11)
     b, _ = roles.assign_all(sample_teams(), 5, seed=11)
     c, _ = roles.assign_all(sample_teams(), 5, seed=12)
@@ -199,10 +191,12 @@ def test_crew_and_detective_have_no_ally_and_the_seed_makes_it_replayable():
     assert all(r["ally"] is None for r in a.values() if r["role"] != "impostor")
 
 
-def test_a_zone_without_advanced_teams_warns_instead_of_failing():
-    teams = [{"id": "T%d" % n, "tier": "beginner"} for n in range(1, 13)]
+def test_all_default_tier_teams_assign_only_crewmates_and_impostors():
+    teams = [{"id": "T%d" % n, "tier": "intermediate"} for n in range(1, 13)]
     result, warnings = roles.assign_all(teams, 1, seed=1)
-    assert any(r["role"] == "detective" for r in result.values()) and warnings
+    kinds = [r["role"] for r in result.values()]
+    assert kinds.count("crewmate") == 9 and kinds.count("impostor") == 3
+    assert "detective" not in kinds and warnings == []
 
 
 # ----------------------------------------------------------------------------- clues
@@ -287,7 +281,7 @@ def scenario():
     teams = {
         "C1": facts("C1", "crewmate", passed=["t_bug", "t_sab"], visible_green=True, lint_clean=True),
         "C2": facts("C2", "crewmate", passed=["t_bug"], visible_green=True),
-        "C3": facts("C3", "detective", passed=[]),
+        "C3": facts("C3", "crewmate", passed=[]),
         "I1": facts("I1", "impostor", passed=["t_bug", "t_sab"]),
     }
     sab = scoring.SabotageFacts("E1", "I1", 1, "sabotage", "minor", ("t_sab",), module="billing", window=2, fixers=["C1"])
@@ -300,7 +294,7 @@ def test_crewmate_points_follow_the_published_table():
     # organic 20 + sabotage fixed 15 + first fixer 5 + visible 5 + lint 5 + vote 20 + evidence 5 + survive 5
     assert total(entries, "C1") == 80
     assert total(entries, "C2") == 20 + 5 + 5  # organic + visible + survive
-    assert total(entries, "C3") == 5  # the Detective scores as a Crewmate: just survives
+    assert total(entries, "C3") == 5  # Crewmate just survives
 
 
 def test_impostor_sabotage_is_tier_points_times_survival_share():

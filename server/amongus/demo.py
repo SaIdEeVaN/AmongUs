@@ -22,12 +22,18 @@ def team_name(index):
     return "%s %s" % (ADJECTIVES[index % len(ADJECTIVES)], NOUNS[(index // len(ADJECTIVES) + index) % len(NOUNS)])
 
 
-def seed_demo(game, teams=60, seed="demo", zones=None):
-    """T01..Tnn with predictable PINs (1001..): demo only, real events print random PINs on cards."""
+def seed_demo(game, teams=60, seed="demo", zones=None, allow_sandbox=False):
+    """T01..Tnn with predictable PINs (1001..): demo/rehearsal ONLY.
+    Refuses to run against a non-demo live database or one containing web-registered real teams."""
+    if not game.demo and not allow_sandbox:
+        raise RuntimeError("seed_demo() refused: cannot write sample teams into a live non-demo database.")
+    if game.db.scalar("SELECT COUNT(*) FROM registrations WHERE source = 'web'", default=0) > 0:
+        raise RuntimeError("seed_demo() refused: database already contains real web-registered teams.")
     tiers = ["beginner", "intermediate", "advanced"]
     for n in range(1, teams + 1):
         game.add_team("T%02d" % n, team_name(n - 1), member_names(n), "", tiers[n % 3], pin="%04d" % (1000 + n), seat="Z%d-%02d" % ((n - 1) % 5 + 1, n))
-        game.db.execute("INSERT OR REPLACE INTO registrations (team_id, college, source, created_at) VALUES (?, ?, 'seed', ?)", ("T%02d" % n, COLLEGES[n % len(COLLEGES)], game.now()))
+        game.db.execute("INSERT OR REPLACE INTO registrations (team_id, college, college_1, college_2, source, created_at) VALUES (?, ?, ?, ?, 'seed', ?)",
+                        ("T%02d" % n, COLLEGES[n % len(COLLEGES)], COLLEGES[n % len(COLLEGES)], COLLEGES[n % len(COLLEGES)], game.now()))
     info = game.assign_roles(seed=seed, zones=zones)
     seats = {}
     for row in game.db.query("SELECT id, zone FROM teams ORDER BY zone, id"):

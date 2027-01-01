@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS teams (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT NOT NULL DEFAULT '[]', contact TEXT NOT NULL DEFAULT '',
   tier TEXT NOT NULL DEFAULT 'intermediate', zone INTEGER, pin TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'crewmate', ally TEXT, status TEXT NOT NULL DEFAULT 'active',
-  ejected_round INTEGER, withdrawn_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL
+  ejected_round INTEGER, withdrawn_round INTEGER, seat TEXT NOT NULL DEFAULT '', doctor TEXT, doctor_at REAL,
+  verified_at REAL, verified_by TEXT, checked_in_at REAL, checked_in_by TEXT
 );
 CREATE TABLE IF NOT EXISTS staff (
   username TEXT PRIMARY KEY, role TEXT NOT NULL, zone INTEGER, pw_hash TEXT NOT NULL, salt TEXT NOT NULL
@@ -117,7 +118,8 @@ CREATE INDEX IF NOT EXISTS idx_audit_actor_kind ON audit_log (actor, kind, ts);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- Contact details from the public registration page. Admin-only: no team, moderator or projector view reads this table.
 CREATE TABLE IF NOT EXISTS registrations (
-  team_id TEXT PRIMARY KEY, college TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emails TEXT NOT NULL DEFAULT '[]',
+  team_id TEXT PRIMARY KEY, college TEXT NOT NULL DEFAULT '', college_1 TEXT NOT NULL DEFAULT '', college_2 TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '', emails TEXT NOT NULL DEFAULT '[]',
   zone_pref INTEGER, consent INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'web', created_at REAL NOT NULL
 );
 -- A team's code when it works in the browser instead of with the ship client. One row per file; the version moves on every save, every
@@ -131,6 +133,13 @@ CREATE TABLE IF NOT EXISTS workspace_files (
   version INTEGER NOT NULL DEFAULT 1, updated_at REAL NOT NULL, origin TEXT NOT NULL DEFAULT 'release',   -- release | edit | patch | revert
   PRIMARY KEY (team_id, round_no, path)
 );
+CREATE TABLE IF NOT EXISTS security_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, team_id TEXT NOT NULL, zone INTEGER, round_no INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+  dismissed_at REAL, dismissed_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_security_team ON security_events (team_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_security_dismissed ON security_events (dismissed_at, created_at DESC);
 """
 
 
@@ -141,6 +150,12 @@ ADDED_COLUMNS = (
     ("submissions", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "language", "TEXT NOT NULL DEFAULT 'python'"),
     ("workspaces", "last_run_at", "REAL"),
+    ("registrations", "college_1", "TEXT NOT NULL DEFAULT ''"),
+    ("registrations", "college_2", "TEXT NOT NULL DEFAULT ''"),
+    ("teams", "verified_at", "REAL"),
+    ("teams", "verified_by", "TEXT"),
+    ("teams", "checked_in_at", "REAL"),
+    ("teams", "checked_in_by", "TEXT"),
 )
 
 

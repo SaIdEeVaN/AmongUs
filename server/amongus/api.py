@@ -36,7 +36,7 @@ def team_url(request):
     return str(url).rstrip("/")
 
 
-def build_router(game):
+def build_router(game, sandbox_mgr=None):
     router = APIRouter(prefix="/api")
     views = ViewCache(game, float(config.env("VIEW_CACHE", "1.0")))
 
@@ -127,8 +127,13 @@ def build_router(game):
     # ------------------------------------------------------------------------------------ team
     @router.get("/state")
     def state(s=Depends(team_session)):
+        game.note_team_seen(s["subject"])
         # Two members of a team, and every refetch after a nudge, share one build of the team's state.
         return JSONResponse(views.get(("state", s["subject"]), lambda: game.team_state(s["subject"])))
+
+    @router.post("/security/event")
+    def security_event(body: dict = Body(...), s=Depends(team_session)):
+        return game.record_security_event(s["subject"], body.get("kind"), body.get("detail", ""))
 
     @router.get("/inbox")
     def inbox(s=Depends(team_session)):
@@ -183,9 +188,7 @@ def build_router(game):
     def backchannel_send(body: dict = Body(...), s=Depends(team_session)):
         return game.send_backchannel(s["subject"], body.get("text", ""))
 
-    @router.post("/role/detective")
-    def detective(body: dict = Body(...), s=Depends(team_session)):
-        return game.use_detective(s["subject"], body.get("module"))
+    # (POST /api/role/detective removed — only Crewmates and Impostors remain)
 
     @router.get("/tools/scan")
     def scan(s=Depends(team_session)):
@@ -430,11 +433,58 @@ def build_router(game):
 
     @router.post("/admin/roles/assign")
     def admin_assign(body: dict = Body(default={}), s=Depends(admin_only)):
-        return game.assign_roles(body.get("seed") or None, body.get("zones"), body.get("impostors"), s["subject"], body.get("detectives"))
+        if body.get("detectives") not in (None, "", 0, "0"):
+            raise GameError("The Detective role has been removed. Only Crewmates and Impostors are assigned.")
+        return game.assign_roles(body.get("seed") or None, body.get("zones"), body.get("impostors"), s["subject"],
+                                 preserve_zones=bool(body.get("preserve_zones")))
 
     @router.post("/admin/roles/preview")
     def admin_preview(body: dict = Body(default={}), s=Depends(admin_only)):
-        return game.preview_roles(body.get("zones"), body.get("impostors"), body.get("detectives"))
+        if body.get("detectives") not in (None, "", 0, "0"):
+            raise GameError("The Detective role has been removed. Only Crewmates and Impostors are assigned.")
+        return game.preview_roles(body.get("zones"), body.get("impostors"), preserve_zones=bool(body.get("preserve_zones")))
+
+    @router.post("/admin/teams/{team_id}/verify")
+    def admin_verify_team(team_id: str, body: dict = Body(default={}), s=Depends(admin_only)):
+        return game.set_team_verified(team_id, body.get("verified", True), s["subject"])
+
+    @router.post("/admin/teams/{team_id}/checkin")
+    def admin_checkin_team(team_id: str, body: dict = Body(default={}), s=Depends(admin_only)):
+        return game.set_team_checked_in(team_id, body.get("checked_in", True), s["subject"])
+
+    @router.post("/admin/teams/{team_id}/tier")
+    def admin_team_tier(team_id: str, body: dict = Body(...), s=Depends(admin_only)):
+        return game.set_team_tier(team_id, body.get("tier"), s["subject"])
+
+    @router.post("/admin/teams/{team_id}/zone")
+    def admin_team_zone(team_id: str, body: dict = Body(...), s=Depends(admin_only)):
+        return game.set_team_zone(team_id, body.get("zone"), s["subject"])
+
+    @router.get("/admin/sandbox/status")
+    def admin_sandbox_status(s=Depends(admin_only)):
+        if not sandbox_mgr:
+            raise GameError("Sandbox manager is unavailable.", 503)
+        return sandbox_mgr.status()
+
+    @router.get("/admin/security")
+    def admin_security(limit: int = Query(250, ge=1, le=500), s=Depends(admin_only)):
+        return game.security_overview(limit=limit)
+
+    @router.post("/admin/security/{event_id}/dismiss")
+    def admin_security_dismiss(event_id: RowId, s=Depends(admin_only)):
+        return game.dismiss_security_event(event_id, s["subject"])
+
+    @router.post("/admin/sandbox/seed")
+    def admin_sandbox_seed(body: dict = Body(default={}), s=Depends(admin_only)):
+        if not sandbox_mgr:
+            raise GameError("Sandbox manager is unavailable.", 503)
+        return sandbox_mgr.seed(body.get("teams", 24), body.get("zones"), body.get("seed", "sandbox"))
+
+    @router.post("/admin/sandbox/reset")
+    def admin_sandbox_reset(s=Depends(admin_only)):
+        if not sandbox_mgr:
+            raise GameError("Sandbox manager is unavailable.", 503)
+        return sandbox_mgr.reset()
 
     @router.post("/admin/teams")
     def admin_teams(body: dict = Body(...), s=Depends(admin_only)):
