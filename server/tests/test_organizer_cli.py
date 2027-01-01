@@ -108,14 +108,7 @@ def test_a_failed_docker_run_is_a_scoring_error_not_a_zero(world, monkeypatch):
 
 
 def test_failing_tests_inside_the_container_are_still_a_result(monkeypatch, tmp_path):
-    real = subprocess.run
-
-    def docker_fails(command, **kwargs):
-        if command[0] == "docker":
-            return subprocess.CompletedProcess(command, 1, "", "")
-        return real(command, **kwargs)
-
-    monkeypatch.setattr(sandbox.subprocess, "run", docker_fails)
+    monkeypatch.setattr(sandbox.subprocess, "run", lambda command, **kw: subprocess.CompletedProcess(command, 1, "", ""))
     assert sandbox.DockerRunner().run(tmp_path, ["tests"]) == {}
 
 
