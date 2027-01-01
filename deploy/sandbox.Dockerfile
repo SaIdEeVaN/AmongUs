@@ -21,4 +21,9 @@ COPY challenge/langs/java/testkit /opt/amongus/javakit-src/testkit
 RUN mkdir -p /opt/amongus/javakit \
  && javac --release 17 -nowarn -d /opt/amongus/javakit /opt/amongus/javakit-src/testkit/*.java \
  && java -version
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin sandbox \
+ && mkdir -p /work \
+ && chown sandbox:sandbox /work
+
 WORKDIR /work
+USER sandbox

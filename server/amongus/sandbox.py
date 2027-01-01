@@ -8,6 +8,7 @@ Defences, in order:
      (development and the public demo) applies rlimits but is NOT a security boundary;
   4. every submission runs three times and the median result counts, so a flaky test cannot decide a round.
 """
+import csv
 import io
 import os
 import shutil
@@ -368,33 +369,112 @@ class DockerRunner:
 
     def _docker(self, tree, inner, timeout, memory_mb=None, cpus=1):
         name = "amongus-" + uuid.uuid4().hex[:12]
+        tree = os.path.realpath(os.fspath(tree))
+
+        def restore_windows_access():
+            if os.name != "nt":
+                return
+
+            identity = subprocess.run(
+                ["whoami", "/user", "/fo", "csv", "/nh"],
+                capture_output=True, text=True, check=True,
+            )
+            rows = list(csv.reader(identity.stdout.splitlines()))
+            if not rows or len(rows[0]) < 2:
+                raise RuntimeError("Could not determine Windows user SID.")
+            sid = rows[0][1].strip()
+            if not sid.startswith("S-1-"):
+                raise RuntimeError("Could not determine Windows user SID.")
+
+            subprocess.run(
+                ["icacls", tree, "/grant:r", f"*{sid}:(OI)(CI)F", "/T", "/C"],
+                capture_output=True, text=True, check=True,
+            )
+
         command = [
             "docker", "run", "--rm", "--name", name, "--network", "none",
-            "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB), "--cpus", str(cpus), "--pids-limit", "128",
+            "--memory", "%dm" % (memory_mb or config.SANDBOX_MEMORY_MB),
+            "--cpus", str(cpus), "--pids-limit", "128",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--read-only", "--tmpfs", "/tmp:rw,size=64m",
-            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONHASHSEED=0",
+            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-e", "PYTHONHASHSEED=0",
         ]
-        if hasattr(os, "getuid"):  # run as the server's own user, never root, so only /work is writable
+
+        if hasattr(os, "getuid"):
             command += ["--user", "%d:%d" % (os.getuid(), os.getgid())]
-        command += ["-v", "%s:/work" % tree, "-w", "/work", self.image, *inner]
+        else:
+            command += ["--user", "10001:10001"]
+
+        command += ["-v", tree + ":/work", "-w", "/work", self.image, *inner]
+
+        done = None
+        timed_out = False
+        startup_error = None
+        kill_error = None
+
         try:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=timeout + 10)
+            done = subprocess.run(
+                command, capture_output=True, text=True, timeout=timeout + 10
+            )
         except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "kill", name], capture_output=True)
-            return None
+            timed_out = True
+            try:
+                subprocess.run(
+                    ["docker", "kill", name],
+                    capture_output=True, text=True, check=True, timeout=10,
+                )
+            except (OSError, subprocess.SubprocessError) as error:
+                kill_error = error
         except OSError as error:
-            raise SandboxUnavailable("Docker could not be started: %s" % error) from error
-        if done.returncode == 125:  # docker itself failed (no image, daemon down): the tests never ran, so there is no result to record
-            raise SandboxUnavailable("the sandbox did not start: %s" % (done.stderr.strip()[:300] or "docker run failed"))
+            startup_error = error
+
+        restore_error = None
+        try:
+            restore_windows_access()
+        except Exception as error:
+            restore_error = error
+
+        if startup_error is not None:
+            message = "Docker could not be started: %s" % startup_error
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message) from startup_error
+
+        if done is not None and done.returncode == 125:
+            message = "the sandbox did not start: %s" % (
+                done.stderr.strip()[:300] or "docker run failed"
+            )
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message)
+
+        if kill_error is not None:
+            message = "Docker timed out and could not be stopped: %s" % kill_error
+            if restore_error is not None:
+                message += "; workspace permission recovery also failed: %s" % restore_error
+            raise SandboxUnavailable(message) from kill_error
+
+        if restore_error is not None:
+            raise SandboxUnavailable(
+                "Could not restore workspace permissions: %s" % restore_error
+            ) from restore_error
+
+        if timed_out:
+            return None
+
         return done
 
     def run(self, tree, targets, timeout=None):
         timeout = timeout or config.SANDBOX_TIMEOUT
+        report = Path(tree) / ".junit.xml"
+        if report.exists():
+            report.unlink()
         inner = ["python", "-m", "pytest", "--continue-on-collection-errors", "--junitxml", "/work/.junit.xml",
                  *_pytest_limits(timeout), *targets]
-        self._docker(str(tree), inner, timeout)
-        return parse_junit(Path(tree) / ".junit.xml")
+        if self._docker(str(tree), inner, timeout) is None:
+            return {}
+        return parse_junit(report)
 
     def run_compiled(self, pack, tree, targets, only=None, repeat=1, timeout=None):
         """The judge inside the container. Java: the image holds a JDK and the compiled test kit in /opt/amongus/javakit.
@@ -411,8 +491,9 @@ class DockerRunner:
         out = Path(tree) / ".results.json"
         if out.exists():
             out.unlink()
-        self._docker(str(tree), inner, timeout + 15, memory_mb=max(config.SANDBOX_MEMORY_MB_COMPILED, langs.memory_mb(pack.language)),
-                     cpus=config.SANDBOX_CPUS_COMPILED)
+        if self._docker(str(tree), inner, timeout + 15, memory_mb=max(config.SANDBOX_MEMORY_MB_COMPILED, langs.memory_mb(pack.language)),
+                        cpus=config.SANDBOX_CPUS_COMPILED) is None:
+            return {}, {}
         return langs.read_results(out, pack.translator, repeat)
 
     def lint(self, tree):
