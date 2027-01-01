@@ -33,8 +33,14 @@ Open **PowerShell as Administrator** and run:
   -PackDir C:\secure\private-pack `
   -DataDir C:\amongus-data `
   -StandbyDir E:\amongus-backup `
+  -ServiceAccount .\AmongUsSvc `
+  -LockPermissions `
   -Runner docker
 ```
+
+Passing `-ServiceAccount` avoids running the server as `LocalSystem` (you will be prompted securely for the account password; it is never printed to logs). Passing `-LockPermissions` disables inherited ACLs on `DataDir` and `LogDir` via `icacls /inheritance:r` and grants full control only to `SYSTEM`, `Administrators`, and the service account.
+
+Ensure the dedicated account has the **Log on as a service** right, read access to `PackDir` and the repo, and access to Docker (`docker-users` group when using Docker Desktop) before starting the service.
 
 The script installs the service without starting it so you can double-check settings first.
 
