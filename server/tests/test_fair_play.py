@@ -349,6 +349,123 @@ def test_a_pressed_buzzer_stays_pressed(world):
     assert world.get(world.team("T01"), "/api/state").json()["tools"]["buzzer"] is True
 
 
+def test_overlapping_buzzers_keep_max_until_rt_and_clock_keeps_running(world):
+    world.start()
+    # T02 buzzes first (rt=300), then T01 (rt=340); T01 sorts before T02 by PK.
+    world.at(300)
+    assert world.post(world.team("T02"), "/api/tools/buzzer").status_code == 200
+    world.at(340)
+    assert world.post(world.team("T01"), "/api/tools/buzzer").status_code == 200
+
+    # Clock keeps running normally during a huddle.
+    world.clock.t += 10
+    state = world.get(world.team("T05"), "/api/state").json()
+    assert state["event"]["paused"] is False
+    assert state["event"]["rt"] == pytest.approx(350, abs=1)
+    assert state["huddle"]["until_rt"] == pytest.approx(400, abs=1)
+
+    # After T02's huddle expires, T01's later huddle remains active.
+    world.at(365)
+    assert world.get(world.team("T05"), "/api/state").json()["huddle"]["until_rt"] == pytest.approx(400, abs=1)
+    world.at(405)
+    assert world.get(world.team("T05"), "/api/state").json()["huddle"] is None
+
+
+def test_buzzer_rejected_while_paused_and_at_or_after_hard_stop(world):
+    world.start()
+    world.at(100)
+    assert world.post(world.staff("admin"), "/api/admin/round/pause").status_code == 200
+    paused = world.post(world.team("T01"), "/api/tools/buzzer")
+    assert paused.status_code == 409
+    assert world.game.db.scalar("SELECT COUNT(*) FROM buzzers", default=0) == 0
+    assert world.get(world.team("T01"), "/api/state").json()["tools"]["buzzer"] is False
+
+    # Rejected press while paused did not consume the team's once-per-game buzzer.
+    assert world.post(world.staff("admin"), "/api/admin/round/resume").status_code == 200
+    assert world.post(world.team("T01"), "/api/tools/buzzer").status_code == 200
+    assert world.post(world.team("T01"), "/api/tools/buzzer").status_code == 409
+
+    # Reject at and after HARD_STOP (voting/resolution included).
+    world.at(config.HARD_STOP)
+    assert world.post(world.team("T02"), "/api/tools/buzzer").status_code == 409
+    world.at(config.VOTING_AT + 10)
+    assert world.post(world.team("T02"), "/api/tools/buzzer").status_code == 409
+    assert world.game.db.scalar("SELECT COUNT(*) FROM buzzers", default=0) == 1
+
+
+def test_reactor_fixed_count_ignores_completed_events_and_dedupes_teams(world):
+    world.game.db.execute("UPDATE event SET round_no = 2, status = 'break' WHERE id = 1")
+    world.start(3)
+    critical = next(e for e in world.pack.menu(3) if e["tier"] == "critical")
+    fast, slow = world.with_role("crewmate")[:2]
+
+    # Window 1 meltdown, fixed by fast.
+    _imp1, event1 = queue(world, critical["id"], 0)
+    world.at(241)
+    world.post(world.team(fast), "/api/ship/applied", {"event": event1, "status": "applied"})
+    assert upload(world, fast, critical["detect"], "reactor-check").json()["fixed"] is True
+    assert world.client.get("/api/projector").json()["reactor"][0]["fixed"] == 1
+
+    # Window 1 meltdown expires and settles.
+    world.at(240 + config.REACTOR_COUNTDOWN + 5)
+    assert world.client.get("/api/projector").json()["reactor"] == []
+
+    # Window 2 meltdown: fixed count must start at 0, not include window 1's fix.
+    # Two Impostors drop simultaneously in window 2 so we also verify distinct-team counting.
+    world.clock.t += 15
+    _imp2, event2 = queue(world, critical["id"], 1)
+    _imp3, event3 = queue(world, critical["id"], 2)
+    world.at(541)
+    alerts = world.client.get("/api/projector").json()["reactor"]
+    assert len(alerts) == 1 and alerts[0]["count"] == 2 and alerts[0]["fixed"] == 0
+
+    for event in (event2, event3):
+        world.post(world.team(fast), "/api/ship/applied", {"event": event, "status": "applied"})
+    assert upload(world, fast, critical["detect"], "reactor-check").json()["fixed"] is True
+    assert world.client.get("/api/projector").json()["reactor"][0]["fixed"] == 1
+
+    # After window 2 expires, scoring counts one reactor_fix/reactor_penalty per bug.
+    world.at(540 + config.REACTOR_COUNTDOWN + 5)
+    rows = world.game.db.query("SELECT team_id, category FROM scores WHERE team_id IN (?, ?)", (fast, slow))
+    assert [r["category"] for r in rows if r["team_id"] == fast].count("reactor_fix") == 1
+    assert [r["category"] for r in rows if r["team_id"] == slow].count("reactor_penalty") == 1
+
+
+def test_reactor_check_rejected_while_paused_and_countdown_freezes(world):
+    world.game.db.execute("UPDATE event SET round_no = 2, status = 'break' WHERE id = 1")
+    world.start(3)
+    critical = next(e for e in world.pack.menu(3) if e["tier"] == "critical")
+    _imp, event = queue(world, critical["id"])
+    fast, ws_team = world.with_role("crewmate")[:2]
+    assert world.post(world.team(ws_team), "/api/workspace/open").status_code == 200
+    world.at(241)
+    world.post(world.team(fast), "/api/ship/applied", {"event": event, "status": "applied"})
+
+    world.at(300)
+    assert world.post(world.staff("admin"), "/api/admin/round/pause").status_code == 200
+    world.clock.t += config.REACTOR_COUNTDOWN + 60
+    assert world.game.tick() is False
+
+    # Countdown and alarm remain frozen while paused.
+    alerts = world.client.get("/api/projector").json()["reactor"]
+    assert len(alerts) == 1 and alerts[0]["ends_rt"] == 240 + config.REACTOR_COUNTDOWN
+
+    # Check rejected with 409 and no side effects (neither reactor row nor cooldown).
+    ship_check = upload(world, fast, critical["detect"], "reactor-check")
+    assert ship_check.status_code == 409
+    assert ship_check.json()["error"] == "The clock is paused."
+    ws_check = world.post(world.team(ws_team), "/api/workspace/reactor")
+    assert ws_check.status_code == 409
+    assert ws_check.json()["error"] == "The clock is paused."
+    assert world.game.db.scalar("SELECT COUNT(*) FROM reactor", default=0) == 0
+
+    # Resume: check succeeds immediately without waiting for cooldown.
+    assert world.post(world.staff("admin"), "/api/admin/round/resume").status_code == 200
+    resumed = upload(world, fast, critical["detect"], "reactor-check")
+    assert resumed.status_code == 200 and resumed.json()["fixed"] is True
+    assert world.game.db.scalar("SELECT COUNT(*) FROM reactor", default=0) == 1
+
+
 @pytest.mark.parametrize("path, body, who", [
     ("/api/admin/adjust", {"team": "T01", "points": "1e999", "reason": "typo"}, "admin"),
     ("/api/admin/adjust", {"team": "T01", "points": 99999, "reason": "typo"}, "admin"),

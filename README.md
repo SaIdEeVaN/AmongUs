@@ -304,3 +304,5 @@ submission; a full lite event through the finale.
 Encrypted pre-staging of the next release (releases unlock at the start of each round instead)
 and per-zone leaderboards beyond the top five on the projector. See `docs/DECISIONS.md`
 for every interpretation made and the questions that still need an organizer's answer.
+
+*Note: Root `npm run dev` / `npm run build` target `portal/`; use `npm run prototype:dev` / `npm run prototype:build` for the parked root TypeScript prototype.*

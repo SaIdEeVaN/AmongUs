@@ -378,6 +378,7 @@ def test_vet_accepts_a_small_edit_to_an_editable_file():
     (diff(body="-    x = 1\n+    open('f').read()\n"), "blocked construct"),
     (diff(body="-    x = 1\n" + "+    y = 1\n" * 16), "limit is 15"),
     ("diff --git a/x b/y\nrename from x\nrename to y\n--- a/x\n+++ b/y\n", "not a plain text edit"),
+    ("diff --git a/orbitmart/billing.py b/orbitmart/billing.py\n--- a/orbitmart/billing.py\n+++ orbitmart/billing.py\n@@ -1 +1 @@\n-    x = 1\n+    x = 2\n", "invalid file header"),
 ])
 def test_vet_rejects_unsafe_patches(text, reason):
     result = vet.vet_diff(text, EDITABLE)

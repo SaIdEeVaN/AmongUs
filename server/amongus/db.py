@@ -1,6 +1,7 @@
 """SQLite in WAL mode behind one lock. One process serves 60 clients, so a single connection is plenty
 and keeps every read-modify-write trivially atomic. The audit log is append-only, enforced by triggers.
 """
+import hashlib
 import json
 import sqlite3
 import threading
@@ -80,7 +81,8 @@ CREATE TABLE IF NOT EXISTS scores (
 );
 CREATE INDEX IF NOT EXISTS idx_scores_team ON scores (team_id, round_no);
 CREATE TABLE IF NOT EXISTS audit_log (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT, data TEXT
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, actor TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT, data TEXT,
+  prev_hash TEXT, entry_hash TEXT
 );
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
@@ -113,6 +115,23 @@ CREATE TABLE IF NOT EXISTS disputes (
   id INTEGER PRIMARY KEY AUTOINCREMENT, round_no INTEGER, team_id TEXT, zone INTEGER, text TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'open', ruling TEXT, logged_by TEXT, at REAL, ruled_by TEXT, ruled_at REAL
 );
+CREATE TABLE IF NOT EXISTS disciplinary_incidents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  team_id TEXT NOT NULL,
+  incident_no INTEGER NOT NULL,
+  round_no INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  action TEXT NOT NULL,
+  penalty_points REAL,
+  suspension_rounds INTEGER,
+  suspension_start_round INTEGER,
+  suspension_until_round INTEGER,
+  logged_by TEXT NOT NULL,
+  at REAL NOT NULL,
+  UNIQUE(team_id, incident_no)
+);
+CREATE INDEX IF NOT EXISTS idx_incidents_team
+ON disciplinary_incidents (team_id, incident_no);
 -- the team state counts a team's `ship test` runs for the round: without this it would scan the whole log on every poll
 CREATE INDEX IF NOT EXISTS idx_audit_actor_kind ON audit_log (actor, kind, ts);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -156,6 +175,11 @@ ADDED_COLUMNS = (
     ("teams", "verified_by", "TEXT"),
     ("teams", "checked_in_at", "REAL"),
     ("teams", "checked_in_by", "TEXT"),
+    ("teams", "suspended_until_round", "INTEGER"),
+    ("disciplinary_incidents", "suspension_start_round", "INTEGER"),
+    ("disciplinary_incidents", "suspension_until_round", "INTEGER"),
+    ("audit_log", "prev_hash", "TEXT"),
+    ("audit_log", "entry_hash", "TEXT"),
 )
 
 
@@ -167,6 +191,20 @@ def loads(text, default=None):
     if text in (None, ""):
         return default
     return json.loads(text)
+
+
+def compute_audit_hash(prev_hash, ts, actor, kind, subject, data_json):
+    """Deterministic SHA-256 chain hash over canonical audit_log fields."""
+    payload = {
+        "prev_hash": prev_hash,
+        "ts": ts,
+        "actor": actor,
+        "kind": kind,
+        "subject": subject,
+        "data": data_json,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 class Database:
@@ -270,10 +308,95 @@ class Database:
                     self.conn.execute("COMMIT")
 
     def audit(self, actor, kind, subject=None, data=None):
-        self.execute(
-            "INSERT INTO audit_log (ts, actor, kind, subject, data) VALUES (?, ?, ?, ?, ?)",
-            (self.now(), actor, kind, subject, dumps(data) if data is not None else None),
-        )
+        with self.lock:
+            row = self.conn.execute(
+                "SELECT entry_hash FROM audit_log WHERE entry_hash IS NOT NULL ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            prev_hash = row[0] if row else None
+            ts = self.now()
+            data_json = dumps(data) if data is not None else None
+            entry_hash = compute_audit_hash(prev_hash, ts, actor, kind, subject, data_json)
+            self.conn.execute(
+                "INSERT INTO audit_log (ts, actor, kind, subject, data, prev_hash, entry_hash) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (ts, actor, kind, subject, data_json, prev_hash, entry_hash),
+            )
+
+    def verify_audit_chain(self, limit=None):
+        """Verify SHA-256 linkage across chained audit_log rows (or the newest `limit` rows).
+        Legacy rows written before hash-chaining (entry_hash IS NULL) are counted separately.
+        """
+        with self.lock:
+            if limit is None:
+                rows = self.conn.execute(
+                    "SELECT id, ts, actor, kind, subject, data, prev_hash, entry_hash "
+                    "FROM audit_log ORDER BY id ASC"
+                ).fetchall()
+            else:
+                tail = self.conn.execute(
+                    "SELECT id, ts, actor, kind, subject, data, prev_hash, entry_hash "
+                    "FROM audit_log ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+                rows = list(reversed(tail))
+
+        legacy_unhashed = 0
+        checked = 0
+        expected_prev = None
+        seen_chain_start = False
+
+        for row in rows:
+            row_id, ts, actor, kind, subject, data_json, prev_hash, entry_hash = tuple(row)
+            if entry_hash is None:
+                if seen_chain_start:
+                    return {
+                        "valid": False,
+                        "checked": checked,
+                        "legacy_unhashed": legacy_unhashed,
+                        "broken_id": row_id,
+                        "reason": "unhashed row after chain started",
+                    }
+                legacy_unhashed += 1
+                continue
+
+            if not seen_chain_start:
+                seen_chain_start = True
+                if limit is None and prev_hash is not None:
+                    return {
+                        "valid": False,
+                        "checked": checked,
+                        "legacy_unhashed": legacy_unhashed,
+                        "broken_id": row_id,
+                        "reason": "chain genesis prev_hash is not null",
+                    }
+            elif prev_hash != expected_prev:
+                return {
+                    "valid": False,
+                    "checked": checked,
+                    "legacy_unhashed": legacy_unhashed,
+                    "broken_id": row_id,
+                    "reason": "prev_hash mismatch",
+                }
+
+            recomputed = compute_audit_hash(prev_hash, ts, actor, kind, subject, data_json)
+            if entry_hash != recomputed:
+                return {
+                    "valid": False,
+                    "checked": checked,
+                    "legacy_unhashed": legacy_unhashed,
+                    "broken_id": row_id,
+                    "reason": "entry_hash mismatch",
+                }
+            expected_prev = entry_hash
+            checked += 1
+
+        return {
+            "valid": True,
+            "checked": checked,
+            "legacy_unhashed": legacy_unhashed,
+            "broken_id": None,
+            "reason": None,
+        }
 
     def backup(self, destination):
         """Consistent online copy: safe while the server is running."""

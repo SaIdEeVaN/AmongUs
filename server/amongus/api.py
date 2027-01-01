@@ -513,7 +513,15 @@ def build_router(game, sandbox_mgr=None):
     def admin_adjust(body: dict = Body(...), s=Depends(judge_or_admin)):
         game.adjust_score(body.get("team"), body.get("points"), body.get("reason", ""), s["subject"], body.get("category", "adjust"))
         return {"ok": True}
-
+    @router.post("/admin/incidents")
+    def admin_incident(body: dict = Body(...), s=Depends(judge_or_admin)):
+        return game.record_incident(
+            body.get("team"),
+            body.get("description", ""),
+            s["subject"],
+            body.get("penalty_points"),
+            body.get("suspension_rounds"),
+        )
     @router.post("/admin/override")
     def admin_override(body: dict = Body(...), s=Depends(judge_or_admin)):
         game.override_test(number_in(body.get("round"), "The round", whole=True), body.get("team") or None, body.get("test"), bool(body.get("pass")), body.get("reason", ""), s["subject"])
@@ -536,6 +544,10 @@ def build_router(game, sandbox_mgr=None):
     @router.get("/admin/audit")
     def admin_audit(limit: int = Query(200, ge=0, le=MAX_ID), s=Depends(judge_or_admin)):
         return {"rows": game.db.query("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (min(limit, 1000),))}
+
+    @router.get("/admin/audit/verify")
+    def admin_audit_verify(limit: int = Query(0, ge=0, le=MAX_ID), s=Depends(judge_or_admin)):
+        return game.db.verify_audit_chain(limit=limit or None)
 
     @router.get("/admin/disputes")
     def admin_disputes(s=Depends(judge_or_admin)):

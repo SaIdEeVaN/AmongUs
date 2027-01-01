@@ -7,9 +7,12 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "npm --prefix portal run dev",
+    "build": "npm --prefix portal run build",
+    "preview": "npm --prefix portal run preview",
+    "prototype:dev": "vite",
+    "prototype:build": "tsc -b && vite build",
+    "prototype:preview": "vite preview",
     "test": "node --test \"src/**/*.test.mjs\""
   },
   "dependencies": {

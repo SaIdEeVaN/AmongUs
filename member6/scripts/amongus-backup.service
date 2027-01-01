@@ -1,0 +1,14 @@
+[Unit]
+Description=Among Us Live Member 6 SQLite WAL online backup snapshot
+After=local-fs.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/amongus-m6
+ExecStart=/opt/amongus-m6/.venv/bin/python /opt/amongus-m6/scripts/backup_sqlite.py --once --db /opt/amongus-m6/data/amongus_m6.db --backup-dir /opt/amongus-m6/data/backups --retention 60 --verify-after-backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/amongus-m6/data/backups
+ReadOnlyPaths=/opt/amongus-m6/data

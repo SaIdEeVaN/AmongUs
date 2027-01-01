@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Among Us Live Member 6 SQLite backup every 60 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Persistent=true
+Unit=amongus-backup.service
+
+[Install]
+WantedBy=timers.target

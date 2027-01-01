@@ -22,8 +22,12 @@ class ActionsMixin:
 
     def _in_play(self, team_id):
         team = self.team(team_id)
+        if team["status"] == "suspended":
+            raise GameError("This team is temporarily suspended.", 403)
+        if team["status"] == "withdrawn":
+            raise GameError("This team has been withdrawn.", 403)
         if team["status"] != "active":
-            raise GameError("This team has been withdrawn." if team["status"] == "withdrawn" else "Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
+            raise GameError("Ejected teams are ghosts: no sabotage, no votes and no patches.", 403)
         return team
 
     def _uses(self, team_id, kind, round_no=None):
@@ -100,6 +104,14 @@ class ActionsMixin:
                          "visible": entry["visible"], "locked": locked})
         events = self.db.query("SELECT id, kind, patch_id, tier, status, window, module, title, release_rt, heat FROM sabotage_events WHERE round_no = ? AND team_id = ? ORDER BY id", (number, team_id))
         heat = self.heat_totals(number).get(team_id, 0)
+        last_stand_available = (
+            ev["status"] == "running"
+            and not ev["paused_at"]
+            and team["status"] == "active"
+            and nxt is not None
+            and number == config.LAST_STAND_ROUND
+            and self._uses(team_id, "last_stand") == 0
+        )
         return {
             "open": why is None, "reason": why, "round": number,
             "budget": {"used": budget_used, "total": config.SABOTAGE_BUDGET},
@@ -109,7 +121,7 @@ class ActionsMixin:
             "wildcard": {"used": self._wildcard_event(team_id) is not None, "limit": config.WILDCARD_MAX_LINES},
             "vent_used": self._uses(team_id, "vent") > 0,
             "reactor_used": reactor_used,
-            "last_stand": {"round": config.LAST_STAND_ROUND, "available": number == config.LAST_STAND_ROUND and self._uses(team_id, "last_stand") == 0},
+            "last_stand": {"round": config.LAST_STAND_ROUND, "available": last_stand_available},
             "smear": {"used": self._uses(team_id, "smear") > 0, "cost": config.SMEAR_COST},
             "heat": {"total": heat, "level": level_for_heat(heat) if heat else 0},
             "queue": events,
@@ -357,6 +369,10 @@ class ActionsMixin:
     def press_buzzer(self, team_id):
         team = self._in_play(team_id)
         ev, rt = self._running()
+        if ev["paused_at"]:
+            raise GameError("The clock is paused.", 409)
+        if rt >= config.HARD_STOP:
+            raise GameError("The emergency buzzer closes at the hard stop.", 409)
         if self.db.one("SELECT 1 FROM buzzers WHERE team_id = ?", (team_id,)):
             raise GameError("One press per team per game.", 409)
         self.db.execute("INSERT INTO buzzers (round_no, team_id, zone, at, rt) VALUES (?, ?, ?, ?, ?)", (ev["round_no"], team_id, team["zone"], self.now(), rt))
@@ -512,9 +528,7 @@ class ActionsMixin:
     def ship_status(self, team_id):
         ev = self.event()
         row = self.round_row(ev["round_no"]) if ev["round_no"] else None
-        comms_down = False
-        if row and row["chaos"] == "comms_down" and row["chaos_at"] and ev["status"] == "running":
-            comms_down = (self.rt(ev) - (row["chaos_rt"] or 0)) < config.COMMS_DOWN_SECONDS
+        comms_down = bool(self.comms_down_remaining(ev))
         team = self.team(team_id)
         return {"now": self.now(), "round": ev["round_no"], "run": repr(row["started_at"]) if row else None, "status": ev["status"], "rt": self.rt(ev), "scale": ev["time_scale"],
                 "paused": bool(ev["paused_at"]), "comms_down": comms_down, "hard_stop": config.HARD_STOP,
@@ -597,6 +611,9 @@ class ActionsMixin:
         ev = self.event()
         if ev["status"] != "running":
             return
+        remaining = self.comms_down_remaining(ev)
+        if remaining:
+            raise GameError("Comms Down: running tests is disabled for %d s." % remaining, 409, {"retry_in": remaining})
         if not isinstance(modules or {}, dict) or not all(isinstance(s, dict) for s in (modules or {}).values()):
             raise GameError("Send the test counts per module.")
         clean = {m: {key: number_in(s.get(key, 0), "A test count", whole=True) for key in ("passed", "failed")}
@@ -696,6 +713,8 @@ class ActionsMixin:
             raise GameError("Uploads are switched off on this server.", 403)
         team = self._in_play(team_id)
         ev, rt = self._running()
+        if ev["paused_at"]:
+            raise GameError("The clock is paused.", 409)
         events = self.db.query("SELECT * FROM sabotage_events WHERE round_no = ? AND zone = ? AND kind = 'reactor' AND status = 'released'", (ev["round_no"], team["zone"]))
         live = [e for e in events if rt < e["release_rt"] + config.REACTOR_COUNTDOWN]
         if not live:
@@ -767,3 +786,122 @@ class ActionsMixin:
         self.add_points(team_id, category, points, reason, actor)
         self.db.audit(actor, "score_" + category, team_id, {"points": points, "reason": reason})
         self.touch()
+
+    @atomic
+    def record_incident(self, team_id, description, actor, penalty_points=None, suspension_rounds=None):
+        description = str(description or "").strip()[:500]
+        if not description:
+            raise GameError("An incident description is required.")
+
+        ev = self.event()
+        if ev["round_no"] < 1 or ev["finale_at"]:
+            raise GameError("Incidents can only be recorded during the event.", 409)
+
+        team = self.team(str(team_id or "").strip().upper())
+        if team["status"] in ("withdrawn", "ejected"):
+            raise GameError("This team is no longer eligible for disciplinary action.", 409)
+
+        incident_no = self.db.scalar(
+            "SELECT COUNT(*) FROM disciplinary_incidents WHERE team_id = ?",
+            (team["id"],), default=0
+        ) + 1
+
+        actions = {
+            1: "warning",
+            2: "point_penalty",
+            3: "suspension",
+            4: "disqualification",
+        }
+        action = actions[min(incident_no, 4)]
+
+        number = ev["round_no"] if ev["status"] == "running" else ev["round_no"] + 1
+        if number not in self.pack.rounds():
+            raise GameError("No remaining round is available for disciplinary action.", 409)
+        points = None
+        suspension_start = None
+        suspension_until = None
+
+        if action == "point_penalty":
+            points = number_in(penalty_points, "Penalty points")
+            if points <= 0 or points > 10000:
+                raise GameError("Penalty points must be between 0 and 10000.")
+
+        elif action == "suspension":
+            rounds = number_in(suspension_rounds, "Suspension rounds", whole=True)
+            if rounds < 1 or number + int(rounds) - 1 > self.pack.last_round():
+                raise GameError("Suspension must fit within the remaining event rounds.")
+            suspension_start = number
+            suspension_until = number + int(rounds) - 1
+
+            self.db.execute(
+                "UPDATE teams SET status = 'suspended', suspended_until_round = ? WHERE id = ?",
+                (suspension_until, team["id"])
+            )
+            self.db.execute(
+                "DELETE FROM sessions WHERE kind = 'team' AND subject = ?",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE sabotage_events SET status = 'rejected' "
+                "WHERE team_id = ? AND status IN ('pending_approval', 'queued')",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE ejections SET status = 'none', team_id = NULL "
+                "WHERE team_id = ? AND status = 'pending'",
+                (team["id"],)
+            )
+
+        elif action == "disqualification":
+            self.db.execute(
+                "UPDATE teams SET status = 'withdrawn', withdrawn_round = ? WHERE id = ?",
+                (number, team["id"])
+            )
+            self.db.execute(
+                "DELETE FROM sessions WHERE kind = 'team' AND subject = ?",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE sabotage_events SET status = 'rejected' "
+                "WHERE team_id = ? AND status IN ('pending_approval', 'queued')",
+                (team["id"],)
+            )
+            self.db.execute(
+                "UPDATE ejections SET status = 'none', team_id = NULL "
+                "WHERE team_id = ? AND status = 'pending'",
+                (team["id"],)
+            )
+
+        self.db.execute(
+            "INSERT INTO disciplinary_incidents "
+            "(team_id, incident_no, round_no, description, action, penalty_points, "
+            "suspension_rounds, suspension_start_round, suspension_until_round, logged_by, at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (team["id"], incident_no, number, description, action, points,
+             suspension_rounds if action == "suspension" else None,
+             suspension_start, suspension_until, actor, self.now())
+        )
+
+        if action == "point_penalty":
+            self.add_points(
+                team["id"], "penalty", -points, description, actor, round_no=number
+            )
+
+        self.db.audit(actor, "disciplinary_incident", team["id"], {
+            "incident_no": incident_no,
+            "action": action,
+            "description": description,
+            "penalty_points": points,
+            "suspension_start_round": suspension_start,
+            "suspension_until_round": suspension_until,
+        })
+
+        self.recompute_scores(ev["round_no"])
+        self.touch()
+
+        return {
+            "team": team["id"],
+            "incident_no": incident_no,
+            "action": action,
+            "round": number,
+        }

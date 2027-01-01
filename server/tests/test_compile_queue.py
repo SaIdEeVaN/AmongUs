@@ -308,3 +308,104 @@ def test_scoring_takes_priority_over_waiting_compiles(world, monkeypatch, stop_r
             compile_release.set()
             score_release.set()
             game.ws_shutdown()
+
+
+def test_comms_down_blocks_direct_queued_and_cached_runs_without_consuming_cooldown(world):
+    game = world.game
+    world.game.db.execute("UPDATE event SET round_no = 1, status = 'break' WHERE id = 1")
+    world.start(2)
+    snap1 = prepare(world, "T01")
+    snap2 = prepare(world, "T02")
+    calls = []
+
+    def compiler(language, number, files):
+        calls.append((language, number))
+        return {"rows": []}
+
+    game.visible_runner = compiler
+    try:
+        # Warm cache for T01 before Comms Down begins.
+        assert game.ws_run("T01") == {"rows": []}
+        assert len(calls) == 1
+
+        world.at(100)
+        assert world.post(world.staff("mc"), "/api/admin/chaos").json()["card"] == "comms_down"
+
+        cached_direct = world.post(world.team("T01"), "/api/workspace/run")
+        direct = world.post(world.team("T02"), "/api/workspace/run")
+        queued = world.post(world.team("T02"), QUEUE, snap2)
+        cached_queued = world.post(world.team("T01"), QUEUE, snap1)
+        for reply in (cached_direct, direct, queued, cached_queued):
+            assert reply.status_code == 409 and reply.json()["retry_in"] == config.COMMS_DOWN_SECONDS
+        assert len(calls) == 1
+        assert game.db.scalar("SELECT last_run_at FROM workspaces WHERE team_id = 'T02' AND round_no = 2") is None
+
+        # Once Comms Down expires, T02 runs without having lost its cooldown slot.
+        world.at(100 + config.COMMS_DOWN_SECONDS)
+        assert world.post(world.team("T02"), "/api/workspace/run").status_code == 200
+        # world.at() shifts round_started_at rather than the wall clock; step past T01's pre-Comms-Down cooldown.
+        world.clock.t += config.RUN_CODE_COOLDOWN + 1
+        assert world.post(world.team("T01"), "/api/workspace/run").status_code == 200
+        assert len(calls) == 2
+    finally:
+        game.ws_shutdown()
+
+
+def test_work_queued_before_comms_down_is_held_and_resumes_after(world, monkeypatch):
+    monkeypatch.setenv("AMONGUS_WORKERS", "1")
+    game = world.game
+    world.game.db.execute("UPDATE event SET round_no = 1, status = 'break' WHERE id = 1")
+    world.start(2)
+    snap1 = prepare(world, "T01")
+    snap2 = prepare(world, "T02")
+    compile_started, compile_release = threading.Event(), threading.Event()
+    calls = []
+
+    def compiler(language, number, files):
+        calls.append(len(calls) + 1)
+        if len(calls) == 1:
+            compile_started.set()
+            assert compile_release.wait(8)
+        return {"rows": []}
+
+    game.visible_runner = compiler
+    try:
+        first = game.ws_queue_run("T01", snap1)
+        assert compile_started.wait(5)
+        waiting = game.ws_queue_run("T02", snap2)
+        assert waiting["status"] == "queued"
+
+        # Announce Comms Down while T01 is still executing and T02 is waiting.
+        world.at(100)
+        assert world.post(world.staff("mc"), "/api/admin/chaos").json()["card"] == "comms_down"
+
+        compile_release.set()
+        game._ws_run_tickets["T01"].reply.result(timeout=5)
+        assert game.ws_run_status("T01", first["ticket"])["status"] == "ready"
+        assert game.ws_run_status("T02", waiting["ticket"])["status"] == "queued"
+        assert len(calls) == 1
+
+        # Calling ws_tick during Comms Down must keep T02 held without dropping or running it.
+        world.at(250)
+        game.ws_tick()
+        assert game.ws_run_status("T02", waiting["ticket"])["status"] == "queued"
+        assert len(calls) == 1
+
+        # Simulate the race where a job was dispatched right before Comms Down started:
+        # _ws_compile must re-queue it without invoking visible_runner.
+        digest_t2 = game._ws_run_tickets["T02"].digest
+        game._ws_run_flights[digest_t2] = True
+        game._ws_compile(digest_t2)
+        assert game._ws_run_flights[digest_t2] is False
+        assert game.ws_run_status("T02", waiting["ticket"])["status"] == "queued"
+        assert len(calls) == 1
+
+        # Calling ws_tick once Comms Down ends resumes the held job automatically.
+        world.at(100 + config.COMMS_DOWN_SECONDS)
+        game.ws_tick()
+        assert game._ws_run_tickets["T02"].reply.result(timeout=5) == {"rows": []}
+        assert game.ws_run_status("T02", waiting["ticket"])["status"] == "ready"
+        assert len(calls) == 2
+    finally:
+        compile_release.set()
+        game.ws_shutdown()
