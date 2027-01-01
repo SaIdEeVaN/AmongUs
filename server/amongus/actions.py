@@ -106,6 +106,14 @@ class ActionsMixin:
                          "visible": entry["visible"], "locked": locked})
         events = self.db.query("SELECT id, kind, patch_id, tier, status, window, module, title, release_rt, heat FROM sabotage_events WHERE round_no = ? AND team_id = ? ORDER BY id", (number, team_id))
         heat = self.heat_totals(number).get(team_id, 0)
+        last_stand_available = (
+            ev["status"] == "running"
+            and not ev["paused_at"]
+            and team["status"] == "active"
+            and nxt is not None
+            and number == config.LAST_STAND_ROUND
+            and self._uses(team_id, "last_stand") == 0
+        )
         return {
             "open": why is None, "reason": why, "round": number,
             "budget": {"used": budget_used, "total": config.SABOTAGE_BUDGET},
@@ -115,7 +123,7 @@ class ActionsMixin:
             "wildcard": {"used": self._wildcard_event(team_id) is not None, "limit": config.WILDCARD_MAX_LINES},
             "vent_used": self._uses(team_id, "vent") > 0,
             "reactor_used": reactor_used,
-            "last_stand": {"round": config.LAST_STAND_ROUND, "available": number == config.LAST_STAND_ROUND and self._uses(team_id, "last_stand") == 0},
+            "last_stand": {"round": config.LAST_STAND_ROUND, "available": last_stand_available},
             "smear": {"used": self._uses(team_id, "smear") > 0, "cost": config.SMEAR_COST},
             "heat": {"total": heat, "level": level_for_heat(heat) if heat else 0},
             "queue": events,
