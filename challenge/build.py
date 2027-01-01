@@ -555,7 +555,7 @@ def build(out=DEFAULT_OUT, verbose=True):
             for item in sorted((out / folder).rglob("*")):
                 if item.is_file():
                     workshop_files[item.relative_to(out).as_posix()] = item.read_bytes()
-        with zipfile.ZipFile(workshop_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as workshop:
+        with zipfile.ZipFile(workshop_path, "w", zipfile.ZIP_STORED) as workshop:
             for path in sorted(workshop_files):
                 info = zipfile.ZipInfo(path, date_time=FIXED_ZIP_TIME)
                 info.create_system = 3
